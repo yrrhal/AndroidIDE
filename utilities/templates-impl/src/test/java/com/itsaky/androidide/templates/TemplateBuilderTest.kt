@@ -45,6 +45,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.Locale
 
 /**
  * Test template builder.
@@ -164,6 +166,15 @@ class TemplateBuilderTest {
     testTemplate("NavigationDrawerActivity") {
       navDrawerActivityProject()
     }
+
+    assertNavigationTemplateFiles(
+      templateName = "NavigationDrawerActivity",
+      screens = listOf("home", "gallery", "slideshow"),
+      idPrefix = "nav_",
+      labelPrefix = "menu_",
+      startDestination = "home",
+      blankLineBeforeKotlinBindingImport = true
+    )
   }
 
   @Test
@@ -171,6 +182,15 @@ class TemplateBuilderTest {
     testTemplate("BottomNavigationActivity") {
       bottomNavActivityProject()
     }
+
+    assertNavigationTemplateFiles(
+      templateName = "BottomNavigationActivity",
+      screens = listOf("home", "dashboard", "notifications"),
+      idPrefix = "navigation_",
+      labelPrefix = "title_",
+      startDestination = "home",
+      blankLineBeforeKotlinBindingImport = false
+    )
   }
 
   @Test
@@ -210,5 +230,261 @@ class TemplateBuilderTest {
         composeActivityProject()
       }
     }
+  }
+
+  private fun assertNavigationTemplateFiles(
+    templateName: String,
+    screens: List<String>,
+    idPrefix: String,
+    labelPrefix: String,
+    startDestination: String,
+    blankLineBeforeKotlinBindingImport: Boolean
+  ) {
+    for (language in Language.values()) {
+      for (useKts in listOf(false, true)) {
+        val ktsSuffix = if (useKts) "WithKts" else "WithoutKts"
+        val projectDir = File(testProjectsDir,
+          "${templateName}GradleProject${language.name}$ktsSuffix")
+        val packageName = if (useKts) {
+          "com.itsaky.androidide.template.${language.lang}.kts"
+        } else {
+          "com.itsaky.androidide.template.${language.lang}"
+        }
+        val packagePath = packageName.replace('.', '/')
+
+        val navXmlFile = File(projectDir,
+          "app/src/main/res/navigation/mobile_navigation.xml")
+        assertThat(navXmlFile.exists()).isTrue()
+        assertThat(navXmlFile.readText()).isEqualTo(
+          expectedMobileNavigationXml(
+            packageName = packageName,
+            idPrefix = idPrefix,
+            labelPrefix = labelPrefix,
+            startDestination = startDestination,
+            screens = screens
+          )
+        )
+
+        for (screen in screens) {
+          val lower = screen.lowercase(Locale.ROOT)
+          val capitalized = lower.replaceFirstChar { it.uppercase(Locale.ROOT) }
+          val ext = language.ext
+          val fragmentFile = File(projectDir,
+            "app/src/main/java/$packagePath/ui/$lower/${capitalized}Fragment.$ext")
+          val viewModelFile = File(projectDir,
+            "app/src/main/java/$packagePath/ui/$lower/${capitalized}ViewModel.$ext")
+
+          assertThat(fragmentFile.exists()).isTrue()
+          assertThat(viewModelFile.exists()).isTrue()
+
+          if (language == Kotlin) {
+            assertThat(fragmentFile.readText()).isEqualTo(
+              expectedKotlinFragment(
+                packageName = packageName,
+                lower = lower,
+                capitalized = capitalized,
+                blankLineBeforeBindingImport = blankLineBeforeKotlinBindingImport
+              )
+            )
+            assertThat(viewModelFile.readText()).isEqualTo(
+              expectedKotlinViewModel(
+                packageName = packageName,
+                lower = lower,
+                capitalized = capitalized
+              )
+            )
+          } else {
+            assertThat(fragmentFile.readText()).isEqualTo(
+              expectedJavaFragment(
+                packageName = packageName,
+                lower = lower,
+                capitalized = capitalized
+              )
+            )
+            assertThat(viewModelFile.readText()).isEqualTo(
+              expectedJavaViewModel(
+                packageName = packageName,
+                lower = lower,
+                capitalized = capitalized
+              )
+            )
+          }
+        }
+      }
+    }
+  }
+
+  private fun expectedKotlinFragment(
+    packageName: String,
+    lower: String,
+    capitalized: String,
+    blankLineBeforeBindingImport: Boolean
+  ): String {
+    val blankLine = if (blankLineBeforeBindingImport) "\n" else ""
+    return """
+package $packageName.ui.$lower
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.ViewModelProvider
+${blankLine}import $packageName.databinding.Fragment${capitalized}Binding
+
+class ${capitalized}Fragment : Fragment() {
+
+    private var _binding: Fragment${capitalized}Binding? = null
+
+    // This property is only valid between onCreateView and
+    // onDestroyView.
+    private val binding get() = _binding!!
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        val ${lower}ViewModel =
+            ViewModelProvider(this).get(${capitalized}ViewModel::class.java)
+
+        _binding = Fragment${capitalized}Binding.inflate(inflater, container, false)
+        val root: View = binding.root
+
+        val textView: TextView = binding.text${capitalized}
+        ${lower}ViewModel.text.observe(viewLifecycleOwner) {
+            textView.text = it
+        }
+        return root
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+}
+""".trim()
+  }
+
+  private fun expectedJavaFragment(
+    packageName: String,
+    lower: String,
+    capitalized: String
+  ): String = """
+package $packageName.ui.$lower;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
+
+import $packageName.databinding.Fragment${capitalized}Binding;
+
+public class ${capitalized}Fragment extends Fragment {
+
+    private Fragment${capitalized}Binding binding;
+
+    public View onCreateView(@NonNull LayoutInflater inflater,
+                             ViewGroup container, Bundle savedInstanceState) {
+        ${capitalized}ViewModel ${lower}ViewModel =
+                new ViewModelProvider(this).get(${capitalized}ViewModel.class);
+
+        binding = Fragment${capitalized}Binding.inflate(inflater, container, false);
+        View root = binding.getRoot();
+
+        final TextView textView = binding.text${capitalized};
+        ${lower}ViewModel.getText().observe(getViewLifecycleOwner(), textView::setText);
+        return root;
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
+    }
+}
+""".trim()
+
+  private fun expectedKotlinViewModel(
+    packageName: String,
+    lower: String,
+    capitalized: String
+  ): String = """
+package $packageName.ui.$lower
+
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
+
+class ${capitalized}ViewModel : ViewModel() {
+
+    private val _text = MutableLiveData<String>().apply {
+        value = "This is $lower Fragment"
+    }
+    val text: LiveData<String> = _text
+}
+""".trim()
+
+  private fun expectedJavaViewModel(
+    packageName: String,
+    lower: String,
+    capitalized: String
+  ): String = """
+package $packageName.ui.$lower;
+
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+
+public class ${capitalized}ViewModel extends ViewModel {
+
+    private final MutableLiveData<String> mText;
+
+    public ${capitalized}ViewModel() {
+        mText = new MutableLiveData<>();
+        mText.setValue("This is $lower fragment");
+    }
+
+    public LiveData<String> getText() {
+        return mText;
+    }
+}
+""".trim()
+
+  private fun expectedMobileNavigationXml(
+    packageName: String,
+    idPrefix: String,
+    labelPrefix: String,
+    startDestination: String,
+    screens: List<String>
+  ): String {
+    val entries = screens.joinToString("\n\n") { screen ->
+      val lower = screen.lowercase(Locale.ROOT)
+      val capitalized = lower.replaceFirstChar { it.uppercase(Locale.ROOT) }
+      """
+    <fragment
+        android:id="@+id/${idPrefix}${lower}"
+        android:name="$packageName.ui.$lower.${capitalized}Fragment"
+        android:label="@string/${labelPrefix}${lower}"
+        tools:layout="@layout/fragment_${lower}" />
+      """.trimIndent().prependIndent("    ")
+    }
+    return """
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mobile_navigation"
+    app:startDestination="@+id/${idPrefix}${startDestination}">
+
+$entries
+</navigation>
+""".trim()
   }
 }

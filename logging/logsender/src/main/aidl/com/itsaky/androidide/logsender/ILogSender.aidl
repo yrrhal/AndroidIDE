@@ -13,7 +13,7 @@ interface ILogSender {
   /**
    * Asks the sender to start reading the logs.
    */
-  void startReader(int port);
+  void startReader(int port, String token);
 
   /**
    * Get the process ID.

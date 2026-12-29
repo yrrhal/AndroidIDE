@@ -49,9 +49,12 @@ enum class SdkVersion(val version: String, val supportedArchs: Array<CpuArch>) {
     fun fromVersion(version: CharSequence) = entries.first { it.version.contentEquals(version) }
 
     @JvmStatic
+    fun forCpuArch(arch: CpuArch): List<SdkVersion> = entries.filter { arch in it.supportedArchs }
+
+    @JvmStatic
     fun supportedVersions(
       cpuArch: CpuArch = IDEBuildConfigProvider.getInstance().cpuArch
-    ): List<SdkVersion> = entries.filter { cpuArch in it.supportedArchs }.reversed()
+    ): List<SdkVersion> = forCpuArch(cpuArch).reversed()
 
     @JvmStatic
     fun latestSupported(
