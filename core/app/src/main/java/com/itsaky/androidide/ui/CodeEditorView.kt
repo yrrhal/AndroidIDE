@@ -26,6 +26,7 @@ import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.core.view.isVisible
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.activities.editor.BaseEditorActivity
+import com.itsaky.androidide.activities.editor.EditorHandlerActivity
 import com.itsaky.androidide.app.BaseApplication
 import com.itsaky.androidide.editor.api.IEditor
 import com.itsaky.androidide.editor.databinding.LayoutCodeEditorBinding
@@ -46,11 +47,17 @@ import com.itsaky.androidide.preferences.internal.EditorPreferences
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.tasks.runOnUiThread
+import com.itsaky.androidide.utils.DirtyBufferSnapshot
+import com.itsaky.androidide.utils.DraftLoadResult
+import com.itsaky.androidide.utils.EditorDraftStore
+import com.itsaky.androidide.utils.EditorPersistenceManager
 import com.itsaky.androidide.utils.customOrJBMono
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.text.LineSeparator
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.Magnifier
+import java.io.Closeable
+import java.io.File
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -63,8 +70,6 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.io.Closeable
-import java.io.File
 
 /**
  * A view that handles opened code editor.
@@ -72,23 +77,20 @@ import java.io.File
  * @author Akash Yadav
  */
 @SuppressLint("ViewConstructor")
-class CodeEditorView(
-  context: Context,
-  file: File,
-  selection: Range
-) : LinearLayoutCompat(context), Closeable {
+class CodeEditorView(context: Context, file: File, selection: Range) :
+  LinearLayoutCompat(context), Closeable {
 
   private var _binding: LayoutCodeEditorBinding? = null
   private var _searchLayout: EditorSearchLayout? = null
 
-  private val codeEditorScope = CoroutineScope(
-    Dispatchers.Default + CoroutineName("CodeEditorView"))
+  private val codeEditorScope =
+    CoroutineScope(Dispatchers.Default + CoroutineName("CodeEditorView"))
 
   /**
    * The [CoroutineContext][kotlin.coroutines.CoroutineContext] used to reading and writing the file
-   * in this editor. We use a separate, single-threaded context assuming that the file will be either
-   * read from or written to at a time, but not both. If in future we add support for anything like
-   * that, the number of thread should probably be increased.
+   * in this editor. We use a separate, single-threaded context assuming that the file will be
+   * either read from or written to at a time, but not both. If in future we add support for
+   * anything like that, the number of thread should probably be increased.
    */
   @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
   private val readWriteContext = newSingleThreadContext("CodeEditorView")
@@ -99,15 +101,11 @@ class CodeEditorView(
   private val searchLayout: EditorSearchLayout
     get() = checkNotNull(_searchLayout) { "Search layout has been destroyed" }
 
-  /**
-   * Get the file of this editor.
-   */
+  /** Get the file of this editor. */
   val file: File?
     get() = editor?.file
 
-  /**
-   * Get the [IDEEditor] instance of this editor view.
-   */
+  /** Get the [IDEEditor] instance of this editor view. */
   val editor: IDEEditor?
     get() = _binding?.editor
 
@@ -118,6 +116,49 @@ class CodeEditorView(
    */
   val isModified: Boolean
     get() = editor?.isModified ?: false
+
+  /**
+   * The on-disk `lastModified` timestamp corresponding to the baseline content loaded in this
+   * editor. Used to detect stale drafts if the file was modified externally on disk.
+   */
+  @Volatile internal var baseDiskLastModified: Long = 0L
+
+  /** Monotonically increasing revision incremented on each document change event. */
+  @Volatile
+  internal var editRevision: Long = 0L
+    private set
+
+  internal fun incrementEditRevision(): Long {
+    editRevision += 1L
+    return editRevision
+  }
+
+  /**
+   * Captures an immutable snapshot of this editor's current buffer for background persistence
+   * before teardown or on pause. Returns `null` if the editor has no file or text buffer.
+   */
+  internal fun snapshotForPersistence(): DirtyBufferSnapshot? {
+    val targetFile = this.file ?: return null
+    val content = _binding?.editor?.text?.toString() ?: return null
+    val diskLastModified =
+      if (baseDiskLastModified > 0L) {
+        baseDiskLastModified
+      } else {
+        targetFile.lastModified()
+      }
+    return DirtyBufferSnapshot(
+      file = targetFile,
+      content = content,
+      diskLastModified = diskLastModified,
+      sequence = EditorPersistenceManager.instance.nextSequence(targetFile),
+      editRevision = editRevision,
+    )
+  }
+
+  private fun getDraftStoreOrNull(): EditorDraftStore? {
+    return runCatching { (context as? BaseEditorActivity)?.editorViewModel?.getDraftStore() }
+      .getOrNull()
+  }
 
   companion object {
 
@@ -146,16 +187,14 @@ class CodeEditorView(
     readFileAndApplySelection(file, selection)
   }
 
-  /**
-   * Get the file of this editor. Throws [IllegalStateException] if no file is available.
-   */
+  /** Get the file of this editor. Throws [IllegalStateException] if no file is available. */
   fun requireFile(): File {
     return checkNotNull(file)
   }
 
   /**
-   * Update the file of this editor. This only updates the file reference of the editor and does
-   * not resets the content.
+   * Update the file of this editor. This only updates the file reference of the editor and does not
+   * resets the content.
    */
   fun updateFile(file: File) {
     val editor = _binding?.editor ?: return
@@ -163,31 +202,23 @@ class CodeEditorView(
     postRead(file)
   }
 
-  /**
-   * Called when the editor has been selected and is visible to the user.
-   */
+  /** Called when the editor has been selected and is visible to the user. */
   fun onEditorSelected() {
-    _binding?.editor?.onEditorSelected() ?: run {
-      log.warn("onEditorSelected() called but no editor instance is available")
-    }
+    _binding?.editor?.onEditorSelected()
+      ?: run { log.warn("onEditorSelected() called but no editor instance is available") }
   }
 
-  /**
-   * Begins search mode and shows the [search layout][EditorSearchLayout].
-   */
+  /** Begins search mode and shows the [search layout][EditorSearchLayout]. */
   fun beginSearch() {
     if (_binding == null || _searchLayout == null) {
-      log.warn(
-        "Editor layout is null content=$binding, searchLayout=$searchLayout")
+      log.warn("Editor layout is null content=$binding, searchLayout=$searchLayout")
       return
     }
 
     searchLayout.beginSearchMode()
   }
 
-  /**
-   * Mark this files as saved. Even if it not saved.
-   */
+  /** Mark this files as saved. Even if it not saved. */
   fun markAsSaved() {
     editor?.markUnmodified()
   }
@@ -195,9 +226,9 @@ class CodeEditorView(
   /**
    * Saves the content of the editor to the editor's file.
    *
-   * @return Whether the save operation was successfully completed or not. If this method returns `false`,
-   * it means that there was an error saving the file or the content of the file was not modified and
-   * hence the save operation was skipped.
+   * @return Whether the save operation was successfully completed or not. If this method returns
+   *   `false`, it means that there was an error saving the file or the content of the file was not
+   *   modified and hence the save operation was skipped.
    */
   suspend fun save(): Boolean {
     val file = this.file ?: return false
@@ -207,27 +238,33 @@ class CodeEditorView(
       return false
     }
 
-    val text = _binding?.editor?.text ?: run {
-      log.error("Failed to save file. Unable to retrieve the content of editor as it is null.")
-      return false
-    }
-
-    withContext(Dispatchers.Main.immediate) {
-
-      withEditingDisabled {
-        withContext(readWriteContext) {
-          // Do not call suspend functions in this scope
-          // the writeTo function acquires lock to the Content object before writing and releases
-          // the lock after writing
-          // if there are any suspend function calls in between, the lock and unlock calls might not
-          // be called on the same thread
-          text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+    val text =
+      _binding?.editor?.text
+        ?: run {
+          log.error("Failed to save file. Unable to retrieve the content of editor as it is null.")
+          return false
         }
-      }
 
-      _binding?.rwProgress?.isVisible = false
+    val draftStore = getDraftStoreOrNull()
+    EditorPersistenceManager.instance.withFileWriteLock(file, draftStore) {
+      withContext(Dispatchers.Main.immediate) {
+        withEditingDisabled {
+          withContext(readWriteContext) {
+            // Do not call suspend functions in this scope
+            // the writeTo function acquires lock to the Content object before writing and releases
+            // the lock after writing
+            // if there are any suspend function calls in between, the lock and unlock calls might
+            // not
+            // be called on the same thread
+            text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+          }
+        }
+
+        _binding?.rwProgress?.isVisible = false
+      }
     }
 
+    baseDiskLastModified = file.lastModified()
     markUnmodified()
     notifySaved()
 
@@ -264,33 +301,67 @@ class CodeEditorView(
       updateReadWriteProgress(0)
 
       withEditingDisabled {
+        val draftStore = getDraftStoreOrNull()
+        val (content, restoredFromDraft) =
+          withContext(readWriteContext) {
+            selection.validate()
+            when (val draftResult = draftStore?.readDraft(file)) {
+              is DraftLoadResult.Valid -> {
+                log.info("Restoring unsaved draft for file {}", file.absolutePath)
+                baseDiskLastModified = draftResult.draft.diskLastModified
+                val restored = Content(draftResult.draft.content).apply { isUndoEnabled = true }
+                restored to true
+              }
+              is DraftLoadResult.Stale -> {
+                log.warn(
+                  "Skipping stale draft for {} (draftDiskLastModified={}, currentDiskLastModified={})",
+                  file.absolutePath,
+                  draftResult.draft.diskLastModified,
+                  draftResult.currentDiskLastModified,
+                )
+                runCatching { draftStore.deleteDraft(file) }
+                baseDiskLastModified = file.lastModified()
+                file.readContent(this@CodeEditorView::updateReadWriteProgress) to false
+              }
+              else -> {
+                baseDiskLastModified = file.lastModified()
+                file.readContent(this@CodeEditorView::updateReadWriteProgress) to false
+              }
+            }
+          }
 
-        val content = withContext(readWriteContext) {
-          selection.validate()
-          file.readContent(this@CodeEditorView::updateReadWriteProgress)
-        }
-
-        initializeContent(content, file, selection)
+        initializeContent(content, file, selection, restoredFromDraft)
         _binding?.rwProgress?.isVisible = false
       }
     }
   }
 
-  private fun initializeContent(content: Content, file: File, selection: Range) {
+  private fun initializeContent(
+    content: Content,
+    file: File,
+    selection: Range,
+    restoredFromDraft: Boolean = false,
+  ) {
     val ideEditor = binding.editor
     ideEditor.postInLifecycle {
-      val args = Bundle().apply {
-        putString(IEditor.KEY_FILE, file.absolutePath)
-      }
+      val args = Bundle().apply { putString(IEditor.KEY_FILE, file.absolutePath) }
 
       ideEditor.setText(content, args)
 
-      // editor.setText(...) sets the modified flag to true
-      // but in this case, file is read from disk and hence the contents are not modified at all
-      // so the flag must be changed to unmodified
-      // TODO: Find a better way to check content modification status
-      markUnmodified()
+      if (restoredFromDraft) {
+        markModified()
+      } else {
+        // editor.setText(...) sets the modified flag to true
+        // but in this case, file is read from disk and hence the contents are not modified at all
+        // so the flag must be changed to unmodified
+        // TODO: Find a better way to check content modification status
+        markUnmodified()
+      }
       postRead(file)
+
+      if (restoredFromDraft) {
+        (context as? EditorHandlerActivity)?.onDraftRestored(file)
+      }
 
       ideEditor.validateRange(selection)
       ideEditor.setSelection(selection)
@@ -322,12 +393,14 @@ class CodeEditorView(
       return null
     }
 
-    val serverID: String = when (file.extension) {
-      "java" -> JavaLanguageServer.SERVER_ID
-      "kt", "kts" -> KotlinLanguageServer.SERVER_ID
-      "xml" -> XMLLanguageServer.SERVER_ID
-      else -> return null
-    }
+    val serverID: String =
+      when (file.extension) {
+        "java" -> JavaLanguageServer.SERVER_ID
+        "kt",
+        "kts" -> KotlinLanguageServer.SERVER_ID
+        "xml" -> XMLLanguageServer.SERVER_ID
+        else -> return null
+      }
 
     return ILanguageServerRegistry.getDefault().getServer(serverID)
   }
@@ -422,7 +495,6 @@ class CodeEditorView(
   /**
    * For internal use only!
    *
-   *
    * Marks this editor as unmodified. Used only when the activity is being destroyed.
    */
   internal fun markUnmodified() {
@@ -431,7 +503,6 @@ class CodeEditorView(
 
   /**
    * For internal use only!
-   *
    *
    * Marks this editor as modified.
    */
@@ -450,13 +521,11 @@ class CodeEditorView(
     when (event.key) {
       EditorPreferences.FONT_SIZE -> onFontSizePrefChanged()
       EditorPreferences.FONT_LIGATURES -> onFontLigaturesPrefChanged()
-
       EditorPreferences.FLAG_LINE_BREAK,
       EditorPreferences.FLAG_WS_INNER,
       EditorPreferences.FLAG_WS_EMPTY_LINE,
       EditorPreferences.FLAG_WS_LEADING,
       EditorPreferences.FLAG_WS_TRAILING -> onPrintingFlagsPrefChanged()
-
       EditorPreferences.FLAG_PASSWORD -> onInputTypePrefChanged()
       EditorPreferences.WORD_WRAP -> onWordwrapPrefChanged()
       EditorPreferences.USE_MAGNIFER -> onMagnifierPrefChanged()
@@ -469,9 +538,7 @@ class CodeEditorView(
     }
   }
 
-  /**
-   * Notifies the editor that its content has been saved.
-   */
+  /** Notifies the editor that its content has been saved. */
   private fun notifySaved() {
     binding.editor.dispatchDocumentSaveEvent()
   }
@@ -495,6 +562,6 @@ class CodeEditorView(
       release()
     }
 
-    readWriteContext.use { }
+    readWriteContext.use {}
   }
 }

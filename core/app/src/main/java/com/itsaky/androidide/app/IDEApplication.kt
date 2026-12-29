@@ -53,12 +53,17 @@ import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.treesitter.TreeSitter
 import com.itsaky.androidide.ui.themes.IDETheme
 import com.itsaky.androidide.ui.themes.IThemeManager
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.RecyclableObjectPool
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.VMUtils
 import com.itsaky.androidide.utils.flashError
 import com.termux.app.TermuxApplication
 import com.termux.shared.reflection.ReflectionUtils
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import java.lang.Thread.UncaughtExceptionHandler
+import java.time.Duration
+import kotlin.system.exitProcess
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -66,10 +71,6 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.lang.Thread.UncaughtExceptionHandler
-import java.time.Duration
-import kotlin.system.exitProcess
-
 
 class IDEApplication : TermuxApplication() {
 
@@ -120,9 +121,7 @@ class IDEApplication : TermuxApplication() {
     EditorColorScheme.setDefault(SchemeAndroidIDE.newInstance(null))
 
     ReflectionUtils.bypassHiddenAPIReflectionRestrictions()
-    GlobalScope.launch {
-      IDEColorSchemeProvider.init()
-    }
+    GlobalScope.launch { IDEColorSchemeProvider.init() }
   }
 
   fun showChangelog() {
@@ -137,7 +136,9 @@ class IDEApplication : TermuxApplication() {
       startActivity(intent)
     } catch (th: Throwable) {
       log.error("Unable to start activity to show changelog", th)
-      flashError("Unable to start activity")
+      flashError(
+        UserFacingErrorMapper.map(this, th, ErrorContext.OPEN_EXTERNAL_APP).formatCompactMessage()
+      )
     }
   }
 
@@ -149,25 +150,31 @@ class IDEApplication : TermuxApplication() {
     }
 
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-    val request = PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24)).setInputData(
-      AndroidIDEStats.statData.toInputData()
-    ).setConstraints(constraints)
-      .addTag(StatUploadWorker.WORKER_WORK_NAME).build()
+    val request =
+      PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24))
+        .setInputData(AndroidIDEStats.statData.toInputData())
+        .setConstraints(constraints)
+        .addTag(StatUploadWorker.WORKER_WORK_NAME)
+        .build()
 
     val workManager = WorkManager.getInstance(this)
 
     log.info("reportStatsIfNecessary: Enqueuing StatUploadWorker...")
-    val operation = workManager.enqueueUniquePeriodicWork(
-      StatUploadWorker.WORKER_WORK_NAME,
-      ExistingPeriodicWorkPolicy.UPDATE, request
-    )
+    val operation =
+      workManager.enqueueUniquePeriodicWork(
+        StatUploadWorker.WORKER_WORK_NAME,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request,
+      )
 
-    operation.state.observeForever(object : Observer<Operation.State> {
-      override fun onChanged(value: Operation.State) {
-        operation.state.removeObserver(this)
-        log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
+    operation.state.observeForever(
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
+        }
       }
-    })
+    )
   }
 
   @Subscribe(threadMode = ThreadMode.MAIN)
@@ -185,15 +192,18 @@ class IDEApplication : TermuxApplication() {
       } else {
         stopLogcatReader()
       }
-    } else if (event.key == GeneralPreferences.UI_MODE && GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()) {
+    } else if (
+      event.key == GeneralPreferences.UI_MODE &&
+        GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()
+    ) {
       AppCompatDelegate.setDefaultNightMode(GeneralPreferences.uiMode)
     } else if (event.key == GeneralPreferences.SELECTED_LOCALE) {
 
       // Use empty locale list if the locale has been reset to 'System Default'
       val selectedLocale = GeneralPreferences.selectedLocale
-      val localeListCompat = selectedLocale?.let {
-        LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale))
-      } ?: LocaleListCompat.getEmptyLocaleList()
+      val localeListCompat =
+        selectedLocale?.let { LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale)) }
+          ?: LocaleListCompat.getEmptyLocaleList()
 
       AppCompatDelegate.setApplicationLocales(localeListCompat)
     }
@@ -221,14 +231,16 @@ class IDEApplication : TermuxApplication() {
 
   private fun cancelStatUploadWorker() {
     log.info("Opted-out of stat collection. Cancelling StatUploadWorker if enqueued...")
-    val operation = WorkManager.getInstance(this)
-      .cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
-    operation.state.observeForever(object : Observer<Operation.State> {
-      override fun onChanged(value: Operation.State) {
-        operation.state.removeObserver(this)
-        log.info("StatUploadWorker: Cancellation result state: {}", value)
+    val operation =
+      WorkManager.getInstance(this).cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
+    operation.state.observeForever(
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.info("StatUploadWorker: Cancellation result state: {}", value)
+        }
       }
-    })
+    )
   }
 
   private fun startLogcatReader() {
