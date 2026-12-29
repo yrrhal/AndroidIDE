@@ -1,7 +1,6 @@
 package com.itsaky.androidide.fragments
 
 import android.content.DialogInterface
-import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -9,27 +8,28 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.viewModels
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.itsaky.androidide.activities.MainActivity
-import com.itsaky.androidide.activities.PreferencesActivity
-import com.itsaky.androidide.activities.TerminalActivity
 import com.itsaky.androidide.adapters.MainActionsListAdapter
-import com.itsaky.androidide.app.BaseApplication
+import com.itsaky.androidide.adapters.RecentProjectsListAdapter
 import com.itsaky.androidide.app.BaseIDEActivity
 import com.itsaky.androidide.common.databinding.LayoutDialogProgressBinding
 import com.itsaky.androidide.databinding.FragmentMainBinding
 import com.itsaky.androidide.models.MainScreenAction
+import com.itsaky.androidide.models.RecentProject
 import com.itsaky.androidide.preferences.databinding.LayoutDialogTextInputBinding
+import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.RecentProjectsManager
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
-import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -255,6 +255,7 @@ class MainFragment : BaseFragment() {
   private val viewModel by viewModels<MainViewModel>(
     ownerProducer = { requireActivity() })
   private var binding: FragmentMainBinding? = null
+  private var recentProjectsAdapter: RecentProjectsListAdapter? = null
 
   companion object {
 
@@ -271,42 +272,69 @@ class MainFragment : BaseFragment() {
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
 
-    val actions = MainScreenAction.all().also { actions ->
+    val actions = MainScreenAction.primary().also { actions ->
       val onClick = { action: MainScreenAction, _: View ->
         when (action.id) {
           MainScreenAction.ACTION_CREATE_PROJECT -> showCreateProject()
           MainScreenAction.ACTION_OPEN_PROJECT -> pickDirectory()
           MainScreenAction.ACTION_CLONE_REPO -> cloneGitRepo()
-          MainScreenAction.ACTION_OPEN_TERMINAL -> startActivity(
-            Intent(requireActivity(), TerminalActivity::class.java))
-
-          MainScreenAction.ACTION_PREFERENCES -> gotoPreferences()
-          MainScreenAction.ACTION_DONATE -> BaseApplication.getBaseInstance().openDonationsPage()
-          MainScreenAction.ACTION_DOCS -> BaseApplication.getBaseInstance().openDocs()
         }
       }
 
       actions.forEach { action ->
         action.onClick = onClick
-
-        if (action.id == MainScreenAction.ACTION_OPEN_TERMINAL) {
-          action.onLongClick = { _: MainScreenAction, _: View ->
-            val intent = Intent(requireActivity(), TerminalActivity::class.java).apply {
-              putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, true)
-            }
-            startActivity(intent)
-            true
-          }
-        }
       }
     }
 
     binding!!.actions.adapter = MainActionsListAdapter(actions)
+
+    recentProjectsAdapter = RecentProjectsListAdapter(
+      onProjectClick = this::onRecentProjectClicked,
+      onRemoveClick = this::onRemoveRecentProject
+    )
+    binding!!.recentProjects.adapter = recentProjectsAdapter
+    refreshRecentProjects()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    refreshRecentProjects()
   }
 
   override fun onDestroyView() {
     super.onDestroyView()
+    recentProjectsAdapter = null
     binding = null
+  }
+
+  private fun refreshRecentProjects() {
+    val currentBinding = binding ?: return
+    val projects = RecentProjectsManager.instance.getRecentProjects()
+    recentProjectsAdapter?.submitList(projects)
+    currentBinding.recentProjects.isVisible = projects.isNotEmpty()
+    currentBinding.recentProjectsEmpty.isVisible = projects.isEmpty()
+  }
+
+  private fun onRecentProjectClicked(project: RecentProject) {
+    val dir = File(project.path)
+    if (dir.exists() && dir.isDirectory) {
+      openProject(dir)
+      return
+    }
+
+    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
+    builder.setTitle(string.title_recent_project_missing)
+    builder.setMessage(getString(string.msg_recent_project_missing, project.path))
+    builder.setPositiveButton(string.remove) { _, _ ->
+      onRemoveRecentProject(project)
+    }
+    builder.setNegativeButton(android.R.string.cancel, null)
+    builder.show()
+  }
+
+  private fun onRemoveRecentProject(project: RecentProject) {
+    RecentProjectsManager.instance.removeProject(project.path)
+    refreshRecentProjects()
   }
 
   private fun pickDirectory() {
@@ -413,7 +441,9 @@ class MainFragment : BaseFragment() {
           log.warn("Failed to close cloned Git repository", closeErr)
         }
 
-        if (!success) {
+        if (success) {
+          RecentProjectsManager.instance.recordProject(targetDir)
+        } else {
           withContext(NonCancellable + Dispatchers.IO) {
             GitCloneHelper.cleanupPartialCloneDir(
               targetDir = targetDir,
@@ -429,8 +459,9 @@ class MainFragment : BaseFragment() {
           }
           if (isAdded && context != null) {
             if (success) {
+              refreshRecentProjects()
               flashSuccess(string.git_clone_success)
-              showOpenClonedProjectDialog(targetDir)
+              handleClonedProjectHandoff(targetDir)
             } else if (cloneError != null) {
               showCloneError(cloneError, url)
             }
@@ -449,29 +480,37 @@ class MainFragment : BaseFragment() {
     getDialog = { dialog }
   }
 
-  private fun showOpenClonedProjectDialog(targetDir: File) {
+  private fun handleClonedProjectHandoff(targetDir: File) {
     if (!isAdded || context == null) {
       return
     }
 
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_open_project_title)
-    builder.setMessage(getString(string.git_clone_open_project_message, targetDir.absolutePath))
-    builder.setCancelable(true)
-    builder.setPositiveButton(string.git_clone_open_project) { _, _ ->
-      if (isAdded) {
-        openProject(targetDir)
+    if (GeneralPreferences.confirmProjectOpen) {
+      val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
+      builder.setTitle(string.title_open_cloned_project)
+      builder.setMessage(
+        getString(
+          string.msg_open_cloned_project,
+          targetDir.name,
+          RecentProjectsManager.formatReadablePath(targetDir.absolutePath)
+        )
+      )
+      builder.setPositiveButton(string.open) { _, _ ->
+        if (isAdded) {
+          openProject(targetDir)
+        }
       }
+      builder.setNegativeButton(android.R.string.cancel, null)
+      builder.show()
+    } else {
+      openProject(targetDir)
     }
-    builder.setNegativeButton(string.no, null)
-    builder.show()
   }
 
   private fun showCloneError(error: Throwable?, repoUrl: String) {
     if (!isAdded || context == null) {
       return
     }
-
     if (error == null) {
       flashError(string.git_clone_failed)
       return
@@ -495,10 +534,6 @@ class MainFragment : BaseFragment() {
     }
     builder.setNegativeButton(android.R.string.cancel, null)
     builder.show()
-  }
-
-  private fun gotoPreferences() {
-    startActivity(Intent(requireActivity(), PreferencesActivity::class.java))
   }
 
   class GitCloneProgressMonitor(

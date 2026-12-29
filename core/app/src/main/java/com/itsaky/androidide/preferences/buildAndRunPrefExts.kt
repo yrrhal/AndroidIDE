@@ -107,8 +107,11 @@ private class GradleDistrubution(
   override val icon: Int? = drawable.ic_gradle,
 ) : EditTextPreference() {
 
+  override fun getCurrentValue(): String = gradleInstallationDir
+
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
     gradleInstallationDir = newValue as String? ?: ""
+    updateSummary(preference)
     return true
   }
 
@@ -209,13 +212,17 @@ class GradleJDKVersionPreference(
     }
   }
 
-  private fun updatePreference(preference: Preference) {
+  override fun getSummary(preference: Preference): CharSequence {
     val jdkDistProvider = IJdkDistributionProvider.getInstance()
     val javaVersion = jdkDistProvider.forJavaHome(javaHome)?.javaVersion
       ?: "<unknown>"
 
-    preference.summary = preference.context.getString(R.string.idepref_jdkVersion_summary,
-      javaVersion)
+    return preference.context.getString(R.string.idepref_jdkVersion_summary, javaVersion)
+  }
+
+  private fun updatePreference(preference: Preference) {
+    val jdkDistProvider = IJdkDistributionProvider.getInstance()
+    updateSummary(preference)
     preference.isEnabled = jdkDistProvider.installedDistributions.size > 1
   }
 }

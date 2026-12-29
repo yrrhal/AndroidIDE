@@ -29,6 +29,7 @@ import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.ILogger
+import com.itsaky.androidide.utils.ProjectFileCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -54,6 +55,14 @@ class EditorViewModel : ViewModel() {
   private val _openedFiles = MutableLiveData<OpenedFilesCache>()
   private val _isBoundToBuildService = MutableLiveData(false)
   private val _files = MutableLiveData<MutableList<File>>(ArrayList())
+
+  val projectFileCache = ProjectFileCache()
+  private val recentFilePaths = ArrayDeque<String>()
+  private var lastEntryFileAttemptProjectDir: String? = null
+
+  companion object {
+    private const val MAX_RECENT_FILES = 50
+  }
 
   /**
    * Holds information about the currently selected editor fragment. First value in the pair is the
@@ -201,6 +210,42 @@ class EditorViewModel : ViewModel() {
    */
   fun getOpenedFiles(): List<File> {
     return Collections.unmodifiableList(files)
+  }
+
+  fun recordRecentFile(file: File?) {
+    val path = file?.absolutePath ?: return
+    recentFilePaths.remove(path)
+    recentFilePaths.addFirst(path)
+    while (recentFilePaths.size > MAX_RECENT_FILES) {
+      recentFilePaths.removeLast()
+    }
+  }
+
+  fun getRecentFiles(): List<String> {
+    return recentFilePaths.toList()
+  }
+
+  fun onFileRenamedInRecents(oldFile: File, newFile: File) {
+    val oldPath = oldFile.absolutePath
+    val idx = recentFilePaths.indexOf(oldPath)
+    if (idx >= 0) {
+      val updated = recentFilePaths.toMutableList()
+      updated[idx] = newFile.absolutePath
+      recentFilePaths.clear()
+      recentFilePaths.addAll(updated)
+    }
+  }
+
+  fun onFileDeletedInRecents(file: File) {
+    recentFilePaths.remove(file.absolutePath)
+  }
+
+  fun shouldAttemptEntryFileOpen(projectDirPath: String): Boolean {
+    return lastEntryFileAttemptProjectDir != projectDirPath
+  }
+
+  fun markEntryFileOpenAttempted(projectDirPath: String) {
+    lastEntryFileAttemptProjectDir = projectDirPath
   }
 
   /**

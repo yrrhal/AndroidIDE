@@ -19,6 +19,7 @@ package com.itsaky.androidide.preferences
 
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.itsaky.androidide.resources.R as ResourcesR
 
 /**
  * A preference with multiple choices to select from.
@@ -30,6 +31,17 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  * @author Akash Yadav
  */
 abstract class MultiChoicePreference : ChoiceBasedDialogPreference(), PreferenceChoices {
+
+  override fun getSummary(preference: Preference): CharSequence {
+    val selectedLabels = getEntries(preference)
+      .filter { it.isChecked }
+      .map { it.label }
+    return if (selectedLabels.isEmpty()) {
+      preference.context.getString(ResourcesR.string.idepref_summary_none)
+    } else {
+      selectedLabels.joinToString(separator = ", ")
+    }
+  }
 
   override fun onConfigureDialogChoices(
     preference: Preference,
@@ -46,5 +58,13 @@ abstract class MultiChoicePreference : ChoiceBasedDialogPreference(), Preference
     ) { _, which, checked ->
       onSelectionChanged(preference, entries[which], which, checked)
     }
+  }
+
+  override fun onChoicesConfirmed(
+    preference: Preference,
+    entries: Array<PreferenceChoices.Entry>
+  ) {
+    super.onChoicesConfirmed(preference, entries)
+    updateSummary(preference)
   }
 }

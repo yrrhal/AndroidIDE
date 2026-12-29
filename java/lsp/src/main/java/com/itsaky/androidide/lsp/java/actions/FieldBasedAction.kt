@@ -18,22 +18,28 @@
 package com.itsaky.androidide.lsp.java.actions
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.hasRequiredData
 import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.actions.newDialogBuilder
+import com.itsaky.androidide.actions.requireFile
 import com.itsaky.androidide.actions.requirePath
 import com.itsaky.androidide.lsp.java.JavaCompilerProvider
 import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.visitors.FindTypeDeclarationAt
+import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashInfo
 import io.github.rosemoe.sora.widget.CodeEditor
 import jdkx.lang.model.element.Modifier.STATIC
 import openjdk.source.tree.ClassTree
 import openjdk.source.tree.Tree.Kind.VARIABLE
 import openjdk.source.tree.VariableTree
+import openjdk.source.util.TreePath
 import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -144,17 +150,81 @@ abstract class FieldBasedAction : BaseJavaCodeAction() {
     onGetFields(result as List<String>, data)
   }
 
+  @get:StringRes
+  protected abstract val errorMessageRes: Int
+
   /**
    * Called when the fields of the current class are found. As this method is called inside
    * [postExec], the current thread is the UI thread.
    */
-  abstract fun onGetFields(fields: List<String>, data: ActionData)
+  open fun onGetFields(fields: List<String>, data: ActionData) {
+    showFieldSelector(fields, data) { selected ->
+      runForSelectedFields(data, selected)
+    }
+  }
+
+  internal fun runForSelectedFields(
+    data: ActionData,
+    selected: Set<String>
+  ): CompletableFuture<Void> {
+    return CompletableFuture.runAsync { generateForSelectedFields(data, selected) }
+      .whenComplete { _, error ->
+        if (error != null) {
+          log.error("Unable to execute {} for selected fields", javaClass.simpleName, error)
+          ThreadUtils.runOnUiThread {
+            flashError(data[Context::class.java]!!.getString(errorMessageRes))
+          }
+        }
+      }
+  }
+
+  internal fun generateForSelectedFields(data: ActionData, selected: Set<String>) {
+    val module =
+      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(data.requireFile(), false)
+        ?: return
+    val compiler = JavaCompilerProvider.get(module)
+    val range = data[com.itsaky.androidide.models.Range::class.java]!!
+    val file = data.requirePath()
+
+    compiler.compile(file).run { task ->
+      val triple = findFields(task, file, range)
+      val typeFinder = triple.first
+      val type = triple.second
+      val fields = triple.third
+
+      fields.removeIf { !selected.contains("${it.name}: ${it.type}") }
+
+      log.debug("Running {} for fields: {}", javaClass.simpleName, fields.map { it.name })
+
+      generateForFields(data, task, type, fields.map { TreePath(typeFinder.path, it) })
+    }
+  }
+
+  protected abstract fun generateForFields(
+    data: ActionData,
+    task: CompileTask,
+    type: ClassTree,
+    paths: List<TreePath>
+  )
+
+  protected fun insertCode(
+    editor: CodeEditor,
+    insertAt: Position,
+    text: CharSequence,
+    onAfterInsert: (() -> Unit)? = null
+  ) {
+    ThreadUtils.runOnUiThread {
+      editor.text.insert(insertAt.line, insertAt.column, text)
+      editor.formatCodeAsync()
+      onAfterInsert?.invoke()
+    }
+  }
 
   /**
    * Shows the field selector dialog. Returns a [CompletableFuture] which is completed when the user
    * confirms the selected fields.
    */
-  protected fun showFieldSelector(
+  protected open fun showFieldSelector(
     fields: List<String>,
     data: ActionData,
     listener: OnFieldsSelectedListener?
