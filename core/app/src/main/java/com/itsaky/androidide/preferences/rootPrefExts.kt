@@ -62,7 +62,8 @@ class DeveloperOptionsPreferences(
 ) : IPreferenceGroup() {
 
   init {
-    addPreference(DeveloperOptionsScreen())
+    addPreference(DumpLogsPreference())
+    addPreference(EnableLogSenderPreference())
   }
 }
 

@@ -18,6 +18,9 @@
 package com.itsaky.androidide.editor.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
@@ -72,8 +75,10 @@ import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.tasks.launchAsyncWithProgress
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.flashError
+import io.github.rosemoe.sora.event.ClickEvent
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
+import io.github.rosemoe.sora.event.SideIconClickEvent
 import io.github.rosemoe.sora.lang.EmptyLanguage
 import io.github.rosemoe.sora.lang.Language
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -142,6 +147,41 @@ open class IDEEditor @JvmOverloads constructor(
 
   private var setupTsLanguageJob: Job? = null
   private var sigHelpCancelChecker: ICancelChecker? = null
+
+  private val breakpoints = LinkedHashMap<Int, BreakpointState>()
+  private var pausedLine: Int? = null
+
+  /**
+   * Listener invoked when the user taps the line gutter to toggle a breakpoint.
+   */
+  var onBreakpointToggleListener: OnBreakpointToggleListener? = null
+
+  private val verifiedBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.FILL
+    color = Color.parseColor("#E53935")
+  }
+
+  private val unverifiedBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
+    color = Color.parseColor("#EF5350")
+  }
+
+  private val disabledBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
+    color = Color.parseColor("#9E9E9E")
+  }
+
+  private val pausedLineBgPaint = Paint().apply {
+    style = Paint.Style.FILL
+    color = Color.parseColor("#44FFCA28")
+  }
+
+  private val pausedLineGutterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.FILL
+    color = Color.parseColor("#FFCA28")
+  }
 
   var languageServer: ILanguageServer? = null
     private set
@@ -701,7 +741,191 @@ open class IDEEditor @JvmOverloads constructor(
       }
     }
 
+    subscribeEvent(ClickEvent::class.java) { event, _ ->
+      if (isReleased) {
+        return@subscribeEvent
+      }
+
+      if (isGutterTap(event.x)) {
+        val tappedLine = event.line
+        if (tappedLine in 0 until lineCount) {
+          event.intercept()
+          handleGutterBreakpointTap(tappedLine)
+        }
+      }
+    }
+
+    subscribeEvent(SideIconClickEvent::class.java) { event, _ ->
+      if (isReleased) {
+        return@subscribeEvent
+      }
+
+      val tappedLine = event.clickedIcon.line
+      if (tappedLine in 0 until lineCount) {
+        event.intercept()
+        handleGutterBreakpointTap(tappedLine)
+      }
+    }
+
     EventBus.getDefault().register(this)
+  }
+
+  /**
+   * Returns a read-only snapshot of breakpoints in this editor (0-based line -> [BreakpointState]).
+   */
+  fun getBreakpoints(): Map<Int, BreakpointState> = LinkedHashMap(breakpoints)
+
+  /**
+   * Replaces all breakpoint decorations in this editor.
+   *
+   * @param newBreakpoints Map of 0-based line indices to their [BreakpointState].
+   */
+  fun setBreakpoints(newBreakpoints: Map<Int, BreakpointState>) {
+    breakpoints.clear()
+    breakpoints.putAll(newBreakpoints)
+    invalidate()
+  }
+
+  /**
+   * Updates or clears the [BreakpointState] for a single 0-based [line].
+   * Pass `null` for [state] to remove the breakpoint marker.
+   */
+  fun setBreakpointState(line: Int, state: BreakpointState?) {
+    if (line < 0) {
+      return
+    }
+    if (state == null) {
+      breakpoints.remove(line)
+    } else {
+      breakpoints[line] = state
+    }
+    invalidate()
+  }
+
+  /**
+   * Toggles a breakpoint on the given 0-based [line].
+   *
+   * @return `true` if a breakpoint was added, `false` if an existing breakpoint was removed.
+   */
+  fun toggleBreakpoint(line: Int): Boolean {
+    if (line < 0) {
+      return false
+    }
+    val added = if (breakpoints.containsKey(line)) {
+      breakpoints.remove(line)
+      false
+    } else {
+      breakpoints[line] = BreakpointState.UNVERIFIED
+      true
+    }
+    invalidate()
+    return added
+  }
+
+  /**
+   * Sets the active paused execution line (0-based) or clears it if `null`.
+   */
+  fun setPausedLine(line: Int?) {
+    if (pausedLine == line) {
+      return
+    }
+    pausedLine = line
+    invalidate()
+  }
+
+  /**
+   * Returns the active paused execution line (0-based), or `null` if not paused in this editor.
+   */
+  fun getPausedLine(): Int? = pausedLine
+
+  /**
+   * Clears the active paused execution line highlight.
+   */
+  fun clearPausedLine() {
+    setPausedLine(null)
+  }
+
+  /**
+   * Determines whether an editor touch at [x] falls within the line number gutter region.
+   */
+  internal fun isGutterTap(x: Float): Boolean {
+    if (!isLineNumberEnabled || x < 0f) {
+      return false
+    }
+    val gutterWidth = measureTextRegionOffset()
+    return gutterWidth > 0f && x <= gutterWidth
+  }
+
+  private fun handleGutterBreakpointTap(line: Int) {
+    val currentFile = this._file
+    val listener = onBreakpointToggleListener
+    if (currentFile != null && listener != null) {
+      listener.onBreakpointToggle(currentFile, line)
+    } else {
+      toggleBreakpoint(line)
+    }
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+
+    val activePausedLine = pausedLine
+    if (activePausedLine == null && breakpoints.isEmpty()) {
+      return
+    }
+
+    val currentLineCount = lineCount
+    if (currentLineCount <= 0) {
+      return
+    }
+
+    val firstVisible = firstVisibleLine.coerceIn(0, currentLineCount - 1)
+    val lastVisible = lastVisibleLine.coerceIn(firstVisible, currentLineCount - 1)
+    val gutterRight = measureTextRegionOffset()
+    val scrollY = offsetY.toFloat()
+    val radius = (rowHeight * 0.24f).coerceIn(SizeUtils.dp2px(3f).toFloat(), SizeUtils.dp2px(6f).toFloat())
+    val markerCenterX = (lineNumberMarginLeft + radius + SizeUtils.dp2px(1f)).coerceAtMost(gutterRight - radius)
+
+    if (activePausedLine != null && activePausedLine in firstVisible..lastVisible) {
+      val row = rowIndexForLine(activePausedLine)
+      if (row >= 0) {
+        val top = getRowTop(row) - scrollY
+        val bottom = getRowBottom(row) - scrollY
+        canvas.drawRect(gutterRight, top, width.toFloat(), bottom, pausedLineBgPaint)
+        canvas.drawRect(0f, top, SizeUtils.dp2px(3f).toFloat(), bottom, pausedLineGutterPaint)
+      }
+    }
+
+    if (breakpoints.isNotEmpty() && isLineNumberEnabled) {
+      for ((line, state) in breakpoints) {
+        if (line !in firstVisible..lastVisible) {
+          continue
+        }
+        val row = rowIndexForLine(line)
+        if (row < 0) {
+          continue
+        }
+        val centerY = (getRowTop(row) + getRowBottom(row)) * 0.5f - scrollY
+        val paint = when (state) {
+          BreakpointState.VERIFIED -> verifiedBreakpointPaint
+          BreakpointState.UNVERIFIED -> unverifiedBreakpointPaint
+          BreakpointState.DISABLED -> disabledBreakpointPaint
+        }
+        canvas.drawCircle(markerCenterX, centerY, radius, paint)
+      }
+    }
+  }
+
+  private fun rowIndexForLine(line: Int): Int {
+    if (line < 0 || line >= lineCount) {
+      return -1
+    }
+    return try {
+      val charIndex = text.getCharIndex(line, 0)
+      layout.getRowIndexForPosition(charIndex)
+    } catch (_: Throwable) {
+      line
+    }
   }
 
   private inline fun launchCancellableAsyncWithProgress(@StringRes message: Int,

@@ -31,6 +31,9 @@ import com.blankj.utilcode.util.SizeUtils
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.itsaky.androidide.adapters.viewholders.FileTreeViewHolder
 import com.itsaky.androidide.databinding.LayoutEditorFileTreeBinding
+import com.itsaky.androidide.eventbus.events.file.FileCreationEvent
+import com.itsaky.androidide.eventbus.events.file.FileDeletionEvent
+import com.itsaky.androidide.eventbus.events.file.FileRenameEvent
 import com.itsaky.androidide.eventbus.events.filetree.FileClickEvent
 import com.itsaky.androidide.eventbus.events.filetree.FileLongClickEvent
 import com.itsaky.androidide.events.ExpandTreeNodeRequestEvent
@@ -189,10 +192,29 @@ class FileTreeFragment : BottomSheetDialogFragment(), TreeNodeClickListener,
   @Suppress("unused", "UNUSED_PARAMETER")
   @Subscribe(threadMode = MAIN)
   fun onGetListFilesRequested(event: ListProjectFilesRequestEvent?) {
+    viewModel.markDirty()
     if (!isVisible || context == null) {
       return
     }
     listProjectFiles()
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  @Subscribe(threadMode = MAIN)
+  fun onFileCreated(event: FileCreationEvent) {
+    viewModel.markDirty()
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  @Subscribe(threadMode = MAIN)
+  fun onFileDeleted(event: FileDeletionEvent) {
+    viewModel.markDirty()
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  @Subscribe(threadMode = MAIN)
+  fun onFileRenamed(event: FileRenameEvent) {
+    viewModel.markDirty()
   }
 
   @Suppress("unused")
@@ -204,6 +226,19 @@ class FileTreeFragment : BottomSheetDialogFragment(), TreeNodeClickListener,
       event.node
     }
     expandNode(event.node)
+  }
+
+  fun refreshIfDirty() {
+    val currentBinding = binding ?: return
+    val projectDirPath = try {
+      IProjectManager.getInstance().projectDirPath
+    } catch (_: Throwable) {
+      null
+    }
+    val hasMountedTree = fileTreeView != null && currentBinding.horizontalCroll.childCount > 0
+    if (viewModel.shouldRefresh(projectDirPath, hasMountedTree)) {
+      listProjectFiles()
+    }
   }
 
   fun listProjectFiles() {
@@ -237,6 +272,7 @@ class FileTreeFragment : BottomSheetDialogFragment(), TreeNodeClickListener,
         binding!!.horizontalCroll.removeAllViews()
         val view = tree.view
         binding!!.horizontalCroll.addView(view)
+        viewModel.markClean(projectDirPath)
         view.post { tryRestoreState(rootNode) }
       }
     }

@@ -48,6 +48,7 @@ import com.itsaky.androidide.editor.databinding.LayoutPopupMenuItemBinding
 import com.itsaky.androidide.editor.ui.EditorActionsMenu.ActionsListAdapter.VH
 import com.itsaky.androidide.lsp.api.ILanguageServerRegistry
 import com.itsaky.androidide.lsp.java.JavaLanguageServer
+import com.itsaky.androidide.lsp.kotlin.KotlinLanguageServer
 import com.itsaky.androidide.lsp.models.DiagnosticItem
 import com.itsaky.androidide.lsp.xml.XMLLanguageServer
 import com.itsaky.androidide.resources.R
@@ -311,6 +312,11 @@ open class EditorActionsMenu(val editor: IDEEditor) :
       JavaLanguageServer::class.java,
       ILanguageServerRegistry.getDefault().getServer(JavaLanguageServer.SERVER_ID)
           as? JavaLanguageServer?
+    )
+    data.put(
+      KotlinLanguageServer::class.java,
+      ILanguageServerRegistry.getDefault().getServer(KotlinLanguageServer.SERVER_ID)
+          as? KotlinLanguageServer?
     )
     data.put(
       XMLLanguageServer::class.java,

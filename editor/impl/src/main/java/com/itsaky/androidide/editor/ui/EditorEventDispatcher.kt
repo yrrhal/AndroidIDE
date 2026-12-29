@@ -26,14 +26,16 @@ import com.itsaky.androidide.eventbus.events.editor.DocumentSelectedEvent
 import com.itsaky.androidide.projects.FileManager.onDocumentClose
 import com.itsaky.androidide.projects.FileManager.onDocumentContentChange
 import com.itsaky.androidide.projects.FileManager.onDocumentOpen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.slf4j.LoggerFactory
-import java.util.concurrent.CancellationException
 
 /**
  * Dispatches events for the editor.
@@ -41,10 +43,20 @@ import java.util.concurrent.CancellationException
  * @author Akash Yadav
  */
 class EditorEventDispatcher(
-  @Volatile var editor: IDEEditor? = null
+  @Volatile
+  var editor: IDEEditor? = null
 ) {
 
-  private val eventChannel = Channel<DocumentEvent>(Channel.UNLIMITED)
+  private val eventChannel = Channel<DocumentEvent>(
+    capacity = Channel.UNLIMITED,
+    onUndeliveredElement = { event ->
+      if (event is DocumentCloseEvent) {
+        dispatchClose(event)
+      }
+    }
+  )
+
+  @Volatile
   private var eventDispatcherJob: Job? = null
 
   companion object {
@@ -54,11 +66,18 @@ class EditorEventDispatcher(
 
   fun init(scope: CoroutineScope) {
     eventDispatcherJob = scope.launch(Dispatchers.Default) {
-      for (event in eventChannel) {
-        dispatchEvent(event)
+      try {
+        for (event in eventChannel) {
+          dispatchEvent(event)
+        }
+      } finally {
+        withContext(NonCancellable) {
+          drainCloseEvents()
+        }
       }
     }.also {
       it.invokeOnCompletion { error ->
+        drainCloseEvents()
         if (error != null && error !is CancellationException) {
           log.error("Failed to dispatch editor events", error)
         }
@@ -67,18 +86,14 @@ class EditorEventDispatcher(
   }
 
   fun dispatch(event: DocumentEvent) {
-    if (editor?.isReleased != false) {
-      return
-    }
-
     val result = eventChannel.trySend(event)
     if (result.isFailure && !result.isClosed) {
-      throw IllegalStateException("Failed to dispatch event: $event", result.exceptionOrNull())
+      log.warn("Failed to dispatch event: {}", event, result.exceptionOrNull())
     }
   }
 
   private fun dispatchEvent(event: DocumentEvent) {
-    if (editor?.isReleased != false) {
+    if (event !is DocumentCloseEvent && editor?.isReleased != false) {
       return
     }
 
@@ -89,6 +104,15 @@ class EditorEventDispatcher(
       is DocumentCloseEvent -> dispatchClose(event)
       is DocumentSelectedEvent -> dispatchSelected(event)
       else -> throw IllegalArgumentException("Unknown document event: $event")
+    }
+  }
+
+  private fun drainCloseEvents() {
+    while (true) {
+      val event = eventChannel.tryReceive().getOrNull() ?: break
+      if (event is DocumentCloseEvent) {
+        dispatchClose(event)
+      }
     }
   }
 
@@ -121,7 +145,12 @@ class EditorEventDispatcher(
 
   fun destroy() {
     editor = null
-    eventChannel.cancel()
-    eventDispatcherJob?.cancel(CancellationException("Cancellation requested"))
+    eventChannel.close()
+    val job = eventDispatcherJob
+    if (job == null || job.isCompleted) {
+      drainCloseEvents()
+    } else {
+      job.cancel(CancellationException("Cancellation requested"))
+    }
   }
 }

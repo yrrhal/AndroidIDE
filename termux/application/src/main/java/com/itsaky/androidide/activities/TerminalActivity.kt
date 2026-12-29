@@ -32,6 +32,7 @@ import com.itsaky.androidide.utils.flashError
 import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient
+import com.termux.shared.file.FileUtils
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession
 import org.slf4j.LoggerFactory
 
@@ -131,16 +132,20 @@ class TerminalActivity : TermuxActivity() {
 
     Log.d("IdeSetupConfig", "buildIdeSetupArguments: ${args.joinToString(separator = " ")}")
 
-    val session = IdesetupSession.wrap(termuxService.createTermuxSession(
+    val session = termuxService?.createTermuxSession(
       /* executablePath = */ script.absolutePath,
       /* arguments = */ args,
       /* stdin = */ null,
       /* workingDirectory = */ Environment.HOME.absolutePath,
       /* isFailSafe = */ false,
       /* sessionName = */ "IDE setup"
-    ), script)
+    ) { IdesetupSession.wrap(it, script) }
 
     session ?: run {
+      val error = FileUtils.deleteFile("idesetupScript", script.absolutePath, true)
+      if (error != null) {
+        log.error(error.errorLogString)
+      }
       flashError(R.string.msg_cannot_create_terminal_session)
       return
     }
