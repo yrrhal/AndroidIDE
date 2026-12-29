@@ -15,7 +15,6 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 plugins {
@@ -23,10 +22,21 @@ plugins {
   id("kotlin-android")
 }
 
-
-
 android {
   namespace = "${BuildConfig.packageName}.flashbar"
+
+  lint {
+    val isLocalizationLint =
+      providers.gradleProperty("localizationLintOnly").orNull.toBoolean() ||
+        gradle.startParameter.taskNames.any { it.endsWith("lintLocalization") }
+    val localizationLintIssues =
+      arrayOf("StringFormatMatches", "StringFormatCount", "RtlHardcoded", "RtlSymmetry")
+    error.addAll(localizationLintIssues)
+    if (isLocalizationLint) {
+      abortOnError = true
+      checkOnly.addAll(localizationLintIssues)
+    }
+  }
 }
 
 dependencies {

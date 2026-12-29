@@ -42,9 +42,6 @@ public class LogSenderService extends Service {
 
   private final LogSender logSender = new LogSender();
   private static final int NOTIFICATION_ID = 644;
-  private static final String NOTIFICATION_CHANNEL_NAME = "LogSender Service";
-  private static final String NOTIFICATION_TITLE = "LogSender Service";
-  private static final String NOTIFICATION_TEXT = "Connected to AndroidIDE";
   private static final String NOTIFICATION_CHANNEL_ID = "ide.logsender.service";
   public static final String ACTION_START_SERVICE = "ide.logsender.service.start";
   public static final String ACTION_STOP_SERVICE = "ide.logsender.service.stop";
@@ -136,11 +133,11 @@ public class LogSenderService extends Service {
       return;
     }
 
-    NotificationChannel channel = new NotificationChannel(
-        NOTIFICATION_CHANNEL_ID,
-        NOTIFICATION_CHANNEL_NAME,
-        NotificationManager.IMPORTANCE_LOW
-    );
+    NotificationChannel channel =
+        new NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW);
 
     NotificationManager notificationManager = getSystemService(NotificationManager.class);
     if (notificationManager != null) {
@@ -152,15 +149,18 @@ public class LogSenderService extends Service {
     Resources res = getResources();
 
     // Set notification priority
-    // If holding a wake or wifi lock consider the notification of high priority since it's using power,
+    // If holding a wake or wifi lock consider the notification of high priority since it's using
+    // power,
     // otherwise use a low priority
     int priority = Notification.PRIORITY_LOW;
 
     // Build the notification
+    final String notificationTitle = res.getString(R.string.notification_title);
+    final String notificationText = res.getString(R.string.notification_text);
     final Builder builder = new Builder(this);
-    builder.setContentTitle(NOTIFICATION_TITLE);
-    builder.setContentText(NOTIFICATION_TEXT);
-    builder.setStyle(new BigTextStyle().bigText(NOTIFICATION_TEXT));
+    builder.setContentTitle(notificationTitle);
+    builder.setContentText(notificationText);
+    builder.setStyle(new BigTextStyle().bigText(notificationText));
     builder.setPriority(priority);
 
     if (VERSION.SDK_INT >= VERSION_CODES.O) {
@@ -181,7 +181,8 @@ public class LogSenderService extends Service {
 
     // Set Exit button action
     Intent exitIntent = new Intent(this, LogSenderService.class).setAction(ACTION_STOP_SERVICE);
-    builder.addAction(android.R.drawable.ic_delete,
+    builder.addAction(
+        android.R.drawable.ic_delete,
         res.getString(R.string.notification_action_exit),
         PendingIntent.getService(this, 0, exitIntent, PendingIntent.FLAG_IMMUTABLE));
 
