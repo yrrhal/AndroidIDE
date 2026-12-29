@@ -17,7 +17,6 @@
 package com.itsaky.androidide.lsp.java.actions.diagnostics
 
 import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.hasRequiredData
 import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.javac.services.util.JavaDiagnosticUtils
 import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
@@ -46,17 +45,8 @@ class ImplementAbstractMethodsAction : BaseJavaCodeAction() {
   override fun prepare(data: ActionData) {
     super.prepare(data)
 
-    if (!visible) {
-      return
-    }
-
-    if (!data.hasRequiredData(com.itsaky.androidide.lsp.models.DiagnosticItem::class.java)) {
-      markInvisible()
-      return
-    }
-
-    val diagnostic = data.get(com.itsaky.androidide.lsp.models.DiagnosticItem::class.java)!!
-    if (diagnosticCode != diagnostic.code || diagnostic.extra !is Diagnostic<*>) {
+    val diagnostic = prepareDiagnostic(data, diagnosticCode) ?: return
+    if (diagnostic.extra !is Diagnostic<*>) {
       markInvisible()
       return
     }
