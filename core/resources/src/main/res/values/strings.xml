@@ -12,7 +12,7 @@
   <string name="about_footer">AndroidIDE %1$s for %2$s</string>
   <string name="about_subtitle">Simply, an IDE for Android</string>
   <string name="msg_get_package_failed">Failed to extract package name!</string>
-  <string name="msg_need_help">If you\'re facing issues while using AndroidIDE or with building Android Apps, you can join the Telegram Group ask for help there.\n\nYou can also send suggesstions on our email.</string>
+  <string name="msg_need_help">If you\'re facing issues while using AndroidIDE or building Android apps, you can join the Telegram Group and ask for help there.\n\nYou can also send suggestions to our email.</string>
   <string name="title_github" translatable="false">GitHub</string>
   <string name="need_help">Need Help?</string>
   <string name="ide_preferences">IDE preferences</string>
@@ -172,8 +172,8 @@
   <string name="idepref_build_customgradlecommands_summary">Choose additional commands that will be added while executing every task</string>
   <string name="idepref_editor_fontsize_title">Font size</string>
   <string name="idepref_editor_fontsize_summary">Font size of the editor</string>
-  <string name="idepref_editor_paintingflags_title">Non-printable painting flags</string>
-  <string name="idepref_editor_paintingflags_summary">Choose what non-printable characters should be drawn by the editor</string>
+  <string name="idepref_editor_paintingflags_title">Show whitespace</string>
+  <string name="idepref_editor_paintingflags_summary">Choose which invisible characters (spaces and line breaks) are shown in the editor</string>
   <string name="idepref_editor_word_wrap_title">Word Wrap</string>
   <string name="idepref_editor_word_wrap_summary">Use wordwrap of the editor</string>
   <string name="idepref_editor_use_magnifier_title">Enable Magnifier</string>
@@ -230,8 +230,8 @@
   <string name="title_format_code">Format code</string>
   <string name="idepref_java_useGoogleStyle_title">Use Google Java Style code formatting</string>
   <string name="idepref_java_useGoogleStyle_summary">Use Google Java Style code formatting configuration for formatting Java source code.</string>
-  <string name="idepref_visiblePassword_title">Visible password flag</string>
-  <string name="idepref_visiblePassword_summary">Use for visible password input type flag in editor. This makes sure that no suggestions are proposed by soft keyboard.</string>
+  <string name="idepref_visiblePassword_title">Disable keyboard suggestions</string>
+  <string name="idepref_visiblePassword_summary">Prevent the on-screen keyboard from showing word suggestions and autocorrect in the editor.</string>
   <string name="previous">Previous</string>
   <string name="title_gradle_service_notification_ticker">Gradle build service started</string>
   <string name="title_gradle_service_notification">Gradle build service</string>
@@ -256,11 +256,11 @@
   <string name="build_status_failed">Build failed. See build output for more details.</string>
   <string name="build_status_sucess">Build successful</string>
   <string name="msg_output_text_extraction_failed">Failed to get text from editor</string>
-  <string name="err_invalid_data_by_intent">Intent returned invalid data</string>
+  <string name="err_invalid_data_by_intent">The selected folder could not be opened.</string>
   <string name="msg_select_from_primary_storage">Select a directory from primary storage</string>
-  <string name="err_authority_not_allowed">Authority \'%s\' not allowed</string>
-  <string name="idepref_useIcu_title">Use ICU lib</string>
-  <string name="idepref_useIcu_summary">Use ICU library to use retrive word edges for double-tap and long-press word selection.</string>
+  <string name="err_authority_not_allowed">This storage location is not supported.</string>
+  <string name="idepref_useIcu_title">Smart word selection</string>
+  <string name="idepref_useIcu_summary">Improve word boundary detection when double-tapping or long-pressing to select text.</string>
 
   <!--The text sorrounded with '@@' is spanned as clickable.-->
   <!--There must be exactly two '@@' sorrounding the text that should be clickable.-->
@@ -279,7 +279,7 @@
   <string name="about">About</string>
   <string name="idepref_github_summary">AndroidIDE is open source!</string>
   <string name="idepref_channel_summary">Subscribe for latest updates.</string>
-  <string name="idepref_group_summary">Discuss featues, bugs and improvements here.</string>
+  <string name="idepref_group_summary">Discuss features, bugs, and improvements here.</string>
   <string name="idepref_changelog_summary">What\'s new in this version?</string>
   <string name="idepref_about_summary">More about AndroidIDE.</string>
   <string name="idepref_general_summary">General IDE configuration.</string>
@@ -310,7 +310,7 @@
   <string name="idepref_maxLineWidth_title">Max line width</string>
   <string name="idepref_maxLineWidth_summary">The maximum number of characters a line should have.</string>
   <string name="idepref_splitAttrIndentSize_title">Split attributes indent size</string>
-  <string name="idepref_splitAttrIndentSize_summary">The number of spaces to index for splitted attributes.</string>
+  <string name="idepref_splitAttrIndentSize_summary">The number of spaces to indent split attributes.</string>
   <string name="idepref_preservedNewLines_title">Preserved new lines</string>
   <string name="idepref_preservedNewLines_summary">The maximum number of continuous line breaks that should be preserved.</string>
   <string name="idepref_emptyElements_title">Empty elements behaviour</string>
@@ -318,7 +318,7 @@
   <string name="xml_formatting_options">XML formatting options</string>
   <string name="xml_formatting_options_summary">Configure the XML formatter</string>
   <string name="idepref_customFont_title">Use custom font</string>
-  <string name="idepref_customFont_summary">If enabled, the file at \"/data/data/com.itsaky.androidide/files/home/.androidide/ui/font.ttf\" will be used as Editor font.</string>
+  <string name="idepref_customFont_summary">Use your custom editor font file (font.ttf) from the AndroidIDE UI folder.</string>
   <string name="msg_installing_apk">Installing APK...</string>
   <string name="msg_action_open_application">Do you want to open the application?</string>
 
@@ -329,8 +329,8 @@
   <string name="msg_linking">Linking %1$s to %2$s</string>
   <string name="msg_extracting_hooks">Extracting hook libraries…</string>
   <string name="msg_empty_package">Package name is empty</string>
-  <string name="msg_package_is_not_valid">Package name is not a valid</string>
-  <string name="msg_package_is_to_long">Package name is to long</string>
+  <string name="msg_package_is_not_valid">Package name is not valid</string>
+  <string name="msg_package_is_to_long">Package name is too long</string>
   <string name="msg_package_not_valid_char_1">The character \'_\' cannot be the first character in a package segment</string>
   <string name="msg_package_not_use_digit_first">A digit cannot be the first character in a package segment</string>
   <string name="msg_package_not_valid_char_2">The character "%1$s" is not allowed in Android application package names</string>
@@ -454,8 +454,8 @@
   <string name="idepref_java_diagnosticEnabled_title">Diagnostics enabled</string>
   <string name="idepref_java_diagnosticsEnabled_summary">(EXPERIMENTAL) Whether the Java source files should be analyzed for errors or not.</string>
   <string name="title_reload_color_schemes">Reload color schemes</string>
-  <string name="msg_dir_picker_failed">Failed to start directory picker : %1$s</string>
-  <string name="msg_tooling_server_unavailable">Tooling API server is unavailable. Check build output and IDE logs for errors.</string>
+  <string name="msg_dir_picker_failed">Unable to open the folder picker.</string>
+  <string name="msg_tooling_server_unavailable">Project build service is unavailable. Check build output and IDE logs for details.</string>
   <string name="idepref_deleteEmptyLines_title">Delete empty lines on backspace</string>
   <string name="idepref_deleteEmptyLines_summary">Whether the editor should delete empty lines on a single backspace key event.</string>
   <string name="idepref_deleteTabs_title">Delete tab on backspace</string>
@@ -572,7 +572,7 @@
   <string name="title_misc">Misc</string>
   <string name="title_contribute">Contribute</string>
   <string name="summary_contribute">It\'s not just an IDE, it\'s a community. Contribute code, ideas, and passion to AndroidIDE.</string>
-  <string name="msg_app_unavailable_for_intent">No application available to handle intent.</string>
+  <string name="msg_app_unavailable_for_intent">No app is available on this device to open this.</string>
   <string name="title_open_source_licenses">Open source licenses</string>
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
@@ -621,4 +621,60 @@
   <string name="debugger_err_wireless_adb_not_paired">Wireless Debugging is not paired or connected. Enable Developer Options &gt; Wireless debugging on Android 11+ and pair this device in the Debugger tab.</string>
   <string name="debugger_err_adb_unavailable">ADB binary or local ADB server is unavailable. Install android-tools in Terminal or start a local ADB server on port 5037.</string>
   <string name="debugger_btn_open_wireless_adb">Pair Wireless ADB</string>
+
+  <!-- Editor whitespace visibility options -->
+  <string name="idepref_editor_ws_leading">Leading whitespace</string>
+  <string name="idepref_editor_ws_trailing">Trailing whitespace</string>
+  <string name="idepref_editor_ws_inner">Inner whitespace</string>
+  <string name="idepref_editor_ws_empty_lines">Empty lines</string>
+  <string name="idepref_editor_ws_line_breaks">Line breaks</string>
+
+  <!-- User-facing error messages and technical details -->
+  <string name="msg_file_too_big">File is too large to open in the editor.</string>
+  <string name="err_storage_location_not_supported">This storage location is not supported. Please select a folder from device storage.</string>
+  <string name="action_show_technical_details">Show technical details</string>
+  <string name="action_hide_technical_details">Hide technical details</string>
+  <string name="action_copy_details">Copy details</string>
+
+  <string name="err_title_generic">Something went wrong</string>
+  <string name="err_generic_summary">An unexpected error occurred.</string>
+  <string name="err_generic_hint">Please try again. If the problem continues, check the IDE logs for details.</string>
+
+  <string name="err_title_app_unavailable">No compatible app found</string>
+  <string name="err_hint_app_unavailable">Install a compatible app and try again.</string>
+
+  <string name="err_git_auth_summary">Authentication failed while accessing this repository.</string>
+  <string name="err_git_auth_hint">Check that the repository is public or verify your credentials, then try again.</string>
+  <string name="err_git_invalid_remote_summary">The repository could not be found at this address.</string>
+  <string name="err_git_invalid_remote_hint">Check that the repository URL is correct and try again.</string>
+  <string name="err_git_transport_summary">Unable to connect to the remote repository.</string>
+  <string name="err_git_transport_hint">Check your internet connection and repository URL, then try again.</string>
+  <string name="err_git_dest_exists_summary">A folder with this repository name already exists.</string>
+  <string name="err_git_dest_exists_hint">Rename or remove the existing folder and try again.</string>
+  <string name="err_git_clone_summary">The repository could not be cloned.</string>
+  <string name="err_git_clone_hint">Check the repository URL and your network connection, then try again.</string>
+
+  <string name="err_title_permission_denied">Permission denied</string>
+  <string name="err_permission_denied_summary">AndroidIDE does not have permission to access this file or folder.</string>
+  <string name="err_permission_denied_hint">Check storage permissions and try again.</string>
+
+  <string name="err_title_file_error">File error</string>
+  <string name="err_file_already_exists_summary">A file or folder with that name already exists.</string>
+  <string name="err_file_already_exists_hint">Choose a different name and try again.</string>
+  <string name="err_file_not_found_summary">The requested file or folder could not be found.</string>
+  <string name="err_file_not_found_hint">Check that the location exists and try again.</string>
+  <string name="err_io_summary">Could not read or write the file.</string>
+  <string name="err_io_hint">Check available storage space and permissions, then try again.</string>
+
+  <string name="err_template_creation_summary">The project could not be created from this template.</string>
+  <string name="err_template_creation_hint">Check the project settings and save location, then try again.</string>
+
+  <string name="err_title_layout_inflation">Unable to preview layout</string>
+  <string name="err_layout_inflation_summary">This XML layout could not be rendered.</string>
+  <string name="err_layout_inflation_hint">Check the XML file for syntax errors, unsupported views, or invalid attributes.</string>
+  <string name="err_xml_generation_summary">Could not generate XML from the current layout.</string>
+  <string name="err_xml_generation_hint">Make sure the layout has a single valid root view and try again.</string>
+
+  <string name="err_title_dir_picker">Unable to open folder picker</string>
+  <string name="err_dir_picker_hint">Make sure a file manager app is installed and try again.</string>
 </resources>
