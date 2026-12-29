@@ -64,5 +64,13 @@ class AndroidIDEPlugin : Plugin<Project> {
     project.tasks.create("runTestsInCI") {
       dependsOn(taskName)
     }
+
+    if (isAndroidModule) {
+      logger.info("${project.path} will run task 'lintDebug' for lint in CI")
+
+      project.tasks.create("runLintInCI") {
+        dependsOn("lintDebug")
+      }
+    }
   }
 }

@@ -133,6 +133,28 @@ jobs:
           name: test-results-tooling-api-tests
           path: '**/build/reports/tests/'
 
+  run_lint:
+    name: Run Android Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 0
+      - name: Set up JDK and Gradle
+        uses: ./.github/actions/setup-gradle-env
+      - name: Run Android Lint
+        run: ./gradlew runLintInCI
+      - name: Upload lint reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: |
+            **/build/reports/lint-results*.html
+            **/build/reports/lint-results*.xml
+
   run_connected_checks:
     name: Run connected checks
     permissions:
@@ -180,7 +202,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    needs: [ build_apk, run_unit_tests, run_tooling_api_tests ]
+    needs: [ build_apk, run_unit_tests, run_tooling_api_tests, run_lint ]
     if: |
       always()
       && github.ref == 'refs/heads/main'
@@ -188,6 +210,7 @@ jobs:
       && needs.build_apk.result == 'success'
       && needs.run_unit_tests.result == 'success'
       && needs.run_tooling_api_tests.result == 'success'
+      && needs.run_lint.result == 'success'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

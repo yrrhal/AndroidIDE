@@ -65,7 +65,16 @@ fun Project.configureAndroidModule(
 
   extensions.getByType(CommonExtension::class.java).run {
     lint {
+      abortOnError = true
       checkDependencies = true
+      val baselineFile = project.file("lint-baseline.xml")
+      if (baselineFile.exists() ||
+        project.gradle.startParameter.taskNames.any {
+          it.contains("updateLintBaseline", ignoreCase = true)
+        }
+      ) {
+        baseline = baselineFile
+      }
     }
 
     packaging {
