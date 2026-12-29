@@ -21,9 +21,6 @@ import com.android.builder.model.v2.CustomSourceDirectory
 import com.android.builder.model.v2.ide.AndroidGradlePluginProjectFlags
 import com.android.builder.model.v2.ide.AndroidGradlePluginProjectFlags.BooleanFlag
 import com.android.builder.model.v2.ide.AndroidLibraryData
-import com.android.builder.model.v2.ide.ApiVersion
-import com.android.builder.model.v2.ide.ArtifactDependencies
-import com.android.builder.model.v2.ide.GraphItem
 import com.android.builder.model.v2.ide.JavaCompileOptions
 import com.android.builder.model.v2.ide.Library
 import com.android.builder.model.v2.ide.LibraryInfo
@@ -31,24 +28,17 @@ import com.android.builder.model.v2.ide.ProjectInfo
 import com.android.builder.model.v2.ide.SourceProvider
 import com.android.builder.model.v2.ide.SourceSetContainer
 import com.android.builder.model.v2.ide.SyncIssue
-import com.android.builder.model.v2.ide.UnresolvedDependency
 import com.android.builder.model.v2.ide.ViewBindingOptions
-import com.android.builder.model.v2.models.ProjectSyncIssues
 import com.itsaky.androidide.builder.model.DefaultAndroidGradlePluginProjectFlags
 import com.itsaky.androidide.builder.model.DefaultAndroidLibraryData
-import com.itsaky.androidide.builder.model.DefaultApiVersion
-import com.itsaky.androidide.builder.model.DefaultArtifactDependencies
 import com.itsaky.androidide.builder.model.DefaultCustomSourceDirectory
-import com.itsaky.androidide.builder.model.DefaultGraphItem
 import com.itsaky.androidide.builder.model.DefaultJavaCompileOptions
 import com.itsaky.androidide.builder.model.DefaultLibrary
 import com.itsaky.androidide.builder.model.DefaultLibraryInfo
 import com.itsaky.androidide.builder.model.DefaultProjectInfo
-import com.itsaky.androidide.builder.model.DefaultProjectSyncIssues
 import com.itsaky.androidide.builder.model.DefaultSourceProvider
 import com.itsaky.androidide.builder.model.DefaultSourceSetContainer
 import com.itsaky.androidide.builder.model.DefaultSyncIssue
-import com.itsaky.androidide.builder.model.DefaultUnresolvedDependency
 import com.itsaky.androidide.builder.model.DefaultViewBindingOptions
 
 /**
@@ -68,14 +58,6 @@ object AndroidModulePropertyCopier {
       else -> DefaultViewBindingOptions().apply { isEnabled = viewBindingOptions.isEnabled }
     }
   }
-
-  fun copy(version: ApiVersion?): DefaultApiVersion? =
-    if (version == null) null
-    else
-      DefaultApiVersion().apply {
-        apiLevel = version.apiLevel
-        codename = version.codename
-      }
 
   fun copy(javaCompileOptions: JavaCompileOptions): DefaultJavaCompileOptions {
     return DefaultJavaCompileOptions().apply {
@@ -103,16 +85,6 @@ object AndroidModulePropertyCopier {
     //
     //        log.debug("Flag map:", flagMap)
     return DefaultAndroidGradlePluginProjectFlags(flagMap)
-  }
-
-  fun copy(containers: Collection<SourceSetContainer>): Collection<DefaultSourceSetContainer> {
-    val new = mutableListOf<DefaultSourceSetContainer>()
-
-    for (container in containers) {
-      new.add(copy(container))
-    }
-
-    return new
   }
 
   fun copy(container: SourceSetContainer): DefaultSourceSetContainer {
@@ -155,15 +127,6 @@ object AndroidModulePropertyCopier {
 
   private fun copy(it: CustomSourceDirectory): DefaultCustomSourceDirectory {
     return DefaultCustomSourceDirectory(it.directory, it.sourceTypeName)
-  }
-
-  private fun copy(libraries: Map<String, Library>): Map<String, DefaultLibrary> {
-    val new = mutableMapOf<String, DefaultLibrary>()
-    for ((key, value) in libraries) {
-      new[key] = copy(value)
-    }
-
-    return new
   }
 
   fun copy(value: Library): DefaultLibrary {
@@ -225,48 +188,6 @@ object AndroidModulePropertyCopier {
         data.runtimeJarFiles,
         data.symbolFile
       )
-  }
-
-  fun copy(artifact: ArtifactDependencies?): DefaultArtifactDependencies? =
-    DefaultArtifactDependencies().apply {
-      if (artifact == null) {
-        return null
-      }
-
-      this.compileDependencies = copy(artifact.compileDependencies)
-      this.runtimeDependencies = copy(artifact.runtimeDependencies ?: emptyList())
-      this.unresolvedDependencies = copy(artifact.unresolvedDependencies)
-    }
-
-  private fun copy(dependencies: List<UnresolvedDependency>): List<DefaultUnresolvedDependency> {
-    return dependencies.map { copy(it) }
-  }
-
-  private fun copy(it: UnresolvedDependency): DefaultUnresolvedDependency {
-    return DefaultUnresolvedDependency(it.cause, it.name)
-  }
-
-  @JvmName("copyGraphItems")
-  fun copy(graphs: List<GraphItem>): List<DefaultGraphItem> {
-    if (graphs.isEmpty()) {
-      return emptyList()
-    }
-    return graphs.map { copy(it) }
-  }
-
-  fun copy(graph: GraphItem): DefaultGraphItem =
-    DefaultGraphItem().apply {
-      this.key = graph.key
-      this.dependencies = copy(graph.dependencies)
-      this.requestedCoordinates = graph.requestedCoordinates
-    }
-
-  fun copy(issues: ProjectSyncIssues): DefaultProjectSyncIssues =
-    DefaultProjectSyncIssues(copy(issues.syncIssues))
-
-  @JvmName("copySyncIssue")
-  fun copy(syncIssues: Collection<SyncIssue>): Collection<DefaultSyncIssue> {
-    return syncIssues.map { copy(it) }
   }
 
   fun copy(issue: SyncIssue) =

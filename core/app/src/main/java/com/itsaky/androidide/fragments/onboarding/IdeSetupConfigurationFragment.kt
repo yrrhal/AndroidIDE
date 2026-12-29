@@ -18,6 +18,7 @@
 package com.itsaky.androidide.fragments.onboarding
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -32,13 +33,17 @@ import android.provider.Settings
 import android.text.Html
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.style.URLSpan
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import com.github.appintro.SlidePolicy
 import com.itsaky.androidide.R
+import com.itsaky.androidide.app.configuration.IDEBuildConfigProvider
 import com.itsaky.androidide.databinding.LayoutOnboardngSetupConfigBinding
 import com.itsaky.androidide.models.IdeSetupArgument
 import com.itsaky.androidide.resources.R.string
@@ -96,7 +101,9 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
         installOpenssh.isEnabled = isChecked
       }
 
-      val sdkVersions = SdkVersion.entries.map { "SDK ${it.version}" }.reversed()
+      val compatibleSdks = SdkVersion.forCpuArch(IDEBuildConfigProvider.getInstance().cpuArch)
+        .ifEmpty { SdkVersion.entries }
+      val sdkVersions = compatibleSdks.map { it.displayName }.reversed()
       sdkVersion.setText(sdkVersions[0])
       sdkVersion.setAdapter(ArrayAdapter(
         requireContext(),
@@ -207,16 +214,41 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
   private fun showNoConnectionWarning() {
     val msg = SpannableStringBuilder(getString(R.string.msg_no_internet))
     msg.append(" ")
-    msg.append(getString(R.string.action_open_settings), URLSpan(""),
+    msg.append(
+      getString(R.string.action_open_settings),
+      object : ClickableSpan() {
+        override fun onClick(widget: View) {
+          openNetworkSettings(widget.context)
+        }
+      },
       Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
     )
 
     content.noConnection.root.apply {
+      text = msg
+      movementMethod = LinkMovementMethod.getInstance()
       isVisible = true
       setOnClickListener {
-        it.context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+        openNetworkSettings(it.context)
       }
     }
+  }
+
+  private fun openNetworkSettings(context: Context) {
+    val intents = arrayOf(
+      Intent(Settings.ACTION_WIRELESS_SETTINGS),
+      Intent(Settings.ACTION_WIFI_SETTINGS),
+      Intent(Settings.ACTION_SETTINGS)
+    )
+    for (intent in intents) {
+      try {
+        context.startActivity(intent)
+        return
+      } catch (_: ActivityNotFoundException) {
+        // Try next settings action
+      }
+    }
+    flashError(string.msg_no_internet)
   }
 
   override fun onDestroyView() {
@@ -235,7 +267,10 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
   private fun monitorNetworkState() {
     val connectivityManager = requireContext().getSystemService<ConnectivityManager>() ?: return
     networkStateChangeCallback?.also {
-      connectivityManager.registerDefaultNetworkCallback(it)
+      try {
+        connectivityManager.unregisterNetworkCallback(it)
+      } catch (_: IllegalArgumentException) { /*ignored*/
+      }
     }
 
     networkStateChangeCallback = object : NetworkCallback() {
@@ -273,13 +308,20 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
       }
     }
 
-    requireContext().registerReceiver(backgroundDataRestrictionReceiver!!,
-      IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED))
+    ContextCompat.registerReceiver(
+      requireContext(),
+      backgroundDataRestrictionReceiver!!,
+      IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
   }
 
   private fun removeNetworkMonitors() {
     networkStateChangeCallback?.also {
-      requireContext().getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(it)
+      try {
+        requireContext().getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(it)
+      } catch (_: IllegalArgumentException) { /*ignored*/
+      }
       networkStateChangeCallback = null
     }
 

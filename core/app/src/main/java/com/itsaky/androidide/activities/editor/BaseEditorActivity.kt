@@ -83,6 +83,8 @@ import com.itsaky.androidide.models.OpenedFile
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.models.SearchResult
 import com.itsaky.androidide.preferences.internal.BuildPreferences
+import com.itsaky.androidide.services.debugger.IDebuggerService
+import kotlinx.coroutines.launch
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.ui.CodeEditorView
@@ -298,6 +300,12 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     }
   }
 
+  /**
+   * Package name awaiting debug-mode launch and JDWP attach after APK installation completes.
+   */
+  @Volatile
+  var pendingDebugLaunchPackage: String? = null
+
   @Subscribe(threadMode = MAIN)
   open fun onInstallationResult(event: InstallationResultEvent) {
     val intent = event.intent
@@ -305,7 +313,17 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
       return
     }
 
-    val packageName = onResult(this, intent) ?: return
+    val packageName = onResult(this, intent) ?: run {
+      pendingDebugLaunchPackage = null
+      return
+    }
+
+    val pendingDebugPkg = pendingDebugLaunchPackage
+    if (pendingDebugPkg != null && pendingDebugPkg == packageName) {
+      pendingDebugLaunchPackage = null
+      launchAndAttachDebugger(packageName)
+      return
+    }
 
     if (BuildPreferences.launchAppAfterInstall) {
       IntentUtils.launchApp(this, packageName)
@@ -314,6 +332,29 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
 
     Snackbar.make(content.realContainer, string.msg_action_open_application, Snackbar.LENGTH_LONG)
       .setAction(string.yes) { IntentUtils.launchApp(this, packageName) }.show()
+  }
+
+  protected open fun launchAndAttachDebugger(packageName: String) {
+    val debuggerService = Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+    if (debuggerService == null) {
+      com.itsaky.androidide.utils.flashError("Debugger service is not connected.")
+      return
+    }
+
+    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+    val launcherActivity = launchIntent?.component?.className
+
+    content.bottomSheet.showDebuggerTab()
+    editorActivityScope.launch {
+      val result = debuggerService.launchAndAttach(packageName, launcherActivity)
+      result.onFailure { err ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+          com.itsaky.androidide.utils.flashError(
+            err.message ?: "Failed to attach debugger to $packageName"
+          )
+        }
+      }
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -460,7 +501,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     memoryUsageWatcher.startWatching()
 
     try {
-      getFileTreeFragment()?.listProjectFiles()
+      getFileTreeFragment()?.refreshIfDirty()
     } catch (th: Throwable) {
       log.error("Failed to update files list", th)
       flashError(string.msg_failed_list_files)
@@ -500,6 +541,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     editorView.onEditorSelected()
 
     editorViewModel.setCurrentFile(position, editorView.file)
+    editorViewModel.recordRecentFile(editorView.file)
     refreshSymbolInput(editorView)
     invalidateOptionsMenu()
   }
@@ -697,8 +739,15 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     }
   }
 
+  protected open fun doShowQuickOpenDialog() {}
+
   private fun setupNoEditorView() {
     content.noEditorSummary.movementMethod = LinkMovementMethod()
+    val quickOpenSpan: ClickableSpan = object : ClickableSpan() {
+      override fun onClick(widget: View) {
+        doShowQuickOpenDialog()
+      }
+    }
     val filesSpan: ClickableSpan = object : ClickableSpan() {
       override fun onClick(widget: View) {
         binding.root.openDrawer(GravityCompat.START)
@@ -710,6 +759,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
       }
     }
     val sb = SpannableStringBuilder()
+    appendClickableSpan(sb, string.msg_quick_open_files, quickOpenSpan)
     appendClickableSpan(sb, string.msg_drawer_for_files, filesSpan)
     appendClickableSpan(sb, string.msg_swipe_for_output, bottomSheetSpan)
     content.noEditorSummary.text = sb

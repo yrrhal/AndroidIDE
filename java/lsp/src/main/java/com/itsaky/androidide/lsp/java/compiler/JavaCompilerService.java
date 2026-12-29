@@ -77,18 +77,17 @@ public class JavaCompilerService implements CompilerProvider {
   private static final Cache<String, Boolean> cacheContainsWord = new Cache<>();
   private static final Cache<Void, List<String>> cacheContainsType = new Cache<>();
   private static final Logger LOG = LoggerFactory.getLogger(JavaCompilerService.class);
-  protected final Set<String> classPathClasses;
+  private final Object classNamesLock;
+  private final SharedTypeIndex sharedTypeIndex;
+  @Nullable protected volatile Set<String> classPathClasses;
   protected final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
   protected final Map<JavaFileObject, Long> cachedModified = new HashMap<>();
   protected final Cache<Void, List<String>> cacheFileImports = new Cache<>();
   protected final SynchronizedTask synchronizedTask = new SynchronizedTask();
   protected final SourceFileManager fileManager;
   protected final ModuleProject module;
-  private final TypeIndex typeIndex;
   public ReusableCompiler compiler = new JCReusableCompiler();
-  protected Set<String> bootClasspathClasses =
-      BootClasspathProvider.getTopLevelClasses(
-          Collections.singleton(Environment.ANDROID_JAR.getAbsolutePath()));
+  @Nullable protected volatile Set<String> bootClasspathClasses;
   private CompileBatch cachedCompile;
   private int changeDelta = 0;
 
@@ -99,49 +98,94 @@ public class JavaCompilerService implements CompilerProvider {
   // It is marked as nullable just for some special cases like tests
   public JavaCompilerService(@Nullable ModuleProject module) {
     this.module = module;
+    this.classNamesLock = new Object();
+    this.sharedTypeIndex = new SharedTypeIndex();
     if (module == null) {
       this.fileManager = SourceFileManager.NO_MODULE;
       this.classPathClasses = Collections.emptySet();
     } else {
       this.fileManager = SourceFileManager.forModule(module);
-      this.classPathClasses =
-          Collections.unmodifiableSet(module.compileClasspathClasses.allClassNames());
-      this.bootClasspathClasses = Collections.unmodifiableSet(getBootclasspathClasses());
     }
-    this.typeIndex =
-        new TypeIndex(
-            this.classPathClasses,
-            this.bootClasspathClasses,
-            module != null ? module.compileJavaSourceClasses : null);
   }
 
-  private Set<String> getBootclasspathClasses() {
-    if (module != null && module instanceof AndroidModule) {
-      final List<String> classpaths =
-          ((AndroidModule) module)
-              .getBootClassPaths().stream().map(File::getPath).collect(Collectors.toList());
-      BootClasspathProvider.update(classpaths);
-      this.bootClasspathClasses =
-          Collections.unmodifiableSet(BootClasspathProvider.getTopLevelClasses(classpaths));
+  @NonNull
+  protected Set<String> getClassPathClasses() {
+    Set<String> classes = this.classPathClasses;
+    if (classes == null) {
+      synchronized (classNamesLock) {
+        classes = this.classPathClasses;
+        if (classes == null) {
+          if (module == null) {
+            classes = Collections.emptySet();
+          } else {
+            classes = Collections.unmodifiableSet(module.compileClasspathClasses.allClassNames());
+          }
+          this.classPathClasses = classes;
+        }
+      }
     }
-    return bootClasspathClasses;
+    return classes;
+  }
+
+  @NonNull
+  protected Set<String> getBootClasspathClasses() {
+    Set<String> classes = this.bootClasspathClasses;
+    if (classes == null) {
+      synchronized (classNamesLock) {
+        classes = this.bootClasspathClasses;
+        if (classes == null) {
+          if (module instanceof AndroidModule) {
+            final List<String> classpaths =
+                ((AndroidModule) module)
+                    .getBootClassPaths().stream().map(File::getPath).collect(Collectors.toList());
+            BootClasspathProvider.update(classpaths);
+            classes =
+                Collections.unmodifiableSet(BootClasspathProvider.getTopLevelClasses(classpaths));
+          } else {
+            classes =
+                Collections.unmodifiableSet(
+                    BootClasspathProvider.getTopLevelClasses(
+                        Collections.singleton(Environment.ANDROID_JAR.getAbsolutePath())));
+          }
+          this.bootClasspathClasses = classes;
+        }
+      }
+    }
+    return classes;
   }
 
   private JavaCompilerService(
       @Nullable ModuleProject module,
       SourceFileManager fileManager,
-      Set<String> bootClasspathClasses,
-      Set<String> classPathClasses,
-      TypeIndex typeIndex) {
+      @Nullable Set<String> bootClasspathClasses,
+      @Nullable Set<String> classPathClasses,
+      @NonNull Object classNamesLock,
+      @NonNull SharedTypeIndex sharedTypeIndex) {
     this.module = module;
     this.fileManager = fileManager;
     this.bootClasspathClasses = bootClasspathClasses;
     this.classPathClasses = classPathClasses;
-    this.typeIndex = typeIndex;
+    this.classNamesLock = classNamesLock;
+    this.sharedTypeIndex = sharedTypeIndex;
   }
 
+  @NonNull
   TypeIndex getTypeIndex() {
-    return typeIndex;
+    TypeIndex index = sharedTypeIndex.instance;
+    if (index == null) {
+      synchronized (classNamesLock) {
+        index = sharedTypeIndex.instance;
+        if (index == null) {
+          index =
+              new TypeIndex(
+                  getClassPathClasses(),
+                  getBootClasspathClasses(),
+                  module != null ? module.compileJavaSourceClasses : null);
+          sharedTypeIndex.instance = index;
+        }
+      }
+    }
+    return index;
   }
 
   public ModuleProject getModule() {
@@ -150,7 +194,7 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public TreeSet<String> publicTopLevelTypes() {
-    return typeIndex.publicTopLevelTypes();
+    return getTypeIndex().publicTopLevelTypes();
   }
 
   @Override
@@ -224,12 +268,19 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public List<String> findQualifiedNames(String simpleName, boolean onlyOne) {
-    return typeIndex.findQualifiedNames(simpleName, onlyOne);
+    return getTypeIndex().findQualifiedNames(simpleName, onlyOne);
   }
 
   @Override
   public boolean hasCachedQualifiedName(String simpleName) {
-    return typeIndex.hasQualifiedNameNonBlocking(simpleName);
+    if (simpleName == null || simpleName.isEmpty()) {
+      return false;
+    }
+    final TypeIndex index = sharedTypeIndex.instance;
+    if (index == null) {
+      return true;
+    }
+    return index.hasQualifiedNameNonBlocking(simpleName);
   }
 
   @Override
@@ -238,7 +289,7 @@ public class JavaCompilerService implements CompilerProvider {
       int maxItems,
       @Nullable Set<String> excludedFqns,
       @Nullable Runnable cancelCheck) {
-    return typeIndex.findTopCompletionTypes(partial, maxItems, excludedFqns, cancelCheck);
+    return getTypeIndex().findTopCompletionTypes(partial, maxItems, excludedFqns, cancelCheck);
   }
 
   @Override
@@ -539,7 +590,8 @@ public class JavaCompilerService implements CompilerProvider {
             this.fileManager,
             this.bootClasspathClasses,
             this.classPathClasses,
-            this.typeIndex);
+            this.classNamesLock,
+            this.sharedTypeIndex);
     compiler.cachedCompile = null;
     compiler.newCursorPosition = Position.NONE;
     compiler.lastReparsePosition = Position.NONE;
@@ -580,5 +632,9 @@ public class JavaCompilerService implements CompilerProvider {
       return NOT_FOUND;
     }
     return file;
+  }
+
+  private static final class SharedTypeIndex {
+    @Nullable volatile TypeIndex instance;
   }
 }

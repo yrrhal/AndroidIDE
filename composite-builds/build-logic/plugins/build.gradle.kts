@@ -43,6 +43,9 @@ dependencies {
   implementation(libs.common.antlr4)
   implementation(libs.google.gson)
   implementation(libs.google.java.format)
+
+  testImplementation(libs.tests.junit)
+  testImplementation(libs.tests.google.truth)
 }
 
 gradlePlugin {

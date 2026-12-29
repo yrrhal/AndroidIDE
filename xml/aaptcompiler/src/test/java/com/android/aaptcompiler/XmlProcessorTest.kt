@@ -3,6 +3,8 @@ package com.android.aaptcompiler
 import com.android.aaptcompiler.ResourceFile.Type.ProtoXml
 import com.android.aaptcompiler.testutils.parseNameOrFail
 import com.google.common.truth.Truth.assertThat
+import jaxp.xml.stream.XMLStreamException
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -695,5 +697,27 @@ We meet
     """.trimIndent()
 
     assertThat(processTest(input)).isNull()
+  }
+
+  @Test
+  fun testRejectsDtdEntityExpansion() {
+    val input = """
+      <!DOCTYPE View [
+        <!ENTITY marker "INERT_ENTITY_TEST">
+      ]>
+      <View>&marker;</View>
+    """.trimIndent()
+
+    val file = ResourceFile(
+      parseNameOrFail("layout/test"),
+      parse(""),
+      Source(""),
+      ProtoXml
+    )
+
+    assertThrows(XMLStreamException::class.java) {
+      processor.process(file, input.byteInputStream())
+    }
+    assertThat(processor.xmlResources).isEmpty()
   }
 }
