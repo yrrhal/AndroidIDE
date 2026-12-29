@@ -19,7 +19,6 @@
  */
 package com.itsaky.androidide.lsp;
 
-import static com.itsaky.androidide.resources.R.drawable;
 import static com.itsaky.androidide.resources.R.string;
 
 import androidx.annotation.NonNull;
@@ -39,8 +38,8 @@ import com.itsaky.androidide.lsp.models.PerformCodeActionParams;
 import com.itsaky.androidide.lsp.models.ShowDocumentParams;
 import com.itsaky.androidide.lsp.models.ShowDocumentResult;
 import com.itsaky.androidide.lsp.models.TextEdit;
-import com.itsaky.androidide.lsp.util.DiagnosticUtil;
 import com.itsaky.androidide.models.DiagnosticGroup;
+import com.itsaky.androidide.models.FileExtension;
 import com.itsaky.androidide.models.Location;
 import com.itsaky.androidide.models.Range;
 import com.itsaky.androidide.models.SearchResult;
@@ -75,7 +74,8 @@ public class IDELanguageClientImpl implements ILanguageClient {
   public static final int MAX_DIAGNOSTIC_ITEMS_PER_FILE = 20;
   protected static final Logger LOG = LoggerFactory.getLogger(IDELanguageClientImpl.class);
   private static IDELanguageClientImpl mInstance;
-  private final Map<File, List<DiagnosticItem>> diagnostics = new HashMap<>();
+  private final DiagnosticsCoordinator diagnosticsCoordinator =
+      new DiagnosticsCoordinator(MAX_DIAGNOSTIC_ITEMS_PER_FILE);
   protected EditorHandlerActivity activity;
 
   private IDELanguageClientImpl(EditorHandlerActivity provider) {
@@ -123,9 +123,8 @@ public class IDELanguageClientImpl implements ILanguageClient {
     }
 
     boolean error = result == null;
-    activity.handleDiagnosticsResultVisibility(error || result.getDiagnostics().isEmpty());
-
     if (error) {
+      activity.handleDiagnosticsResultVisibility(diagnosticsCoordinator.isEmpty());
       return;
     }
 
@@ -151,14 +150,37 @@ public class IDELanguageClientImpl implements ILanguageClient {
       }
     }
 
-    diagnostics.put(file, result.getDiagnostics());
+    diagnosticsCoordinator.updateLspDiagnostics(file, result.getDiagnostics());
+    activity.handleDiagnosticsResultVisibility(diagnosticsCoordinator.isEmpty());
+    activity.setDiagnosticsAdapter(newDiagnosticsAdapter());
+  }
+
+  public void publishBuildDiagnostic(@NonNull File file, @NonNull DiagnosticItem item) {
+    if (!diagnosticsCoordinator.addBuildDiagnostic(file, item)) {
+      return;
+    }
+    if (!canUseActivity()) {
+      return;
+    }
+    activity.handleDiagnosticsResultVisibility(diagnosticsCoordinator.isEmpty());
+    activity.setDiagnosticsAdapter(newDiagnosticsAdapter());
+  }
+
+  public void clearBuildDiagnostics() {
+    if (!diagnosticsCoordinator.clearBuildDiagnostics()) {
+      return;
+    }
+    if (!canUseActivity()) {
+      return;
+    }
+    activity.handleDiagnosticsResultVisibility(diagnosticsCoordinator.isEmpty());
     activity.setDiagnosticsAdapter(newDiagnosticsAdapter());
   }
 
   @Nullable
   @Override
   public DiagnosticItem getDiagnosticAt(final File file, final int line, final int column) {
-    return DiagnosticUtil.binarySearchDiagnostic(this.diagnostics.get(file), line, column);
+    return diagnosticsCoordinator.getDiagnosticAt(file, line, column);
   }
 
   @Override
@@ -301,7 +323,8 @@ public class IDELanguageClientImpl implements ILanguageClient {
   }
 
   public DiagnosticsAdapter newDiagnosticsAdapter() {
-    return new DiagnosticsAdapter(mapAsGroup(this.diagnostics), activity);
+    return new DiagnosticsAdapter(
+        mapAsGroup(diagnosticsCoordinator.getMergedDiagnostics()), activity);
   }
 
   private List<DiagnosticGroup> mapAsGroup(Map<File, List<DiagnosticItem>> map) {
@@ -331,7 +354,8 @@ public class IDELanguageClientImpl implements ILanguageClient {
 
         fileDiagnostics = fileDiagnostics.subList(0, MAX_DIAGNOSTIC_ITEMS_PER_FILE);
       }
-      DiagnosticGroup group = new DiagnosticGroup(drawable.ic_language_java, file, fileDiagnostics);
+      final int icon = FileExtension.Factory.forFile(file).getIcon();
+      DiagnosticGroup group = new DiagnosticGroup(icon, file, fileDiagnostics);
       groups.add(group);
     }
     return groups;

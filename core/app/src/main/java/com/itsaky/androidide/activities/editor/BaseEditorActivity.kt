@@ -560,6 +560,9 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
   }
 
   override fun onDiagnosticClick(file: File, diagnostic: DiagnosticItem) {
+    if (!file.exists() || !file.isFile || !FileUtils.isUtf8(file)) {
+      return
+    }
     doOpenFile(file, diagnostic.range)
     hideBottomSheet()
   }

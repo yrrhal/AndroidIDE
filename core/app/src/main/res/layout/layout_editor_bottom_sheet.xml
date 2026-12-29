@@ -77,29 +77,49 @@
     android:clickable="true"
     android:focusable="false" />
 
-  <com.google.android.material.floatingactionbutton.FloatingActionButton
-    android:id="@+id/clear_fab"
+  <LinearLayout
+    android:id="@+id/fab_container"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_above="@id/space_bottom"
     android:layout_alignParentEnd="true"
-    android:layout_margin="16dp"
-    android:contentDescription="@string/title_clear_output"
-    android:src="@drawable/ic_sweep_delete"
-    android:tooltipText="@string/title_clear_output" />
+    android:gravity="end"
+    android:orientation="vertical">
 
-  <com.google.android.material.floatingactionbutton.FloatingActionButton
-    android:id="@+id/share_output_fab"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_above="@id/clear_fab"
-    android:layout_alignParentEnd="true"
-    android:layout_marginStart="16dp"
-    android:layout_marginTop="16dp"
-    android:layout_marginEnd="16dp"
-    android:layout_marginBottom="16dp"
-    android:contentDescription="@string/title_share_output"
-    android:src="@drawable/ic_share"
-    android:tooltipText="@string/title_share_output" />
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/retry_build_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginTop="16dp"
+      android:layout_marginEnd="16dp"
+      android:layout_marginBottom="0dp"
+      android:contentDescription="@string/title_retry_build"
+      android:src="@drawable/ic_sync"
+      android:tooltipText="@string/title_retry_build"
+      android:visibility="gone" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/share_output_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginTop="16dp"
+      android:layout_marginEnd="16dp"
+      android:layout_marginBottom="0dp"
+      android:contentDescription="@string/title_share_output"
+      android:src="@drawable/ic_share"
+      android:tooltipText="@string/title_share_output" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/clear_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_margin="16dp"
+      android:contentDescription="@string/title_clear_output"
+      android:src="@drawable/ic_sweep_delete"
+      android:tooltipText="@string/title_clear_output" />
+
+  </LinearLayout>
 
 </RelativeLayout>

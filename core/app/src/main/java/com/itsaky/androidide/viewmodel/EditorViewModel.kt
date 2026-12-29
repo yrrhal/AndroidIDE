@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 class EditorViewModel : ViewModel() {
 
   internal val _isBuildInProgress = MutableLiveData(false)
+  internal val _lastFailedTasks = MutableLiveData<List<String>>(emptyList())
   internal val _isInitializing = MutableLiveData(false)
   internal val _statusText = MutableLiveData<Pair<CharSequence, @GravityInt Int>>("" to CENTER)
   internal val _displayedFile = MutableLiveData(-1)
@@ -99,6 +100,12 @@ class EditorViewModel : ViewModel() {
     get() = _isBuildInProgress.value ?: false
     set(value) {
       _isBuildInProgress.value = value
+    }
+
+  var lastFailedTasks: List<String>
+    get() = _lastFailedTasks.value ?: emptyList()
+    set(value) {
+      _lastFailedTasks.value = value
     }
 
   var isInitializing: Boolean

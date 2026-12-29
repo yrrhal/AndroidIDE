@@ -17,19 +17,30 @@
 
 package com.itsaky.androidide.handlers
 
+import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.R
 import com.itsaky.androidide.activities.editor.EditorHandlerActivity
+import com.itsaky.androidide.build.BuildErrorParser
+import com.itsaky.androidide.lsp.IDELanguageClientImpl
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
+import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.services.builder.GradleBuildService
 import com.itsaky.androidide.tooling.api.messages.result.BuildInfo
 import com.itsaky.androidide.tooling.events.ProgressEvent
 import com.itsaky.androidide.tooling.events.configuration.ProjectConfigurationStartEvent
 import com.itsaky.androidide.tooling.events.task.TaskStartEvent
+import com.itsaky.androidide.utils.DURATION_LONG
+import com.itsaky.androidide.utils.errorIcon
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
+import com.itsaky.androidide.utils.flashbarBuilder
+import com.itsaky.androidide.utils.showOnUiThread
 import org.slf4j.LoggerFactory
 import java.lang.ref.WeakReference
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Handles events received from [GradleBuildService] updates [EditorHandlerActivity].
@@ -39,6 +50,13 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
 
   private var enabled = true
   private var activityReference: WeakReference<EditorHandlerActivity> = WeakReference(null)
+  private val buildGeneration = AtomicLong(0L)
+  private val parserExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "BuildOutputErrorParser").apply { isDaemon = true }
+  }
+
+  @Volatile
+  private var lastBuildTasks: List<String> = emptyList()
 
   companion object {
 
@@ -56,12 +74,20 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
   }
 
   fun release() {
+    buildGeneration.incrementAndGet()
     activityReference.clear()
     this.enabled = false
   }
 
   override fun prepareBuild(buildInfo: BuildInfo) {
     checkActivity("prepareBuild") ?: return
+
+    buildGeneration.incrementAndGet()
+    lastBuildTasks = buildInfo.tasks.filterNotNull().filter { it.isNotBlank() }
+
+    if (IDELanguageClientImpl.isInitialized()) {
+      IDELanguageClientImpl.getInstance().clearBuildDiagnostics()
+    }
 
     val isFirstBuild = GeneralPreferences.isFirstBuild
     activity
@@ -73,7 +99,12 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
       activity.showFirstBuildNotice()
     }
 
-    activity.editorViewModel.isBuildInProgress = true
+    ThreadUtils.runOnUiThread {
+      _activity?.editorViewModel?.apply {
+        lastFailedTasks = emptyList()
+        isBuildInProgress = true
+      }
+    }
     activity.content.bottomSheet.clearBuildOutput()
 
     if (buildInfo.tasks.isNotEmpty()) {
@@ -85,10 +116,20 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
   override fun onBuildSuccessful(tasks: List<String?>) {
     checkActivity("onBuildSuccessful") ?: return
 
+    buildGeneration.incrementAndGet()
+    if (IDELanguageClientImpl.isInitialized()) {
+      IDELanguageClientImpl.getInstance().clearBuildDiagnostics()
+    }
+
     analyzeCurrentFile()
 
     GeneralPreferences.isFirstBuild = false
-    activity.editorViewModel.isBuildInProgress = false
+    ThreadUtils.runOnUiThread {
+      _activity?.editorViewModel?.apply {
+        lastFailedTasks = emptyList()
+        isBuildInProgress = false
+      }
+    }
 
     activity.flashSuccess(R.string.build_status_sucess)
   }
@@ -106,19 +147,64 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
 
     analyzeCurrentFile()
 
-    GeneralPreferences.isFirstBuild = false
-    activity.editorViewModel.isBuildInProgress = false
+    val failedTasks = tasks.filterNotNull().filter { it.isNotBlank() }.ifEmpty { lastBuildTasks }
 
-    activity.flashError(R.string.build_status_failed)
+    GeneralPreferences.isFirstBuild = false
+    ThreadUtils.runOnUiThread {
+      _activity?.editorViewModel?.apply {
+        lastFailedTasks = failedTasks
+        isBuildInProgress = false
+      }
+    }
+
+    if (failedTasks.isNotEmpty()) {
+      activity.flashbarBuilder(duration = DURATION_LONG)
+        .errorIcon()
+        .message(R.string.build_status_failed)
+        .primaryActionText(string.title_retry_build)
+        .primaryActionTapListener { bar ->
+          bar.dismiss()
+          _activity?.retryFailedBuild(failedTasks)
+        }
+        .showOnUiThread()
+    } else {
+      activity.flashError(R.string.build_status_failed)
+    }
   }
 
   override fun onOutput(line: String?) {
     checkActivity("onOutput") ?: return
 
-    line?.let { activity.appendBuildOutput(it) }
+    line?.let { outputLine ->
+      activity.appendBuildOutput(outputLine)
+      parseBuildOutputLineAsync(outputLine)
+    }
     // TODO This can be handled better when ProgressEvents are received from Tooling API server
-    if (line!!.contains("BUILD SUCCESSFUL") || line.contains("BUILD FAILED")) {
+    if (line != null && (line.contains("BUILD SUCCESSFUL") || line.contains("BUILD FAILED"))) {
       activity.setStatus(line)
+    }
+  }
+
+  private fun parseBuildOutputLineAsync(line: String) {
+    val generation = buildGeneration.get()
+    val projectRoot = try {
+      IProjectManager.getInstance().projectDir
+    } catch (err: Throwable) {
+      null
+    }
+
+    parserExecutor.execute {
+      if (buildGeneration.get() != generation || !enabled) {
+        return@execute
+      }
+      val parsed = BuildErrorParser.parseLine(line, projectRoot) ?: return@execute
+      if (buildGeneration.get() != generation || !enabled) {
+        return@execute
+      }
+      if (IDELanguageClientImpl.isInitialized()) {
+        val diagnostic = BuildErrorParser.toDiagnosticItem(parsed)
+        IDELanguageClientImpl.getInstance().publishBuildDiagnostic(parsed.file, diagnostic)
+      }
     }
   }
 
