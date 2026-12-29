@@ -43,6 +43,10 @@ import com.itsaky.androidide.xml.versions.ApiVersions
 import com.itsaky.androidide.xml.versions.ApiVersionsRegistry
 import com.itsaky.androidide.xml.widgets.WidgetTable
 import com.itsaky.androidide.xml.widgets.WidgetTableRegistry
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -54,10 +58,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.util.Collections
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A [GradleProject] model implementation for Android modules which is exposed to other modules and
@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * @param name The display name of the project.
  * @param description The project description.
  * @param path The project path (same as Gradle project paths). For example, `:app`,
- * `:module:submodule`, etc. Root project is always represented by path `:`.
+ *   `:module:submodule`, etc. Root project is always represented by path `:`.
  * @param projectDir The project directory.
  * @param buildDir The build directory of the project.
  * @param buildScript The Gradle buildscript file of the project.
@@ -74,7 +74,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * @param resourcePrefix The resource prefix.
  * @param namespace The namespace of this project. As defined in the buildscript.
  * @param androidTestNamespace The androidTestNamespace of this project. As defined in the
- * buildscript.
+ *   buildscript.
  * @param testFixtureNamespace The testFixtureNamespace of this project. As defined in the
  * @param projectType The type of Android project. See [ProjectType].
  * @param mainSourceSet The main source of this module.
@@ -82,11 +82,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * @param compilerSettings The java compilation options as configured in buildscript.
  * @param viewBindingOptions The view binding options of this module.
  * @param bootClassPaths The boot class paths of the project. Usually contains the path to the
- * `android.jar` file.
+ *   `android.jar` file.
  * @param libraries The list of libraries for the debug variant. Values must be values in the
- * [libraryMap].
+ *   [libraryMap].
  * @param libraryMap The map of libraries. Keys are the key field obtained from the GraphItem
- * instance in the Tooling API implementation.
+ *   instance in the Tooling API implementation.
  * @param lintCheckJars The lint check jar files.
  * @param modelSyncFiles The model sync files.
  * @author Akash Yadav
@@ -114,25 +114,18 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   val lintCheckJars: List<File>,
   val variants: List<BasicAndroidVariantMetadata> = listOf(),
   val configuredVariant: BasicAndroidVariantMetadata?,
-  val classesJar: File?
-) : ModuleProject(
-  name, description, path, projectDir, buildDir, buildScript, tasks
-) {
+  val classesJar: File?,
+) : ModuleProject(name, description, path, projectDir, buildDir, buildScript, tasks) {
 
-  /**
-   * Whether this project is an Android library project.
-   */
+  /** Whether this project is an Android library project. */
   val isLibrary: Boolean
     get() = this.projectType == ProjectType.LIBRARY
 
-  /**
-   * Whether this project is an Android application project.
-   */
+  /** Whether this project is an Android application project. */
   val isApplication: Boolean
     get() = this.projectType == ProjectType.APPLICATION
 
-  @Volatile
-  private var cachedDependencyResourceTables: Set<IResourceTable>? = null
+  @Volatile private var cachedDependencyResourceTables: Set<IResourceTable>? = null
   private val dependencyResourceTablesLock = Any()
 
   companion object {
@@ -160,9 +153,10 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   internal fun getOwnResourceDirectories(): Set<File> {
     val dirs = linkedSetOf<File>()
     mainSourceSet?.sourceProvider?.resDirectories?.let(dirs::addAll)
-    (getSelectedVariant() ?: configuredVariant)?.mainArtifact?.generatedResourceFolders?.let(
-      dirs::addAll
-    )
+    (getSelectedVariant() ?: configuredVariant)
+      ?.mainArtifact
+      ?.generatedResourceFolders
+      ?.let(dirs::addAll)
     return dirs
   }
 
@@ -194,7 +188,8 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     val sources = linkedSetOf<File>()
     if (mainSourceSet == null) {
       log.warn(
-        "No main source set is available for project {}. Cannot get source directories.", name
+        "No main source set is available for project {}. Cannot get source directories.",
+        name,
       )
     } else {
       // Java and Kotlin source directories across active variant source sets
@@ -236,7 +231,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     workspace: IWorkspace?,
     visitedModules: MutableSet<String>,
     visitedLibraries: MutableSet<String>,
-    result: MutableSet<File>
+    result: MutableSet<File>,
   ) {
     if (workspace == null || !visitedModules.add(this.path)) {
       return
@@ -251,7 +246,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     libraries: Set<String>,
     visitedModules: MutableSet<String>,
     visitedLibraries: MutableSet<String>,
-    result: MutableSet<File>
+    result: MutableSet<File>,
   ) {
     for (library in libraries) {
       if (library in visitedLibraries) {
@@ -290,7 +285,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   override fun collectCompileModuleProjects(
     workspace: IWorkspace,
     visitedModules: MutableSet<String>,
-    result: MutableList<ModuleProject>
+    result: MutableList<ModuleProject>,
   ) {
     collectCompileModuleProjects(workspace, this.libraries, visitedModules, mutableSetOf(), result)
   }
@@ -300,7 +295,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     libraries: Set<String>,
     visitedModules: MutableSet<String>,
     visitedLibraries: MutableSet<String>,
-    result: MutableList<ModuleProject>
+    result: MutableList<ModuleProject>,
   ) {
     for (library in libraries) {
       if (library in visitedLibraries) {
@@ -325,7 +320,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
           lib.dependencies,
           visitedModules,
           visitedLibraries,
-          result
+          result,
         )
       }
     }
@@ -460,34 +455,31 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   }
 
   /**
-   * Invalidates the cached dependency resource tables so they will be recomputed on the next
-   * call to [getDependencyResourceTables].
+   * Invalidates the cached dependency resource tables so they will be recomputed on the next call
+   * to [getDependencyResourceTables].
    */
   fun invalidateDependencyResourceTables() {
-    synchronized(dependencyResourceTablesLock) {
-      cachedDependencyResourceTables = null
-    }
+    synchronized(dependencyResourceTablesLock) { cachedDependencyResourceTables = null }
   }
 
   /**
    * Preloads resource tables for external AAR dependencies concurrently on [Dispatchers.IO] with
-   * bounded parallelism and populates the module's dependency table cache so subsequent
-   * synchronous calls to [getDependencyResourceTables] hit the cache immediately.
+   * bounded parallelism and populates the module's dependency table cache so subsequent synchronous
+   * calls to [getDependencyResourceTables] hit the cache immediately.
    */
   internal open suspend fun preloadDependencyResourceTables(
     maxConcurrency: Int = DEFAULT_DEPENDENCY_LOAD_CONCURRENCY
   ): Set<IResourceTable> = coroutineScope {
     require(maxConcurrency > 0) { "maxConcurrency must be positive, was $maxConcurrency" }
 
-    val candidates = libraryMap.values.filter { library ->
-      library.type == ANDROID_LIBRARY && library.androidLibraryData != null
-    }
+    val candidates =
+      libraryMap.values.filter { library ->
+        library.type == ANDROID_LIBRARY && library.androidLibraryData != null
+      }
     if (candidates.isEmpty()) {
       log.info("Created 0 resource tables for 0 dependencies of module '{}'", path)
       val empty = Collections.emptySet<IResourceTable>()
-      synchronized(dependencyResourceTablesLock) {
-        cachedDependencyResourceTables = empty
-      }
+      synchronized(dependencyResourceTablesLock) { cachedDependencyResourceTables = empty }
       return@coroutineScope empty
     }
 
@@ -495,35 +487,38 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     val registry = ResourceTableRegistry.getInstance()
     val validDeps = AtomicInteger(0)
 
-    val tables = candidates.map { library ->
-      async(Dispatchers.IO) {
-        semaphore.withPermit {
-          ensureActive()
-          val table = loadDependencyResourceTable(library, registry)
-          if (table != null) {
-            validDeps.incrementAndGet()
+    val tables =
+      candidates
+        .map { library ->
+          async(Dispatchers.IO) {
+            semaphore.withPermit {
+              ensureActive()
+              val table = loadDependencyResourceTable(library, registry)
+              if (table != null) {
+                validDeps.incrementAndGet()
+              }
+              table
+            }
           }
-          table
         }
-      }
-    }.awaitAll().filterNotNull().toCollection(linkedSetOf())
+        .awaitAll()
+        .filterNotNull()
+        .toCollection(linkedSetOf())
 
     log.info(
       "Created {} resource tables for {} dependencies of module '{}'",
       tables.size,
       validDeps.get(),
-      path
+      path,
     )
     Collections.unmodifiableSet(tables).also { unmodifiable ->
-      synchronized(dependencyResourceTablesLock) {
-        cachedDependencyResourceTables = unmodifiable
-      }
+      synchronized(dependencyResourceTablesLock) { cachedDependencyResourceTables = unmodifiable }
     }
   }
 
   internal open fun loadDependencyResourceTable(
     library: DefaultLibrary,
-    registry: ResourceTableRegistry
+    registry: ResourceTableRegistry,
   ): IResourceTable? {
     val resFolder = library.androidLibraryData!!.resFolder
     if (!resFolder.exists()) {
@@ -533,42 +528,43 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     if (packageName == UNKNOWN_PACKAGE) {
       return null
     }
-    return registry.forPackage(
-      packageName,
-      isLoggingEnabled = false,
-      resFolder,
-    )
+    return registry.forPackage(packageName, isLoggingEnabled = false, resFolder)
   }
 
   /** Get the resource tables for external dependencies (not local module project dependencies). */
   open fun getDependencyResourceTables(): Set<IResourceTable> {
-    cachedDependencyResourceTables?.let { return it }
+    cachedDependencyResourceTables?.let {
+      return it
+    }
 
     return synchronized(dependencyResourceTablesLock) {
-      cachedDependencyResourceTables?.let { return@synchronized it }
-
-      buildDependencyResourceTables().also {
-        cachedDependencyResourceTables = it
+      cachedDependencyResourceTables?.let {
+        return@synchronized it
       }
+
+      buildDependencyResourceTables().also { cachedDependencyResourceTables = it }
     }
   }
 
   private fun buildDependencyResourceTables(): Set<IResourceTable> {
-    val validLibraries = libraryMap.values.filter { library ->
-      library.type == ANDROID_LIBRARY &&
-        library.androidLibraryData!!.resFolder.exists() &&
-        library.findPackageName() != UNKNOWN_PACKAGE
-    }
+    val validLibraries =
+      libraryMap.values.filter { library ->
+        library.type == ANDROID_LIBRARY &&
+          library.androidLibraryData!!.resFolder.exists() &&
+          library.findPackageName() != UNKNOWN_PACKAGE
+      }
 
     val tables = linkedSetOf<IResourceTable>()
     if (validLibraries.isNotEmpty()) {
       val registry = ResourceTableRegistry.getInstance()
       for (library in validLibraries) {
-        registry.forPackage(
-          library.packageName,
-          isLoggingEnabled = false,
-          library.androidLibraryData!!.resFolder,
-        )?.let { tables.add(it) }
+        registry
+          .forPackage(
+            library.packageName,
+            isLoggingEnabled = false,
+            library.androidLibraryData!!.resFolder,
+          )
+          ?.let { tables.add(it) }
       }
     }
 
@@ -576,7 +572,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
       "Created {} resource tables for {} dependencies of module '{}'",
       tables.size,
       validLibraries.size,
-      path
+      path,
     )
     return Collections.unmodifiableSet(tables)
   }
@@ -589,7 +585,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    */
   fun findResourceTableForPackage(
     pck: String,
-    hasGroup: AaptResourceType? = null
+    hasGroup: AaptResourceType? = null,
   ): IResourceTable? {
     return findAllResourceTableForPackage(pck, hasGroup).let {
       if (it.isNotEmpty()) {
@@ -605,17 +601,19 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    * @param pck The package to look for.
    */
   fun findAllResourceTableForPackage(
-    pck: String, hasGroup: AaptResourceType? = null
+    pck: String,
+    hasGroup: AaptResourceType? = null,
   ): List<IResourceTable> {
     if (pck == SdkConstants.ANDROID_PKG) {
       return getFrameworkResourceTable()?.let { listOf(it) } ?: emptyList()
     }
 
-    val tables: List<IResourceTable> = mutableListOf<IResourceTable>().apply {
-      getResourceTable()?.let { add(it) }
-      addAll(getSourceResourceTables())
-      addAll(getDependencyResourceTables())
-    }
+    val tables: List<IResourceTable> =
+      mutableListOf<IResourceTable>().apply {
+        getResourceTable()?.let { add(it) }
+        addAll(getSourceResourceTables())
+        addAll(getDependencyResourceTables())
+      }
 
     val result = mutableListOf<IResourceTable>()
     for (table in tables) {
@@ -683,8 +681,8 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   }
 
   /**
-   * Returns the build variant that is selected by the user. This may return `null` in
-   * some misconfiguration scenarios.
+   * Returns the build variant that is selected by the user. This may return `null` in some
+   * misconfiguration scenarios.
    */
   fun getSelectedVariant(): BasicAndroidVariantMetadata? {
     val projectManager = IProjectManager.getInstance()
@@ -692,17 +690,13 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     val info =
       (projectManager.getWorkspace()?.getAndroidVariantSelections() ?: emptyMap())[this.path]
     if (info == null) {
-      log.error(
-        "Failed to find selected build variant for module: '{}'", this.path
-      )
+      log.error("Failed to find selected build variant for module: '{}'", this.path)
       return null
     }
 
     val variant = this.getVariant(info.selectedVariant)
     if (variant == null) {
-      log.error(
-        "Build variant with name '{}' not found.", info.selectedVariant
-      )
+      log.error("Build variant with name '{}' not found.", info.selectedVariant)
       return null
     }
 

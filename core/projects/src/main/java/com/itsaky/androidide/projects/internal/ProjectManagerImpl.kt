@@ -46,6 +46,11 @@ import com.itsaky.androidide.tooling.api.models.BuildVariantInfo
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.withStopWatch
+import java.io.File
+import java.nio.file.Path
+import java.util.Locale
+import kotlin.io.path.extension
+import kotlin.io.path.isDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -54,11 +59,6 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.nio.file.Path
-import java.util.Locale
-import kotlin.io.path.extension
-import kotlin.io.path.isDirectory
 
 /**
  * Internal implementation of [IProjectManager].
@@ -76,9 +76,7 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   var cachedInitResult: InitializeResult? = null
 
   override val projectDir: File
-    get() = checkNotNull(_projectDir) {
-      "Cannot get project directory. Path has not been set."
-    }
+    get() = checkNotNull(_projectDir) { "Cannot get project directory. Path has not been set." }
 
   override val projectSyncIssues: ProjectSyncIssues?
     get() = getWorkspace()?.getProjectSyncIssues()
@@ -98,23 +96,22 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   }
 
   override suspend fun setupProject(project: IProject) {
-    this._workspace = withStopWatch("Transform project proxy") {
-      withContext(Dispatchers.IO) {
-        WorkspaceModelBuilder.build(projectDir, CachingProject(project))
+    this._workspace =
+      withStopWatch("Transform project proxy") {
+        withContext(Dispatchers.IO) {
+          WorkspaceModelBuilder.build(projectDir, CachingProject(project))
+        }
       }
-    }
 
     val rootProject = this.getWorkspace() ?: return
 
     // build variants must be updated before the sources and classpaths are indexed
-    updateBuildVariants { buildVariants ->
-      _workspace!!.setVariantSelections(buildVariants)
-    }
+    updateBuildVariants { buildVariants -> _workspace!!.setVariantSelections(buildVariants) }
 
     log.info(
       "Found {} project sync issues: {}",
       rootProject.getProjectSyncIssues().syncIssues.size,
-      rootProject.getProjectSyncIssues().syncIssues
+      rootProject.getProjectSyncIssues().syncIssues,
     )
 
     withStopWatch("Setup project") {
@@ -162,29 +159,35 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
       return
     }
 
-    val tasks = getWorkspace()?.androidProjects()?.flatMap { module ->
-      val variant = module.getSelectedVariant()
-      if (variant == null) {
-        log.error(
-          "Selected build variant for project '{}' not found", module.path
-        )
-        return@flatMap emptyList()
-      }
+    val tasks =
+      getWorkspace()
+        ?.androidProjects()
+        ?.flatMap { module ->
+          val variant = module.getSelectedVariant()
+          if (variant == null) {
+            log.error("Selected build variant for project '{}' not found", module.path)
+            return@flatMap emptyList()
+          }
 
-      val mainArtifact = variant.mainArtifact
-      val variantNameCapitalized = variant.name.replaceFirstChar {
-        if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
-      }
+          val mainArtifact = variant.mainArtifact
+          val variantNameCapitalized =
+            variant.name.replaceFirstChar {
+              if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
+            }
 
-      return@flatMap listOf(
-        mainArtifact.resGenTaskName,
-        mainArtifact.sourceGenTaskName,
-        if (module.viewBindingOptions.isEnabled) "dataBindingGenBaseClasses$variantNameCapitalized" else null,
-        if (module.isApplication) "process${variantNameCapitalized}Resources" else null
-      ).mapNotNull { taskName ->
-        taskName?.takeIf { it.isNotBlank() }?.let { "${module.path}:$it" }
-      }
-    }?.toList() ?: emptyList()
+          return@flatMap listOf(
+              mainArtifact.resGenTaskName,
+              mainArtifact.sourceGenTaskName,
+              if (module.viewBindingOptions.isEnabled)
+                "dataBindingGenBaseClasses$variantNameCapitalized"
+              else null,
+              if (module.isApplication) "process${variantNameCapitalized}Resources" else null,
+            )
+            .mapNotNull { taskName ->
+              taskName?.takeIf { it.isNotBlank() }?.let { "${module.path}:$it" }
+            }
+        }
+        ?.toList() ?: emptyList()
 
     if (tasks.isEmpty()) {
       log.debug("No source generation tasks found for workspace. Skipping task execution.")
@@ -193,9 +196,7 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
 
     builder.executeTasks(*tasks.toTypedArray()).whenComplete { result, taskErr ->
       if (result == null || !result.isSuccessful || taskErr != null) {
-        log.warn(
-          "Execution for tasks failed: {} {}", tasks, taskErr ?: ""
-        )
+        log.warn("Execution for tasks failed: {} {}", tasks, taskErr ?: "")
       } else {
         notifyProjectUpdate()
       }
@@ -220,17 +221,20 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   }
 
   private fun updateBuildVariants(onUpdated: (Map<String, BuildVariantInfo>) -> Unit = {}) {
-    val rootProject = checkNotNull(this.getWorkspace()) {
-      "Cannot update build variants. Root project model is null."
-    }
+    val rootProject =
+      checkNotNull(this.getWorkspace()) {
+        "Cannot update build variants. Root project model is null."
+      }
 
     val buildVariants = mutableMapOf<String, BuildVariantInfo>()
     rootProject.getSubProjects().forEach { subproject ->
       if (subproject is AndroidModule) {
 
         // variant names are not expected to be modified
-        val variantNames = ImmutableList.builder<String>()
-          .addAll(subproject.variants.map { variant -> variant.name }).build()
+        val variantNames =
+          ImmutableList.builder<String>()
+            .addAll(subproject.variants.map { variant -> variant.name })
+            .build()
 
         val variantName = subproject.configuredVariant?.name ?: IAndroidProject.DEFAULT_VARIANT
 
@@ -310,18 +314,20 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
         continue
       }
       val normalizedPath = file.toPath().toAbsolutePath().normalize()
-      val isUnderResDir = resDirs.any { resDir ->
-        val normalizedResDir = resDir.toPath().toAbsolutePath().normalize()
-        normalizedPath.startsWith(normalizedResDir) && normalizedPath != normalizedResDir
-      }
+      val isUnderResDir =
+        resDirs.any { resDir ->
+          val normalizedResDir = resDir.toPath().toAbsolutePath().normalize()
+          normalizedPath.startsWith(normalizedResDir) && normalizedPath != normalizedResDir
+        }
       if (!isUnderResDir) {
         continue
       }
 
       val fileName = normalizedPath.fileName?.toString()
-      val isValuesDir = fileName != null &&
-        isValuesDirName(fileName) &&
-        resDirs.any { it.toPath().toAbsolutePath().normalize() == normalizedPath.parent }
+      val isValuesDir =
+        fileName != null &&
+          isValuesDirName(fileName) &&
+          resDirs.any { it.toPath().toAbsolutePath().normalize() == normalizedPath.parent }
 
       when {
         isValuesDir -> modulesNeedingFullRefresh.add(module)
@@ -387,17 +393,18 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
     // existence as well. As the file is already deleted, it will always return false
     when (event.file.extension) {
       "java" -> {
-        getWorkspace()?.findModuleForFile(
-          event.file,
-          false
-        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+        getWorkspace()
+          ?.findModuleForFile(event.file, false)
+          ?.compileJavaSourceClasses
+          ?.findSource(event.file.toPath())
           ?.let { it.parent?.removeChild(it) }
       }
-      "kt", "kts" -> {
-        getWorkspace()?.findModuleForFile(
-          event.file,
-          false
-        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+      "kt",
+      "kts" -> {
+        getWorkspace()
+          ?.findModuleForFile(event.file, false)
+          ?.compileKotlinSourceClasses
+          ?.findSource(event.file.toPath())
           ?.let { it.parent?.removeChild(it) }
       }
     }
@@ -410,21 +417,23 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
     updateResourceTablesForFileChange(event.file, event.newFile)
 
     // Do not check for Java/Kotlin file via DocumentUtils.is*File(...) as it checks for file
-    // existence as well. As the file is already renamed to another filename, it will always return false
+    // existence as well. As the file is already renamed to another filename, it will always return
+    // false
     when (event.file.extension) {
       "java" -> {
         // remove the source node entry
-        getWorkspace()?.findModuleForFile(
-          event.file,
-          false
-        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+        getWorkspace()
+          ?.findModuleForFile(event.file, false)
+          ?.compileJavaSourceClasses
+          ?.findSource(event.file.toPath())
           ?.let { it.parent?.removeChild(it) }
       }
-      "kt", "kts" -> {
-        getWorkspace()?.findModuleForFile(
-          event.file,
-          false
-        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+      "kt",
+      "kts" -> {
+        getWorkspace()
+          ?.findModuleForFile(event.file, false)
+          ?.compileKotlinSourceClasses
+          ?.findSource(event.file.toPath())
           ?.let { it.parent?.removeChild(it) }
       }
     }

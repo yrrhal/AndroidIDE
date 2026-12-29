@@ -35,16 +35,6 @@ import com.itsaky.androidide.xml.res.IResourceTable
 import com.itsaky.androidide.xml.resources.ResourceTableRegistry
 import com.itsaky.androidide.xml.versions.ApiVersions
 import com.itsaky.androidide.xml.widgets.WidgetTable
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 import java.util.Collections
@@ -55,6 +45,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -69,30 +69,34 @@ class AndroidModuleResourceLoadingTest {
   private fun createAarLibrary(
     root: File,
     index: Int,
-    createResFolder: Boolean = true
+    createResFolder: Boolean = true,
   ): DefaultLibrary {
     val libDir = File(root, "aar-$index").apply { mkdirs() }
-    val manifest = File(libDir, "AndroidManifest.xml").apply {
-      writeText(
-        """
+    val manifest =
+      File(libDir, "AndroidManifest.xml").apply {
+        writeText(
+          """
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android"
             package="com.example.test.lib$index" />
-        """.trimIndent()
-      )
-    }
+        """
+            .trimIndent()
+        )
+      }
 
     val resDir = File(libDir, "res")
     if (createResFolder) {
       val valuesDir = File(resDir, "values").apply { mkdirs() }
-      File(valuesDir, "strings.xml").writeText(
-        """
+      File(valuesDir, "strings.xml")
+        .writeText(
+          """
         <?xml version="1.0" encoding="utf-8"?>
         <resources>
           <string name="lib${index}_name">Library $index</string>
         </resources>
-        """.trimIndent()
-      )
+        """
+            .trimIndent()
+        )
       val drawableDir = File(resDir, "drawable").apply { mkdirs() }
       File(drawableDir, "ic_lib$index.xml").writeText("<shape />")
     }
@@ -101,28 +105,29 @@ class AndroidModuleResourceLoadingTest {
     return DefaultLibrary().apply {
       key = "com.example.test:lib$index:1.0.0"
       type = LibraryType.ANDROID_LIBRARY
-      androidLibraryData = DefaultAndroidLibraryData(
-        aidlFolder = dummy,
-        assetsFolder = dummy,
-        compileJarFiles = emptyList(),
-        externalAnnotations = dummy,
-        jniFolder = dummy,
-        manifest = manifest,
-        proguardRules = dummy,
-        publicResources = dummy,
-        renderscriptFolder = dummy,
-        resFolder = resDir,
-        resStaticLibrary = dummy,
-        runtimeJarFiles = emptyList(),
-        symbolFile = dummy
-      )
+      androidLibraryData =
+        DefaultAndroidLibraryData(
+          aidlFolder = dummy,
+          assetsFolder = dummy,
+          compileJarFiles = emptyList(),
+          externalAnnotations = dummy,
+          jniFolder = dummy,
+          manifest = manifest,
+          proguardRules = dummy,
+          publicResources = dummy,
+          renderscriptFolder = dummy,
+          resFolder = resDir,
+          resStaticLibrary = dummy,
+          runtimeJarFiles = emptyList(),
+          symbolFile = dummy,
+        )
     }
   }
 
   private fun newTestModule(
     root: File,
     libraryMap: Map<String, DefaultLibrary> = emptyMap(),
-    path: String = ":app"
+    path: String = ":app",
   ): AndroidModule {
     val moduleDir = File(root, path.removePrefix(":")).apply { mkdirs() }
     return AndroidModule(
@@ -148,7 +153,7 @@ class AndroidModuleResourceLoadingTest {
       lintCheckJars = emptyList(),
       variants = emptyList(),
       configuredVariant = null,
-      classesJar = null
+      classesJar = null,
     )
   }
 
@@ -172,60 +177,62 @@ class AndroidModuleResourceLoadingTest {
         completedCount.incrementAndGet()
       }
 
-      val module = object : AndroidModule(
-        name = "app",
-        description = "Test module",
-        path = ":app",
-        projectDir = tmpRoot,
-        buildDir = File(tmpRoot, "build"),
-        buildScript = File(tmpRoot, "build.gradle"),
-        tasks = emptyList(),
-        resourcePrefix = null,
-        namespace = "com.example.test.app",
-        androidTestNamespace = null,
-        testFixtureNamespace = null,
-        projectType = ProjectType.APPLICATION,
-        mainSourceSet = DefaultSourceSetContainer(),
-        flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
-        compilerSettings = DefaultJavaCompileOptions(),
-        viewBindingOptions = DefaultViewBindingOptions(),
-        bootClassPaths = emptyList(),
-        libraries = emptySet(),
-        libraryMap = emptyMap(),
-        lintCheckJars = emptyList(),
-        variants = emptyList(),
-        configuredVariant = null,
-        classesJar = null
-      ) {
-        override fun getFrameworkResourceTable(): IResourceTable? {
-          trackLoader()
-          return null
+      val module =
+        object :
+          AndroidModule(
+            name = "app",
+            description = "Test module",
+            path = ":app",
+            projectDir = tmpRoot,
+            buildDir = File(tmpRoot, "build"),
+            buildScript = File(tmpRoot, "build.gradle"),
+            tasks = emptyList(),
+            resourcePrefix = null,
+            namespace = "com.example.test.app",
+            androidTestNamespace = null,
+            testFixtureNamespace = null,
+            projectType = ProjectType.APPLICATION,
+            mainSourceSet = DefaultSourceSetContainer(),
+            flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
+            compilerSettings = DefaultJavaCompileOptions(),
+            viewBindingOptions = DefaultViewBindingOptions(),
+            bootClassPaths = emptyList(),
+            libraries = emptySet(),
+            libraryMap = emptyMap(),
+            lintCheckJars = emptyList(),
+            variants = emptyList(),
+            configuredVariant = null,
+            classesJar = null,
+          ) {
+          override fun getFrameworkResourceTable(): IResourceTable? {
+            trackLoader()
+            return null
+          }
+
+          override fun getResourceTable(): IResourceTable? {
+            trackLoader()
+            return null
+          }
+
+          override suspend fun preloadDependencyResourceTables(
+            maxConcurrency: Int
+          ): Set<IResourceTable> {
+            trackLoader()
+            return emptySet()
+          }
+
+          override fun getApiVersions(): ApiVersions? {
+            trackLoader()
+            return null
+          }
+
+          override fun getWidgetTable(): WidgetTable? {
+            trackLoader()
+            return null
+          }
         }
 
-        override fun getResourceTable(): IResourceTable? {
-          trackLoader()
-          return null
-        }
-
-        override suspend fun preloadDependencyResourceTables(maxConcurrency: Int): Set<IResourceTable> {
-          trackLoader()
-          return emptySet()
-        }
-
-        override fun getApiVersions(): ApiVersions? {
-          trackLoader()
-          return null
-        }
-
-        override fun getWidgetTable(): WidgetTable? {
-          trackLoader()
-          return null
-        }
-      }
-
-      runBlocking {
-        module.readResources()
-      }
+      runBlocking { module.readResources() }
 
       assertThat(allStartedConcurrently.get()).isTrue()
       assertThat(completedCount.get()).isEqualTo(5)
@@ -251,55 +258,58 @@ class AndroidModuleResourceLoadingTest {
       // Include a non-existent res folder library and a Java library to verify filtering
       val missingResLib = createAarLibrary(tmpRoot, 99, createResFolder = false)
       libMap[missingResLib.key] = missingResLib
-      val javaLib = DefaultLibrary().apply {
-        key = "com.example.test:java-lib:1.0.0"
-        type = LibraryType.JAVA_LIBRARY
-      }
+      val javaLib =
+        DefaultLibrary().apply {
+          key = "com.example.test:java-lib:1.0.0"
+          type = LibraryType.JAVA_LIBRARY
+        }
       libMap[javaLib.key] = javaLib
 
       val maxConcurrency = 3
       val inFlight = AtomicInteger(0)
       val peakInFlight = AtomicInteger(0)
 
-      val module = object : AndroidModule(
-        name = "app",
-        description = "Test module",
-        path = ":app",
-        projectDir = tmpRoot,
-        buildDir = File(tmpRoot, "build"),
-        buildScript = File(tmpRoot, "build.gradle"),
-        tasks = emptyList(),
-        resourcePrefix = null,
-        namespace = "com.example.test.app",
-        androidTestNamespace = null,
-        testFixtureNamespace = null,
-        projectType = ProjectType.APPLICATION,
-        mainSourceSet = DefaultSourceSetContainer(),
-        flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
-        compilerSettings = DefaultJavaCompileOptions(),
-        viewBindingOptions = DefaultViewBindingOptions(),
-        bootClassPaths = emptyList(),
-        libraries = libMap.keys,
-        libraryMap = libMap,
-        lintCheckJars = emptyList(),
-        variants = emptyList(),
-        configuredVariant = null,
-        classesJar = null
-      ) {
-        override fun loadDependencyResourceTable(
-          library: DefaultLibrary,
-          registry: ResourceTableRegistry
-        ): IResourceTable? {
-          val current = inFlight.incrementAndGet()
-          peakInFlight.accumulateAndGet(current, Math::max)
-          try {
-            Thread.sleep(40)
-            return super.loadDependencyResourceTable(library, registry)
-          } finally {
-            inFlight.decrementAndGet()
+      val module =
+        object :
+          AndroidModule(
+            name = "app",
+            description = "Test module",
+            path = ":app",
+            projectDir = tmpRoot,
+            buildDir = File(tmpRoot, "build"),
+            buildScript = File(tmpRoot, "build.gradle"),
+            tasks = emptyList(),
+            resourcePrefix = null,
+            namespace = "com.example.test.app",
+            androidTestNamespace = null,
+            testFixtureNamespace = null,
+            projectType = ProjectType.APPLICATION,
+            mainSourceSet = DefaultSourceSetContainer(),
+            flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
+            compilerSettings = DefaultJavaCompileOptions(),
+            viewBindingOptions = DefaultViewBindingOptions(),
+            bootClassPaths = emptyList(),
+            libraries = libMap.keys,
+            libraryMap = libMap,
+            lintCheckJars = emptyList(),
+            variants = emptyList(),
+            configuredVariant = null,
+            classesJar = null,
+          ) {
+          override fun loadDependencyResourceTable(
+            library: DefaultLibrary,
+            registry: ResourceTableRegistry,
+          ): IResourceTable? {
+            val current = inFlight.incrementAndGet()
+            peakInFlight.accumulateAndGet(current, Math::max)
+            try {
+              Thread.sleep(40)
+              return super.loadDependencyResourceTable(library, registry)
+            } finally {
+              inFlight.decrementAndGet()
+            }
           }
         }
-      }
 
       val registry = ResourceTableRegistry.getInstance()
       registry.isLoggingEnabled = true
@@ -337,47 +347,50 @@ class AndroidModuleResourceLoadingTest {
       val startedLatch = CountDownLatch(1)
       val childCancelled = AtomicBoolean(false)
 
-      val module = object : AndroidModule(
-        name = "app",
-        description = "Test module",
-        path = ":app",
-        projectDir = tmpRoot,
-        buildDir = File(tmpRoot, "build"),
-        buildScript = File(tmpRoot, "build.gradle"),
-        tasks = emptyList(),
-        resourcePrefix = null,
-        namespace = "com.example.test.app",
-        androidTestNamespace = null,
-        testFixtureNamespace = null,
-        projectType = ProjectType.APPLICATION,
-        mainSourceSet = DefaultSourceSetContainer(),
-        flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
-        compilerSettings = DefaultJavaCompileOptions(),
-        viewBindingOptions = DefaultViewBindingOptions(),
-        bootClassPaths = emptyList(),
-        libraries = emptySet(),
-        libraryMap = emptyMap(),
-        lintCheckJars = emptyList(),
-        variants = emptyList(),
-        configuredVariant = null,
-        classesJar = null
-      ) {
-        override suspend fun preloadDependencyResourceTables(maxConcurrency: Int): Set<IResourceTable> {
-          startedLatch.countDown()
-          try {
-            awaitCancellation()
-          } catch (cancelled: CancellationException) {
-            childCancelled.set(true)
-            throw cancelled
+      val module =
+        object :
+          AndroidModule(
+            name = "app",
+            description = "Test module",
+            path = ":app",
+            projectDir = tmpRoot,
+            buildDir = File(tmpRoot, "build"),
+            buildScript = File(tmpRoot, "build.gradle"),
+            tasks = emptyList(),
+            resourcePrefix = null,
+            namespace = "com.example.test.app",
+            androidTestNamespace = null,
+            testFixtureNamespace = null,
+            projectType = ProjectType.APPLICATION,
+            mainSourceSet = DefaultSourceSetContainer(),
+            flags = DefaultAndroidGradlePluginProjectFlags(emptyMap()),
+            compilerSettings = DefaultJavaCompileOptions(),
+            viewBindingOptions = DefaultViewBindingOptions(),
+            bootClassPaths = emptyList(),
+            libraries = emptySet(),
+            libraryMap = emptyMap(),
+            lintCheckJars = emptyList(),
+            variants = emptyList(),
+            configuredVariant = null,
+            classesJar = null,
+          ) {
+          override suspend fun preloadDependencyResourceTables(
+            maxConcurrency: Int
+          ): Set<IResourceTable> {
+            startedLatch.countDown()
+            try {
+              awaitCancellation()
+            } catch (cancelled: CancellationException) {
+              childCancelled.set(true)
+              throw cancelled
+            }
           }
         }
-      }
 
       val manager = ProjectManagerImpl()
       runBlocking {
-        val setupJob = launch(kotlinx.coroutines.Dispatchers.Default) {
-          manager.setupModules(listOf(module))
-        }
+        val setupJob =
+          launch(kotlinx.coroutines.Dispatchers.Default) { manager.setupModules(listOf(module)) }
 
         assertThat(startedLatch.await(5, TimeUnit.SECONDS)).isTrue()
         setupJob.cancelAndJoin()
@@ -398,17 +411,18 @@ class AndroidModuleResourceLoadingTest {
       val threadCount = 16
       val barrier = CyclicBarrier(threadCount)
 
-      val futures = (0 until threadCount).map {
-        executor.submit(Callable<String> {
-          barrier.await()
-          library.findPackageName()
-        })
-      }
+      val futures =
+        (0 until threadCount).map {
+          executor.submit(
+            Callable<String> {
+              barrier.await()
+              library.findPackageName()
+            }
+          )
+        }
 
       val results = futures.map { it.get() }
-      results.forEach { pkg ->
-        assertThat(pkg).isEqualTo("com.example.test.lib7")
-      }
+      results.forEach { pkg -> assertThat(pkg).isEqualTo("com.example.test.lib7") }
     } finally {
       executor.shutdownNow()
       tmpRoot.deleteRecursively()

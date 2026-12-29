@@ -26,14 +26,14 @@ import com.itsaky.androidide.xml.findAndroidJar
 import com.itsaky.androidide.xml.internal.resources.DefaultResourceTableRegistry
 import com.itsaky.androidide.xml.res.IResourceTable
 import com.itsaky.androidide.xml.resources.ResourceTableRegistry.Companion.PCK_ANDROID
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class DefaultResourceTableRegistryConcurrencyTest {
@@ -41,14 +41,16 @@ class DefaultResourceTableRegistryConcurrencyTest {
   private fun createSampleResDir(root: File, pkgSuffix: String): File {
     val resDir = File(root, "res-$pkgSuffix").apply { mkdirs() }
     val valuesDir = File(resDir, "values").apply { mkdirs() }
-    File(valuesDir, "strings.xml").writeText(
-      """
+    File(valuesDir, "strings.xml")
+      .writeText(
+        """
       <?xml version="1.0" encoding="utf-8"?>
       <resources>
         <string name="hello_$pkgSuffix">Hello $pkgSuffix</string>
       </resources>
-      """.trimIndent()
-    )
+      """
+          .trimIndent()
+      )
     val drawableDir = File(resDir, "drawable").apply { mkdirs() }
     for (i in 0 until 10) {
       File(drawableDir, "ic_${pkgSuffix}_$i.xml").writeText("<shape />")
@@ -71,32 +73,30 @@ class DefaultResourceTableRegistryConcurrencyTest {
       val threadCount = 16
       val barrier = CyclicBarrier(threadCount)
 
-      val futures = (0 until threadCount).map {
-        executor.submit(Callable<IResourceTable?> {
-          barrier.await()
-          val table = registry.forPackage(pkg, isLoggingEnabled = false, resDir)
-          assertThat(table).isNotNull()
-          assertThat(table!!.packages).hasSize(1)
-          assertThat(table.packages.first().name).isEqualTo(pkg)
-          assertThat(
-            table.findResource(ResourceName(pkg, STRING, "hello_concurrent"))
-          ).isNotNull()
-          assertThat(
-            table.findResource(ResourceName(pkg, DRAWABLE, "ic_concurrent_9"))
-          ).isNotNull()
-          assertThat(
-            table.findResource(ResourceName(pkg, LAYOUT, "layout_concurrent_9"))
-          ).isNotNull()
-          table
-        })
-      }
+      val futures =
+        (0 until threadCount).map {
+          executor.submit(
+            Callable<IResourceTable?> {
+              barrier.await()
+              val table = registry.forPackage(pkg, isLoggingEnabled = false, resDir)
+              assertThat(table).isNotNull()
+              assertThat(table!!.packages).hasSize(1)
+              assertThat(table.packages.first().name).isEqualTo(pkg)
+              assertThat(table.findResource(ResourceName(pkg, STRING, "hello_concurrent")))
+                .isNotNull()
+              assertThat(table.findResource(ResourceName(pkg, DRAWABLE, "ic_concurrent_9")))
+                .isNotNull()
+              assertThat(table.findResource(ResourceName(pkg, LAYOUT, "layout_concurrent_9")))
+                .isNotNull()
+              table
+            }
+          )
+        }
 
       val results = futures.map { it.get() }
       val first = results.first()
       assertThat(first).isNotNull()
-      results.forEach { table ->
-        assertThat(table).isSameInstanceAs(first)
-      }
+      results.forEach { table -> assertThat(table).isSameInstanceAs(first) }
     } finally {
       executor.shutdownNow()
       tmpRoot.deleteRecursively()
@@ -113,18 +113,21 @@ class DefaultResourceTableRegistryConcurrencyTest {
     val barrier = CyclicBarrier(threadCount)
 
     try {
-      val futures = (0 until threadCount).map {
-        executor.submit(Callable<Pair<IResourceTable?, IResourceTable?>> {
-          barrier.await()
-          val framework = registry.forPlatformDir(platform)
-          val manifestAttrs = registry.getManifestAttrTable(platform)
-          assertThat(framework).isNotNull()
-          assertThat(framework!!.packages.first().name).isEqualTo(PCK_ANDROID)
-          assertThat(manifestAttrs).isNotNull()
-          assertThat(manifestAttrs!!.packages.first().name).isEqualTo(PCK_ANDROID)
-          framework to manifestAttrs
-        })
-      }
+      val futures =
+        (0 until threadCount).map {
+          executor.submit(
+            Callable<Pair<IResourceTable?, IResourceTable?>> {
+              barrier.await()
+              val framework = registry.forPlatformDir(platform)
+              val manifestAttrs = registry.getManifestAttrTable(platform)
+              assertThat(framework).isNotNull()
+              assertThat(framework!!.packages.first().name).isEqualTo(PCK_ANDROID)
+              assertThat(manifestAttrs).isNotNull()
+              assertThat(manifestAttrs!!.packages.first().name).isEqualTo(PCK_ANDROID)
+              framework to manifestAttrs
+            }
+          )
+        }
 
       val results = futures.map { it.get() }
       val firstFramework = results.first().first
