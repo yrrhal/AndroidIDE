@@ -60,6 +60,7 @@ import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.models.SaveResult
+import com.itsaky.androidide.preferences.internal.EditorPreferences
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
 import com.itsaky.androidide.services.debugger.DebuggerService
@@ -68,14 +69,23 @@ import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.ui.CodeEditorView
 import com.itsaky.androidide.ui.QuickOpenDialog
 import com.itsaky.androidide.utils.DialogUtils.newYesNoDialog
+import com.itsaky.androidide.utils.DirtyBufferSnapshot
+import com.itsaky.androidide.utils.EditorAutoSavePolicy
+import com.itsaky.androidide.utils.EditorDraftStore
+import com.itsaky.androidide.utils.EditorPersistenceManager
 import com.itsaky.androidide.utils.IntentUtils.openImage
+import com.itsaky.androidide.utils.PausePersistenceAction
 import com.itsaky.androidide.utils.ProjectFileIndex
 import com.itsaky.androidide.utils.UniqueNameBuilder
+import com.itsaky.androidide.utils.UnsavedCloseAction
 import com.itsaky.androidide.utils.flashSuccess
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.collections.set
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.Subscribe
@@ -89,6 +99,11 @@ import org.greenrobot.eventbus.ThreadMode
 open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
   protected val isOpenedFilesSaved = AtomicBoolean(false)
+  private val draftDebounceJobs = ConcurrentHashMap<String, Job>()
+
+  companion object {
+    private const val DRAFT_DEBOUNCE_DELAY_MS = 1500L
+  }
 
   private var debuggerSnapshotJob: kotlinx.coroutines.Job? = null
   private val breakpointObserver =
@@ -261,6 +276,10 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
   override fun onPause() {
     super.onPause()
+
+    // Flush dirty buffers on pause via an application-scoped job so activity teardown
+    // does not cancel in-flight writes.
+    persistDirtyBuffersOnPause()
 
     // if the user manually closes the project, this will be true
     // in this case, don't overwrite the already saved cache
@@ -696,10 +715,30 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     val editor = getEditorAtIndex(index)
     if (editor?.isModified == true) {
       log.info("File has been modified: {}", opened)
-      notifyFilesUnsaved(listOf(editor)) { closeFile(index, runAfter) }
+      notifyFilesUnsaved(listOf(editor)) {
+        val currentIndex = findIndexOfEditorByFile(opened)
+        if (currentIndex != -1) {
+          closeFileInternal(currentIndex, runAfter)
+        } else {
+          runAfter()
+        }
+      }
       return
     }
 
+    closeFileInternal(index, runAfter)
+  }
+
+  private fun closeFileInternal(index: Int, runAfter: () -> Unit) {
+    if (index < 0 || index >= editorViewModel.getOpenedFileCount()) {
+      log.error("Invalid file index. Cannot close.")
+      return
+    }
+
+    val opened = editorViewModel.getOpenedFile(index)
+    cancelDebouncedDraftJob(opened)
+
+    val editor = getEditorAtIndex(index)
     editor?.close() ?: run { log.error("Cannot save file before close. Editor instance is null") }
 
     editorViewModel.removeFile(index)
@@ -725,7 +764,15 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       }
 
     if (unsavedFiles.isNotEmpty()) {
-      notifyFilesUnsaved(unsavedFiles) { closeOthers() }
+      notifyFilesUnsaved(unsavedFiles) { closeOthersInternal() }
+      return
+    }
+
+    closeOthersInternal()
+  }
+
+  private fun closeOthersInternal() {
+    if (editorViewModel.getOpenedFileCount() <= 1) {
       return
     }
 
@@ -734,18 +781,18 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
     // keep closing the file at index 0
     // if openedFiles[0] == file, then keep closing files at index 1
-    while (editorViewModel.getOpenedFileCount() != 1) {
+    while (editorViewModel.getOpenedFileCount() > 1) {
       val editor = getEditorAtIndex(index)
 
       if (editor == null) {
         log.error("Unable to save file at index {}", index)
-        continue
+        break
       }
 
       // Index of files changes as we keep close files
       // So we compare the files instead of index
       if (file != editor.file) {
-        closeFile(index)
+        closeFileInternal(index) {}
       } else {
         index = 1
       }
@@ -753,7 +800,6 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override fun closeAll(runAfter: () -> Unit) {
-    val count = editorViewModel.getOpenedFileCount()
     val unsavedFiles =
       editorViewModel.getOpenedFiles().map(this::getEditorForFile).filter {
         it != null && it.isModified
@@ -761,11 +807,20 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
     if (unsavedFiles.isNotEmpty()) {
       // There are unsaved files
-      notifyFilesUnsaved(unsavedFiles) { closeAll(runAfter) }
+      notifyFilesUnsaved(unsavedFiles) { closeAllInternal(runAfter) }
       return
     }
 
-    // Files were already saved, close all files one by one
+    closeAllInternal(runAfter)
+  }
+
+  private fun closeAllInternal(runAfter: () -> Unit) {
+    val count = editorViewModel.getOpenedFileCount()
+    for (file in editorViewModel.getOpenedFiles()) {
+      cancelDebouncedDraftJob(file)
+    }
+
+    // Close all files one by one
     for (i in 0 until count) {
       getEditorAtIndex(i)?.close() ?: run { log.error("Unable to close file at index {}", i) }
     }
@@ -777,6 +832,8 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       editorContainer.removeAllViews()
     }
 
+    editorViewModel.areFilesModified = false
+
     runAfter()
   }
 
@@ -787,17 +844,32 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     }
 
   private fun notifyFilesUnsaved(unsavedEditors: List<CodeEditorView?>, invokeAfter: Runnable) {
-    if (isDestroying) {
-      // Do not show unsaved files dialog if the activity is being destroyed
-      // TODO Use a service to save files and to avoid file content loss
-      for (editor in unsavedEditors) {
-        editor?.markUnmodified()
+    val targetEditors = unsavedEditors.filterNotNull()
+    when (EditorAutoSavePolicy.resolveCloseAction(isDestroying, EditorPreferences.autoSave)) {
+      UnsavedCloseAction.PERSIST_DIRECT_ON_DESTROY -> {
+        persistSnapshotsForEditors(targetEditors, writeDirectly = true)
+        invokeAfter.run()
+        return
       }
-      invokeAfter.run()
-      return
+      UnsavedCloseAction.PERSIST_DRAFT_ON_DESTROY -> {
+        persistSnapshotsForEditors(targetEditors, writeDirectly = false)
+        invokeAfter.run()
+        return
+      }
+      UnsavedCloseAction.AUTO_SAVE_AND_CLOSE -> {
+        saveEditorsAsync(targetEditors) { allSaved ->
+          if (allSaved) {
+            runOnUiThread(invokeAfter)
+          }
+        }
+        return
+      }
+      UnsavedCloseAction.SHOW_PROMPT -> {
+        // Show confirmation dialog below
+      }
     }
 
-    val mapped = unsavedEditors.mapNotNull { it?.file?.absolutePath }
+    val mapped = targetEditors.mapNotNull { it.file?.absolutePath }
     val builder =
       newYesNoDialog(
         context = this,
@@ -809,13 +881,167 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
         },
       ) { dialog, _ ->
         dialog.dismiss()
-        // Mark all the files as saved, then try to close them all
-        for (editor in unsavedEditors) {
-          editor?.markAsSaved()
+        val draftStore = getDraftStoreOrNull()
+        // Delete any crash-recovery drafts for explicitly discarded files, then close them
+        for (editor in targetEditors) {
+          editor.file?.let { file ->
+            cancelDebouncedDraftJob(file)
+            EditorPersistenceManager.instance.deleteDraftAsync(file, draftStore)
+          }
+          editor.markAsSaved()
         }
         invokeAfter.run()
       }
     builder.show()
+  }
+
+  private fun saveEditorsAsync(editors: List<CodeEditorView>, runAfter: (Boolean) -> Unit) {
+    editorActivityScope.launch {
+      val result = SaveResult()
+      var allSaved = true
+      performFileSave {
+        for (editor in editors) {
+          val file = editor.file ?: continue
+          cancelDebouncedDraftJob(file)
+          val index = findIndexOfEditorByFile(file)
+          if (index == -1) {
+            continue
+          }
+          val saved = saveResultInternal(index, result)
+          if (!saved && editor.isModified) {
+            allSaved = false
+          }
+        }
+      }
+
+      if (result.gradleSaved) {
+        withContext(Dispatchers.Main) { editorViewModel.isSyncNeeded = true }
+      }
+
+      runAfter(allSaved)
+    }
+  }
+
+  private fun persistDirtyBuffersOnPause() {
+    val dirtyEditors =
+      editorViewModel.getOpenedFiles().mapNotNull(::getEditorForFile).filter { it.isModified }
+
+    if (dirtyEditors.isEmpty()) {
+      return
+    }
+
+    val writeDirectly =
+      EditorAutoSavePolicy.resolvePauseAction(EditorPreferences.autoSave) ==
+        PausePersistenceAction.AUTO_SAVE_DIRECT
+    persistSnapshotsForEditors(dirtyEditors, writeDirectly = writeDirectly)
+  }
+
+  private fun persistSnapshotsForEditors(editors: List<CodeEditorView>, writeDirectly: Boolean) {
+    val snapshots =
+      editors.mapNotNull { editor ->
+        if (!editor.isModified) return@mapNotNull null
+        editor.file?.let(::cancelDebouncedDraftJob)
+        editor.snapshotForPersistence()
+      }
+
+    if (snapshots.isEmpty()) {
+      return
+    }
+
+    val draftStore = getDraftStoreOrNull()
+    EditorPersistenceManager.instance.persistSnapshotsAsync(
+      snapshots = snapshots,
+      draftStore = draftStore,
+      writeDirectly = writeDirectly,
+      onFilePersisted = { snapshot, savedLastModified ->
+        if (!isDestroying && !isDestroyed) {
+          runOnUiThread {
+            if (isDestroying || isDestroyed || _binding == null) {
+              return@runOnUiThread
+            }
+            onBackgroundAutoSaveCompleted(snapshot, savedLastModified)
+          }
+        }
+      },
+    )
+  }
+
+  private fun onBackgroundAutoSaveCompleted(
+    snapshot: DirtyBufferSnapshot,
+    savedLastModified: Long,
+  ) {
+    val index = findIndexOfEditorByFile(snapshot.file)
+    if (index == -1) {
+      return
+    }
+
+    val editor = getEditorAtIndex(index) ?: return
+    if (editor.editRevision != snapshot.editRevision) {
+      // Buffer was edited again after the snapshot was taken; keep modified state.
+      return
+    }
+
+    editor.baseDiskLastModified = savedLastModified
+    editor.markUnmodified()
+    editorViewModel.areFilesModified = hasUnsavedFiles()
+
+    val tab = content.tabs.getTabAt(index)
+    val tabText = tab?.text
+    if (tabText != null && tabText.startsWith('*')) {
+      tab.text = tabText.substring(startIndex = 1)
+    }
+
+    val fileName = snapshot.file.name
+    if (fileName.endsWith(".gradle") || fileName.endsWith(".gradle.kts")) {
+      editorViewModel.isSyncNeeded = true
+    }
+  }
+
+  private fun scheduleDebouncedDraftSave(file: File) {
+    val path = file.absolutePath
+    draftDebounceJobs[path]?.cancel()
+    val job =
+      editorActivityScope.launch {
+        delay(DRAFT_DEBOUNCE_DELAY_MS)
+        val snapshot =
+          withContext(Dispatchers.Main) {
+            if (isDestroying || isDestroyed || _binding == null) {
+              return@withContext null
+            }
+            val editor = getEditorForFile(file) ?: return@withContext null
+            if (!editor.isModified) {
+              return@withContext null
+            }
+            editor.snapshotForPersistence()
+          } ?: return@launch
+
+        EditorPersistenceManager.instance.persistSnapshotsAsync(
+          snapshots = listOf(snapshot),
+          draftStore = getDraftStoreOrNull(),
+          writeDirectly = false,
+        )
+      }
+    draftDebounceJobs[path] = job
+  }
+
+  private fun cancelDebouncedDraftJob(file: File) {
+    draftDebounceJobs.remove(file.absolutePath)?.cancel()
+  }
+
+  private fun getDraftStoreOrNull(): EditorDraftStore? {
+    return runCatching { editorViewModel.getDraftStore() }.getOrNull()
+  }
+
+  internal fun onDraftRestored(file: File) {
+    editorViewModel.areFilesModified = true
+    val index = findIndexOfEditorByFile(file)
+    if (index != -1) {
+      val tab = content.tabs.getTabAt(index)
+      if (tab != null && tab.text?.startsWith('*') != true) {
+        tab.text = "*${tab.text}"
+      }
+    }
+    invalidateOptionsMenu()
   }
 
   @Suppress("UNUSED_PARAMETER")
@@ -840,6 +1066,13 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       return
     }
 
+    cancelDebouncedDraftJob(event.file)
+    EditorPersistenceManager.instance.renameDraftAsync(
+      event.file,
+      event.newFile,
+      getDraftStoreOrNull(),
+    )
+
     val editor = getEditorAtIndex(index) ?: return
     editorViewModel.updateFile(index, event.newFile)
     editor.updateFile(event.newFile)
@@ -852,18 +1085,20 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     // update content modification status
     editorViewModel.areFilesModified = true
 
-    val index = findIndexOfEditorByFile(event.file.toFile())
+    val file = event.file.toFile()
+    val index = findIndexOfEditorByFile(file)
     if (index == -1) {
       return
     }
 
-    val tab = content.tabs.getTabAt(index)!!
-    if (tab.text?.startsWith('*') == true) {
-      return
-    }
+    getEditorAtIndex(index)?.incrementEditRevision()
+    scheduleDebouncedDraftSave(file)
 
-    // mark as modified
-    tab.text = "*${tab.text}"
+    val tab = content.tabs.getTabAt(index) ?: return
+    if (tab.text?.startsWith('*') != true) {
+      // mark as modified
+      tab.text = "*${tab.text}"
+    }
   }
 
   private fun updateTabs() {
