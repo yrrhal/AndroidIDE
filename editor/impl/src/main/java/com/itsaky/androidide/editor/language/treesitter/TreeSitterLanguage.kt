@@ -28,6 +28,7 @@ import com.itsaky.androidide.editor.schemes.LocalCaptureSpecProvider.newLocalCap
 import com.itsaky.androidide.editor.utils.isNonBlankLine
 import com.itsaky.androidide.treesitter.TSLanguage
 import com.itsaky.androidide.utils.IntPair
+import io.github.rosemoe.sora.editor.ts.TsAnalyzeWorker
 import io.github.rosemoe.sora.editor.ts.TsTheme
 import io.github.rosemoe.sora.lang.Language.INTERRUPTION_LEVEL_STRONG
 import io.github.rosemoe.sora.lang.analysis.AnalyzeManager
@@ -48,7 +49,8 @@ abstract class TreeSitterLanguage(
 
   private lateinit var tsTheme: TsTheme
   private lateinit var languageSpec: TreeSitterLanguageSpec
-  private lateinit var _indentProvider: TreeSitterIndentProvider
+  private var _indentProvider: TreeSitterIndentProvider? = null
+  private var _indentProviderWorker: TsAnalyzeWorker? = null
   private val analyzer by lazy { TreeSitterAnalyzeManager(languageSpec.spec, tsTheme) }
   private val newlineHandlersLazy by lazy { createNewlineHandlers() }
 
@@ -56,15 +58,21 @@ abstract class TreeSitterLanguage(
 
   private val indentProvider: TreeSitterIndentProvider
     get() {
-      if (!this::_indentProvider.isInitialized) {
-        this._indentProvider = TreeSitterIndentProvider(
+      val worker = analyzer.analyzeWorker!!
+      val current = _indentProvider
+      if (current == null || _indentProviderWorker !== worker) {
+        current?.close()
+        val created = TreeSitterIndentProvider(
           languageSpec,
-          analyzer.analyzeWorker!!,
+          worker,
           getTabSize()
         )
+        _indentProvider = created
+        _indentProviderWorker = worker
+        return created
       }
 
-      return _indentProvider
+      return current
     }
 
   companion object {
@@ -159,6 +167,9 @@ abstract class TreeSitterLanguage(
   }
 
   override fun destroy() {
+    this._indentProvider?.close()
+    this._indentProvider = null
+    this._indentProviderWorker = null
     this.languageSpec.close()
     this.languageScheme = null
   }
