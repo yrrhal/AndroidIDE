@@ -29,64 +29,71 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.pathString
+import org.slf4j.LoggerFactory
 
 /** @author Akash Yadav */
 class JarFsClasspathReader : IClasspathReader {
 
+  companion object {
+    private val log = LoggerFactory.getLogger(JarFsClasspathReader::class.java)
+  }
+
   override fun listClasses(files: Collection<File>): ImmutableSet<ClassInfo> {
     val builder = ImmutableSet.builder<ClassInfo>()
     for (path in files.map(File::toPath)) {
-      if (!Files.exists(path)) {
+      if (!Files.isRegularFile(path)) {
         continue
       }
 
-      val fs = CachingJarFileSystemProvider.newFileSystem(path) as CachedJarFileSystem
-      for (rootDirectory in fs.rootDirectories) {
-        Files.walkFileTree(
-          rootDirectory,
-          emptySet(),
-          Int.MAX_VALUE,
-          object : SimpleFileVisitor<Path>() {
+      try {
+        val fs = CachingJarFileSystemProvider.newFileSystem(path) as CachedJarFileSystem
+        for (rootDirectory in fs.rootDirectories) {
+          Files.walkFileTree(
+            rootDirectory,
+            emptySet(),
+            Int.MAX_VALUE,
+            object : SimpleFileVisitor<Path>() {
 
-            override fun preVisitDirectory(
-              dir: Path?,
-              attrs: BasicFileAttributes?
-            ): FileVisitResult {
-              return if (fs.storeJARPackageDir(dir)) {
-                CONTINUE
-              } else {
-                SKIP_SUBTREE
-              }
-            }
-
-            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-              var name = file.pathString
-              if (name.endsWith("/package-info.class") || !name.endsWith(".class")) {
-                return CONTINUE
+              override fun preVisitDirectory(
+                dir: Path?,
+                attrs: BasicFileAttributes?,
+              ): FileVisitResult {
+                return if (fs.storeJARPackageDir(dir)) {
+                  CONTINUE
+                } else {
+                  SKIP_SUBTREE
+                }
               }
 
-              name = name.substringBeforeLast(".class")
+              override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                var name = file.pathString
+                if (name.endsWith("/package-info.class") || !name.endsWith(".class")) {
+                  return CONTINUE
+                }
 
-              if (name.isBlank()) {
-                return CONTINUE
+                name = name.substringBeforeLast(".class")
+
+                if (name.isBlank()) {
+                  return CONTINUE
+                }
+
+                if (name.startsWith('/')) {
+                  name = name.substring(1)
+                }
+
+                if (name.contains('/')) {
+                  name = name.replace('/', '.')
+                }
+
+                ClassInfo.create(name)?.also { builder.add(it) }
+
+                return super.visitFile(file, attrs)
               }
-
-              if (name.startsWith('/')) {
-                name = name.substring(1)
-              }
-
-              if (name.contains('/')) {
-                name = name.replace('/', '.')
-              }
-
-              ClassInfo.create(name)?.also {
-                builder.add(it)
-              }
-
-              return super.visitFile(file, attrs)
-            }
-          }
-        )
+            },
+          )
+        }
+      } catch (e: Exception) {
+        log.warn("Skipping unreadable or missing classpath archive: {}", path, e)
       }
     }
     return builder.build()
