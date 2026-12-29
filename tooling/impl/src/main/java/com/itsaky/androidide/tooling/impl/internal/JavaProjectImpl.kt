@@ -37,7 +37,7 @@ import java.util.concurrent.CompletableFuture
 /**
  * @author Akash Yadav
  */
-internal class JavaProjectImpl(
+internal open class JavaProjectImpl(
   private val ideaModule: IdeaModule,
   private val compilerSettings: IJavaCompilerSettings,
   private var allModulePaths: Map<String, String> = emptyMap()
@@ -106,10 +106,11 @@ internal class JavaProjectImpl(
   }
 
   private fun getClassesJar(): File {
-    return getClassesJar(getMetadata().get())
+    val metadata = computeMetadata() as JavaProjectMetadata
+    return metadata.classesJar ?: getClassesJar(metadata)
   }
 
-  private fun getClassesJar(metadata: ProjectMetadata): File {
+  internal open fun getClassesJar(metadata: ProjectMetadata): File {
     var jar = File(metadata.buildDir, "libs/${metadata.name}.jar")
     if (jar.exists()) {
       return jar
@@ -128,14 +129,12 @@ internal class JavaProjectImpl(
     }
   }
 
-  override fun getMetadata(): CompletableFuture<ProjectMetadata> {
-    return CompletableFuture.supplyAsync {
-      val base = super.getMetadata().get()
+  override fun createMetadata(): ProjectMetadata {
+    val base = super.createMetadata()
 
-      // do not call getClassesJar() here
-      // it'll try to fetch metadata which will in return call this method
-      // this will result in an infinite loop
-      return@supplyAsync JavaProjectMetadata(base, compilerSettings, getClassesJar(base))
-    }
+    // do not call getClassesJar() here
+    // it'll try to fetch metadata which will in return call this method
+    // this will result in an infinite loop
+    return JavaProjectMetadata(base, compilerSettings, getClassesJar(base))
   }
 }
