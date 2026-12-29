@@ -104,6 +104,7 @@ object DialogUtils {
     onCancelClick: OnClickListener? = null
   ): MaterialAlertDialogBuilder {
     val binding = LayoutDialogProgressBinding.inflate(LayoutInflater.from(context))
+    binding.progress.isIndeterminate = true
     val builder = newMaterialDialogBuilder(context)
     builder.setTitle(title)
     builder.setView(binding.root)

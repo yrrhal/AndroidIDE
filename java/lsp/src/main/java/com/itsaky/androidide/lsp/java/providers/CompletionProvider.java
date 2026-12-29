@@ -46,6 +46,7 @@ import com.itsaky.androidide.lsp.java.utils.CancelChecker;
 import com.itsaky.androidide.lsp.java.visitors.FindCompletionsAt;
 import com.itsaky.androidide.lsp.models.CompletionParams;
 import com.itsaky.androidide.lsp.models.CompletionResult;
+import com.itsaky.androidide.projects.FileManager;
 import com.itsaky.androidide.utils.DocumentUtils;
 import io.github.rosemoe.sora.lang.completion.snippet.CodeSnippet;
 import java.nio.file.Path;
@@ -237,7 +238,8 @@ public class CompletionProvider extends AbstractServiceProvider implements IComp
     final long cursor = params.getPosition().requireIndex();
     final var file = params.getFile();
     final var started = Instant.now();
-    final var source = new SourceFileObject(file, contents, Instant.now());
+    final var source = new SourceFileObject(file, contents,
+        FileManager.INSTANCE.getLastModified(file));
     final var partial = partialIdentifier(contents, (int) cursor);
     final var endsWithParen = endsWithParen(contents, (int) cursor);
 

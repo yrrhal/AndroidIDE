@@ -24,7 +24,7 @@ jobs:
 
     - name: Generate Crowdin Contributors table
       id: generate_table
-      uses: andrii-bodnar/action-crowdin-contributors@v2.0.0
+      uses: andrii-bodnar/action-crowdin-contributors@edd1fdc0901ad5df59b59c6f96eced463e77fc89 # v2.0.0
       continue-on-error: false
       with:
         contributors_per_line: 8
@@ -37,18 +37,14 @@ jobs:
         CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
         CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
 
-    - name: Write JSON report
-      uses: "DamianReeves/write-file-action@master"
-      with:
-        path: ${{ env.CONTRIBUTORS_JSON_FILENAME }}_staging.json
-        write-mode: overwrite
-        contents: ${{ steps.generate_table.outputs.json_report }}
-
-    - name: Pretty-print JSON report
+    - name: Write and pretty-print JSON report
+      env:
+        JSON_REPORT: ${{ steps.generate_table.outputs.json_report }}
       run: |
-        sudo apt-get install jq
-        cat ${{ env.CONTRIBUTORS_JSON_FILENAME }}_staging.json | jq '.' > ${{ env.CONTRIBUTORS_JSON_FILENAME }}.json
-        rm ${{ env.CONTRIBUTORS_JSON_FILENAME }}_staging.json
+        if ! command -v jq >/dev/null 2>&1; then
+          sudo apt-get update && sudo apt-get install -y jq
+        fi
+        printf '%s\n' "$JSON_REPORT" | jq '.' > "${CONTRIBUTORS_JSON_FILENAME}.json"
 
     - name: Upload JSON report
       uses: actions/upload-artifact@v4
@@ -57,7 +53,7 @@ jobs:
         path: ${{ env.CONTRIBUTORS_JSON_FILENAME }}.json
 
     - name: Create Pull Request
-      uses: peter-evans/create-pull-request@v6
+      uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
       with:
         title: Update Crowdin Contributors table
         body: By [action-crowdin-contributors](https://github.com/andrii-bodnar/action-crowdin-contributors) GitHub action

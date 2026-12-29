@@ -39,6 +39,7 @@ public class BaseApplication extends Application {
   private static final Logger log = LoggerFactory.getLogger(BaseApplication.class);
 
   public static final String NOTIFICATION_GRADLE_BUILD_SERVICE = "17571";
+  public static final String NOTIFICATION_DEBUGGER_SERVICE = "17572";
   public static final String TELEGRAM_GROUP_URL = "https://t.me/androidide_discussions";
   public static final String TELEGRAM_CHANNEL_URL = "https://t.me/AndroidIDEOfficial";
   public static final String SPONSOR_URL = BuildInfo.PROJECT_SITE + "/donate";

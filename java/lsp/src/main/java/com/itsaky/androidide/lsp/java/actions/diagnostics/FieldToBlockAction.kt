@@ -16,74 +16,29 @@
  */
 package com.itsaky.androidide.lsp.java.actions.diagnostics
 
-import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.hasRequiredData
-import com.itsaky.androidide.actions.markInvisible
-import com.itsaky.androidide.actions.requireFile
-import com.itsaky.androidide.actions.requirePath
-import com.itsaky.androidide.lsp.java.JavaCompilerProvider
-import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
+import com.itsaky.androidide.lsp.java.actions.BaseJavaDiagnosticAction
+import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.models.DiagnosticCode
 import com.itsaky.androidide.lsp.java.rewrite.ConvertFieldToBlock
+import com.itsaky.androidide.lsp.java.rewrite.Rewrite
 import com.itsaky.androidide.lsp.java.utils.CodeActionUtils.findPosition
 import com.itsaky.androidide.lsp.models.DiagnosticItem
-import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
-import org.slf4j.LoggerFactory
+import java.nio.file.Path
 
 /** @author Akash Yadav */
-class FieldToBlockAction : BaseJavaCodeAction() {
+class FieldToBlockAction : BaseJavaDiagnosticAction() {
 
   override val id: String = "ide.editor.lsp.java.diagnostics.fieldToBlock"
-  override var label: String = ""
-  private val diagnosticCode = DiagnosticCode.UNUSED_FIELD.id
-
+  override val diagnosticCode = DiagnosticCode.UNUSED_FIELD.id
   override val titleTextRes: Int = R.string.action_convert_to_block
+  override val failureMessage: String = "Unable to convert field to block"
 
-  companion object {
-
-    private val log = LoggerFactory.getLogger(FieldToBlockAction::class.java)
-  }
-
-  override fun prepare(data: ActionData) {
-    super.prepare(data)
-
-    if (!visible) {
-      return
-    }
-
-    if (!data.hasRequiredData(DiagnosticItem::class.java)) {
-      markInvisible()
-      return
-    }
-
-    val diagnostic = data.get(DiagnosticItem::class.java)!!
-    if (diagnosticCode != diagnostic.code) {
-      markInvisible()
-      return
-    }
-  }
-
-  override suspend fun execAction(data: ActionData): Any {
-    val compiler =
-      JavaCompilerProvider.get(
-        IProjectManager.getInstance().getWorkspace()?.findModuleForFile(data.requireFile(), false)
-          ?: return Any()
-      )
-    val diagnostic = data[DiagnosticItem::class.java]!!
-    val file = data.requirePath()
-
-    return compiler.compile(file).get {
-      ConvertFieldToBlock(file, findPosition(it, diagnostic.range.start))
-    }
-  }
-
-  override fun postExec(data: ActionData, result: Any) {
-    if (result !is ConvertFieldToBlock) {
-      log.warn("Unable to convert field to block")
-      return
-    }
-
-    performCodeAction(data, result)
+  override fun createRewrite(
+    task: CompileTask,
+    file: Path,
+    diagnostic: DiagnosticItem
+  ): Rewrite {
+    return ConvertFieldToBlock(file, findPosition(task, diagnostic.range.start))
   }
 }
