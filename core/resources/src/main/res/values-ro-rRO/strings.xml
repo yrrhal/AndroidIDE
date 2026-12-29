@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Device Not Supported</string>
   <string name="msg_unsupported_device">You are using %1$s variant of AndroidIDE on a %2$s-only device. This configuration is not supported. Please install the %2$s variant of AndroidIDE.</string>
   <string name="title_clear_output">Șterge Log</string>
+  <string name="title_share_output">Partajează ieșirea</string>
+  <string name="title_more_options">Mai multe opțiuni</string>
   <string name="build_output">Log Ieșire</string>
   <string name="quick_run_debug">Rulare rapidă</string>
   <string name="msg_sync_needed">Fișierele Gradle s-au schimbat. Vă rugăm să reconstruiți proiectul pentru a sincroniza dependențele și configurațiile.</string>

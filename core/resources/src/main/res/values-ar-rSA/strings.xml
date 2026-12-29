@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">هذا الجهاز غير مدعوم</string>
   <string name="msg_unsupported_device">أنت تستخدم نسخة %1$s من AndroidIDE على جهاز يعمل فقط بـ %2$s. هذه التكوينات غير معتمدة. يرجى تثبيت نسخة %2$s من AndroidIDE.</string>
   <string name="title_clear_output">مسح المخرجات</string>
+  <string name="title_share_output">مشاركة المخرجات</string>
+  <string name="title_more_options">المزيد من الخيارات</string>
   <string name="build_output">مخرجات البناء</string>
   <string name="quick_run_debug">تشغيل سريع</string>
   <string name="msg_sync_needed">تم تغيير ملفات Gradle. الرجاء إعادة بناء المشروع الخاص بك لمزامنة الاعتمادات والتهيئات.</string>

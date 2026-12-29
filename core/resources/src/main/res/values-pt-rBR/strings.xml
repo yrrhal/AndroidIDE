@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Dispositivo não suportado</string>
   <string name="msg_unsupported_device">Você está usando a variante %1$s do AndroidIDE em um dispositivo %2$s. Esta configuração não é suportada. Por favor, instale a variante %2$s do AndroidIDE.</string>
   <string name="title_clear_output">Limpar logs</string>
+  <string name="title_share_output">Compartilhar saída</string>
+  <string name="title_more_options">Mais opções</string>
   <string name="build_output">Saída de compilação</string>
   <string name="quick_run_debug">Executar</string>
   <string name="msg_sync_needed">Os arquivos do Gradle mudaram. Por favor, reconstrua seu projeto para sincronizar dependências e configurações.</string>

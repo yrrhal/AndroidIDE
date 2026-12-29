@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">डिवाइस समर्थित नहीं है</string>
   <string name="msg_unsupported_device">आप %2$s डिवाइस पर AndroidIDE के %1$s संस्करण का उपयोग कर रहे हैं। यह कॉन्फ़िगरेशन समर्थित नहीं है. कृपया AndroidIDE का %2$s संस्करण इंस्टॉल करें।</string>
   <string name="title_clear_output">आउटपुट हटाएँ</string>
+  <string name="title_share_output">आउटपुट साझा करें</string>
+  <string name="title_more_options">अधिक विकल्प</string>
   <string name="build_output">बिल्ड आउटपुट</string>
   <string name="quick_run_debug">क्विक रन</string>
   <string name="msg_sync_needed">ग्रेडल फ़ाइलें बदल गई हैं। डिपेंडेंसी और कॉन्फ़िगरेशन्स को सिंक करने के लिए कृपया अपनी प्रोजेक्ट का पुनर्निर्माण करें।</string>

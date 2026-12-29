@@ -8,11 +8,7 @@ on:
       - 'fastlane/**'
       - '.github/workflows/crowdin_contributors.yml'
   pull_request:
-    branches: [ "dev", "main" ]
-    paths-ignore:
-      - '**.md'
-      - 'fastlane/**'
-      - '.github/workflows/crowdin_contributors.yml'
+    branches: [ "dev", "main", "release/**" ]
   workflow_dispatch: { }
 
 permissions:
@@ -22,11 +18,34 @@ env:
   # Build configuration
   BUILD_JAVA_VERSION: '17'
   BUILD_JAVA_DIST: 'adopt'
-  BUILD_IS_RELEASE: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/**' }}
   ReleaseAndroidIDE: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
+  changes:
+    name: Detect changed paths
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    outputs:
+      run_ci: ${{ github.event_name != 'pull_request' && 'true' || steps.filter.outputs.run_ci }}
+    steps:
+      - name: Check changed files
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            run_ci:
+              - '**'
+              - '!*.md'
+              - '!**/*.md'
+              - '!fastlane/**'
+              - '!.github/workflows/crowdin_contributors.yml'
+
   build_apk:
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
     permissions:
       contents: read
       actions: write
@@ -37,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@0.12.1
+        uses: styfle/cancel-workflow-action@85880fa0301c86cca9da44039ee3bb12d3bedbfa # 0.12.1
         with:
           access_token: ${{ github.token }}
       - name: Checkout
@@ -90,6 +109,8 @@ jobs:
 
   verify_localization:
     name: Verify localization
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -106,6 +127,8 @@ jobs:
 
   run_unit_tests:
     name: Run unit tests
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -128,6 +151,8 @@ jobs:
 
   run_tooling_api_tests:
     name: Build and test Tooling API
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -151,6 +176,8 @@ jobs:
 
   run_connected_checks:
     name: Run connected checks
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
     permissions:
       contents: read
       actions: write
@@ -161,7 +188,7 @@ jobs:
         target: [ default ]
     steps:
       - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@0.12.1
+        uses: styfle/cancel-workflow-action@85880fa0301c86cca9da44039ee3bb12d3bedbfa # 0.12.1
         with:
           access_token: ${{ github.token }}
       - name: Checkout
@@ -177,7 +204,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run connected checks
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
@@ -191,10 +218,55 @@ jobs:
           name: test-results-android-tests-${{ matrix.api-level }}-${{ matrix.target }}
           path: '**/build/reports/androidTests/'
 
+  ci_gate:
+    name: Build and test gate
+    runs-on: ubuntu-latest
+    needs: [ changes, build_apk, verify_localization, run_unit_tests, run_tooling_api_tests, run_connected_checks ]
+    if: always()
+    steps:
+      - name: Check CI job results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_CI: ${{ needs.changes.outputs.run_ci }}
+          BUILD_APK_RESULT: ${{ needs.build_apk.result }}
+          VERIFY_LOCALIZATION_RESULT: ${{ needs.verify_localization.result }}
+          UNIT_TESTS_RESULT: ${{ needs.run_unit_tests.result }}
+          TOOLING_API_TESTS_RESULT: ${{ needs.run_tooling_api_tests.result }}
+          CONNECTED_CHECKS_RESULT: ${{ needs.run_connected_checks.result }}
+        run: |
+          set -euo pipefail
+          echo "changes=${CHANGES_RESULT} (run_ci=${RUN_CI})"
+          echo "build_apk=${BUILD_APK_RESULT}"
+          echo "verify_localization=${VERIFY_LOCALIZATION_RESULT}"
+          echo "run_unit_tests=${UNIT_TESTS_RESULT}"
+          echo "run_tooling_api_tests=${TOOLING_API_TESTS_RESULT}"
+          echo "run_connected_checks=${CONNECTED_CHECKS_RESULT}"
+
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "::error::changes job did not succeed (result: ${CHANGES_RESULT})."
+            exit 1
+          fi
+
+          for job_result in \
+            "build_apk:${BUILD_APK_RESULT}" \
+            "verify_localization:${VERIFY_LOCALIZATION_RESULT}" \
+            "run_unit_tests:${UNIT_TESTS_RESULT}" \
+            "run_tooling_api_tests:${TOOLING_API_TESTS_RESULT}" \
+            "run_connected_checks:${CONNECTED_CHECKS_RESULT}"; do
+            job="${job_result%%:*}"
+            result="${job_result#*:}"
+            if [ "${result}" != "success" ] && [ "${result}" != "skipped" ]; then
+              echo "::error::${job} did not pass (result: ${result})."
+              exit 1
+            fi
+          done
+
   publish:
     name: Publish release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     needs: [ build_apk, run_unit_tests, run_tooling_api_tests ]
     if: |
@@ -224,11 +296,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: apk-armeabi-v7a-release
+      - name: Attest APK build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'app-*-release.apk'
       - name: Generate checksums
         run: |
           mkdir -p build
           
-          md5sum *.apk > build/CHECKSUMS-md5.txt
           sha256sum *.apk > build/CHECKSUMS-sha256.txt
           sha512sum *.apk > build/CHECKSUMS-sha512.txt
           

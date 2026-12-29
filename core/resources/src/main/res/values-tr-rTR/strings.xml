@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Cihaz Desteklenmiyor</string>
   <string name="msg_unsupported_device">Yalnızca %2$s\'lık bir cihazda AndroidIDE\'nin %1$s varyantını kullanıyorsunuz. Bu yapılandırma desteklenmiyor. Lütfen AndroidIDE\'nin %2$s varyantını yükleyin.</string>
   <string name="title_clear_output">Çıktıyı temizle</string>
+  <string name="title_share_output">Çıktıyı paylaş</string>
+  <string name="title_more_options">Daha fazla seçenek</string>
   <string name="build_output">Yapım İşi Çıktısı</string>
   <string name="quick_run_debug">Hızlı başlat</string>
   <string name="msg_sync_needed">Gradle dosyaları değişti. Lütfen projeni bağımlılıklar ve konfigürasyonlarla yeniden inşa et.</string>

@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Appareil non supporté</string>
   <string name="msg_unsupported_device">Vous utilisez la variante %1$s d\'AndroidIde sur un appareil %2$s seulement. Cette configuration n\'est pas prise en charge. Veuillez installer la variante %2$s d\'AndroidIde.</string>
   <string name="title_clear_output">Nettoyer la console</string>
+  <string name="title_share_output">Partager la console</string>
+  <string name="title_more_options">Plus d\'options</string>
   <string name="build_output">Console</string>
   <string name="quick_run_debug">Compilation rapide</string>
   <string name="msg_sync_needed">Le fichier Gradle a été modifié. Recompilez le projet pour synchroniser les dépendances et les configurations.</string>

@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">不兼容的设备</string>
   <string name="msg_unsupported_device">您正在仅 %2$s 的设备上使用 AndroidIDE 的 %1$s 变体。此配置不兼容，请安装 AndroidIDE 的 %2$s 变体。</string>
   <string name="title_clear_output">清空输出</string>
+  <string name="title_share_output">分享输出</string>
+  <string name="title_more_options">更多选项</string>
   <string name="build_output">构建输出</string>
   <string name="quick_run_debug">快速运行</string>
   <string name="msg_sync_needed">Gradle 文件已更改，请重构您的项目以同步依赖项和配置。</string>

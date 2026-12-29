@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Perangkat Tidak Didukung</string>
   <string name="msg_unsupported_device">Anda menggunakan %1$s varian AndroidIDE pada perangkat khusus %2$s. Konfigurasi ini tidak didukung. Silakan instal varian %2$s AndroidIDE.</string>
   <string name="title_clear_output">Bersihkan hasil</string>
+  <string name="title_share_output">Bagikan hasil</string>
+  <string name="title_more_options">Opsi lainnya</string>
   <string name="build_output">Hasil Build</string>
   <string name="quick_run_debug">Quick run</string>
   <string name="msg_sync_needed">File Gradle telah berubah. Mohon build ulang proyek anda untuk menyinkronkan dependensi dan konfigurasi.</string>

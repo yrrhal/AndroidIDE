@@ -39,6 +39,8 @@
   <string name="title_unsupported_device">Устройство не поддерживается</string>
   <string name="msg_unsupported_device">Вы используете сборку AndroidIDE для архитектуры %1$s на устройстве, поддерживающем только приложения для %2$s. AndroidIDE не будет работать в такой конфигурации. Пожалуйста, установите сборку AndroidIDE для архитектуры %2$s.</string>
   <string name="title_clear_output">Очистить выходные файлы</string>
+  <string name="title_share_output">Поделиться выводом</string>
+  <string name="title_more_options">Дополнительные параметры</string>
   <string name="build_output">Результат сборки</string>
   <string name="quick_run_debug">Быстрая сборка</string>
   <string name="msg_sync_needed">Файлы Gradle были изменены. Пожалуйста пересоберите свой проект, чтобы синхронизировать зависимости и конфигурации.</string>
