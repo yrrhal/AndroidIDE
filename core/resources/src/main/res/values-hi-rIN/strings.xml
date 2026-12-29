@@ -230,6 +230,7 @@
   <string name="idepref_useIcu_summary">डबल-टैप और लंबे समय तक शब्द चयन के लिए शब्द किनारों को पुनः प्राप्त करने के लिए ICU लाइब्रेरी का उपयोग करें।</string>
   <!--The text sorrounded with '@@' is spanned as clickable.-->
   <!--There must be exactly two '@@' sorrounding the text that should be clickable.-->
+  <string name="msg_drawer_for_files">@@फ़ाइलों@@ के लिए बायाँ ड्रॉअर खोलें।</string>
   <string name="msg_swipe_for_output">\@@बिल्ड आउटपुट@@ के लिए ऊपर स्वाइप करें।</string>
   <string name="idepref_editor_useSoftTabs_title">सॉफ्ट टैब का उपयोग करें</string>
   <string name="idepref_editor_useSoftTabs_summary">चुनें कि टैब वर्ण (\\t) के बजाय रिक्त स्थान का उपयोग करना है या नहीं।</string>
@@ -482,4 +483,6 @@
   <string name="summary_open_source_licenses">ओपन सोर्स लाइसेंस देखें</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="msg_unable_to_start_activity">एक्टिविटी शुरू करने में असमर्थ</string>
+  <string name="msg_file_too_big">फ़ाइल बहुत बड़ी है!</string>
 </resources>

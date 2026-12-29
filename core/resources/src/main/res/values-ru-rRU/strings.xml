@@ -483,4 +483,6 @@
   <string name="summary_open_source_licenses">Просмотр лицензий открытого ПО.</string>
   <string name="idepref_jdkVersion_title">Версия JDK</string>
   <string name="idepref_jdkVersion_summary">Выбрано: %1$s (перезапустите приложение после изменения)</string>
+  <string name="msg_unable_to_start_activity">Не удалось запустить активность</string>
+  <string name="msg_file_too_big">Файл слишком большой!</string>
 </resources>

@@ -5,8 +5,8 @@
     android:clipChildren="false"
     android:clipToPadding="false"
     android:fillViewport="true"
-    android:paddingLeft="16dip"
-    android:paddingRight="16dip"
+    android:paddingStart="16dip"
+    android:paddingEnd="16dip"
     android:scrollbarStyle="outsideInset">
 
     <TextView
@@ -16,9 +16,9 @@
         android:background="@color/background_markdown_code_block"
         android:fontFamily="monospace"
         android:lineSpacingExtra="2dip"
-        android:paddingLeft="16dip"
+        android:paddingStart="16dip"
         android:paddingTop="8dip"
-        android:paddingRight="16dip"
+        android:paddingEnd="16dip"
         android:paddingBottom="8dip"
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textColor="?android:attr/textColorPrimary"

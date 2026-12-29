@@ -17,96 +17,96 @@
   -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
   <!-- Termux Bootstrap Packages Installation -->
-  <string name="bootstrap_installer_body">Installing bootstrap packages…</string>
-  <string name="bootstrap_error_title">Unable to install bootstrap</string>
-  <string name="bootstrap_error_body">AndroidIDE was unable to install the bootstrap packages.</string>
-  <string name="bootstrap_error_abort">Abort</string>
-  <string name="bootstrap_error_try_again">Try again</string>
-  <string name="bootstrap_error_not_primary_user_message">AndroidIDE can only be run as the primary user.\nBootstrap binaries compiled for AndroidIDE have hardcoded $PREFIX path and cannot be installed under any path other than:\n%1$s.</string>
-  <string name="bootstrap_error_installed_on_portable_sd">AndroidIDE cannot be installed on portable/external/removable sd card on your device.\nBootstrap binaries compiled for AndroidIDE have hardcoded $PREFIX path and cannot be installed under any path other than:\n%1$s.</string>
+  <string name="bootstrap_installer_body">Installation des paquets d\'amorçage…</string>
+  <string name="bootstrap_error_title">Impossible d\'installer l\'amorçage</string>
+  <string name="bootstrap_error_body">AndroidIDE n\'a pas pu installer les paquets d\'amorçage.</string>
+  <string name="bootstrap_error_abort">Abandonner</string>
+  <string name="bootstrap_error_try_again">Réessayer</string>
+  <string name="bootstrap_error_not_primary_user_message">AndroidIDE ne peut être exécuté qu\'en tant qu\'utilisateur principal.\nLes binaires d\'amorçage compilés pour AndroidIDE ont un chemin $PREFIX codé en dur et ne peuvent être installés ailleurs que dans :\n%1$s.</string>
+  <string name="bootstrap_error_installed_on_portable_sd">AndroidIDE ne peut pas être installé sur une carte SD portable/externe/amovible de votre appareil.\nLes binaires d\'amorçage compilés pour AndroidIDE ont un chemin $PREFIX codé en dur et ne peuvent être installés ailleurs que dans :\n%1$s.</string>
   <!-- Terminal Sidebar and Shortcuts -->
-  <string name="action_new_session">New session</string>
-  <string name="action_new_session_failsafe">Failsafe</string>
-  <string name="title_max_terminals_reached">Max terminals reached</string>
-  <string name="msg_max_terminals_reached">Close down existing ones before creating new.</string>
-  <string name="title_rename_session">Set session name</string>
-  <string name="action_rename_session_confirm">Set</string>
-  <string name="title_create_named_session">New named session</string>
-  <string name="action_create_named_session_confirm">Create</string>
-  <string name="action_toggle_soft_keyboard">Keyboard</string>
-  <string name="msg_enabling_terminal_toolbar">Enabling Terminal Toolbar</string>
-  <string name="msg_disabling_terminal_toolbar">Disabling Terminal Toolbar</string>
+  <string name="action_new_session">Nouvelle session</string>
+  <string name="action_new_session_failsafe">Mode sans échec</string>
+  <string name="title_max_terminals_reached">Nombre maximal de terminaux atteint</string>
+  <string name="msg_max_terminals_reached">Fermez les sessions existantes avant d\'en créer de nouvelles.</string>
+  <string name="title_rename_session">Définir le nom de la session</string>
+  <string name="action_rename_session_confirm">Définir</string>
+  <string name="title_create_named_session">Nouvelle session nommée</string>
+  <string name="action_create_named_session_confirm">Créer</string>
+  <string name="action_toggle_soft_keyboard">Clavier</string>
+  <string name="msg_enabling_terminal_toolbar">Activation de la barre d\'outils du terminal</string>
+  <string name="msg_disabling_terminal_toolbar">Désactivation de la barre d\'outils du terminal</string>
   <!-- Terminal Popup -->
-  <string name="action_select_url">Select URL</string>
-  <string name="title_select_url_dialog">Click URL to copy or long press to open</string>
-  <string name="title_select_url_none_found">No URL found in the terminal.</string>
-  <string name="msg_select_url_copied_to_clipboard">URL copied to clipboard</string>
-  <string name="action_share_transcript">Share transcript</string>
-  <string name="title_share_transcript">Terminal transcript</string>
-  <string name="title_share_transcript_with">Send transcript to:</string>
-  <string name="action_share_selected_text">Share selected text</string>
-  <string name="title_share_selected_text">Terminal Text</string>
-  <string name="title_share_selected_text_with">Send selected text to:</string>
-  <string name="action_autofill_password">Autofill password</string>
-  <string name="action_reset_terminal">Reset</string>
-  <string name="msg_terminal_reset">Terminal reset</string>
-  <string name="action_kill_process">Kill process (%d)</string>
-  <string name="title_confirm_kill_process">Really kill this session?</string>
-  <string name="action_toggle_keep_screen_on">Keep screen on</string>
-  <string name="action_open_help">Help</string>
-  <string name="action_open_settings">Settings</string>
-  <string name="action_report_issue">Report Issue</string>
-  <string name="msg_generating_report">Generating Report</string>
-  <string name="msg_add_termux_debug_info">Add termux debug info to report?</string>
+  <string name="action_select_url">Sélectionner une URL</string>
+  <string name="title_select_url_dialog">Appuyez sur une URL pour la copier ou maintenez pour l\'ouvrir</string>
+  <string name="title_select_url_none_found">Aucune URL trouvée dans le terminal.</string>
+  <string name="msg_select_url_copied_to_clipboard">URL copiée dans le presse-papiers</string>
+  <string name="action_share_transcript">Partager la transcription</string>
+  <string name="title_share_transcript">Transcription du terminal</string>
+  <string name="title_share_transcript_with">Envoyer la transcription à :</string>
+  <string name="action_share_selected_text">Partager le texte sélectionné</string>
+  <string name="title_share_selected_text">Texte du terminal</string>
+  <string name="title_share_selected_text_with">Envoyer le texte sélectionné à :</string>
+  <string name="action_autofill_password">Remplir automatiquement le mot de passe</string>
+  <string name="action_reset_terminal">Réinitialiser</string>
+  <string name="msg_terminal_reset">Terminal réinitialisé</string>
+  <string name="action_kill_process">Terminer le processus (%d)</string>
+  <string name="title_confirm_kill_process">Voulez-vous vraiment terminer cette session ?</string>
+  <string name="action_toggle_keep_screen_on">Garder l\'écran allumé</string>
+  <string name="action_open_help">Aide</string>
+  <string name="action_open_settings">Paramètres</string>
+  <string name="action_report_issue">Signaler un problème</string>
+  <string name="msg_generating_report">Génération du rapport</string>
+  <string name="msg_add_termux_debug_info">Ajouter les informations de débogage Termux au rapport ?</string>
   <!-- Termux Notifications -->
-  <string name="notification_action_wake_lock">Acquire wakelock</string>
-  <string name="notification_action_wake_unlock">Release wakelock</string>
+  <string name="notification_action_wake_lock">Activer le verrou de réveil</string>
+  <string name="notification_action_wake_unlock">Libérer le verrou de réveil</string>
   <!-- TermuxService -->
-  <string name="error_display_over_other_apps_permission_not_granted_to_start_terminal">AndroidIDE requires \"Display over other apps\" permission to start terminal sessions from background on Android &gt;= 10. Grants it from Settings -&gt; Apps -&gt; AndroidIDE -&gt; Advanced</string>
+  <string name="error_display_over_other_apps_permission_not_granted_to_start_terminal">AndroidIDE nécessite l\'autorisation \"Afficher par-dessus d\'autres applications\" pour démarrer des sessions de terminal en arrière-plan sur Android &gt;= 10. Accordez-la dans Paramètres -&gt; Applications -&gt; AndroidIDE -&gt; Avancé</string>
   <!-- Termux File Receiver -->
-  <string name="title_file_received">Save file in ~/downloads/</string>
-  <string name="action_file_received_edit">Edit</string>
-  <string name="action_file_received_open_directory">Open directory</string>
+  <string name="title_file_received">Enregistrer le fichier dans ~/downloads/</string>
+  <string name="action_file_received_edit">Modifier</string>
+  <string name="action_file_received_open_directory">Ouvrir le répertoire</string>
   <!-- Miscellaneous -->
-  <string name="error_termux_service_start_failed_general">Failed to start TermuxService. Check logcat for exception message.</string>
-  <string name="error_termux_service_start_failed_bg">Failed to start TermuxService while app is in background due to android bg restrictions.</string>
+  <string name="error_termux_service_start_failed_general">Échec du démarrage de TermuxService. Vérifiez logcat pour le message d\'exception.</string>
+  <string name="error_termux_service_start_failed_bg">Échec du démarrage de TermuxService lorsque l\'application est en arrière-plan en raison des restrictions d\'Android.</string>
   <!-- Termux App Preferences -->
-  <string name="termux_preferences_summary">Preferences for the Termux terminal.</string>
+  <string name="termux_preferences_summary">Préférences du terminal Termux.</string>
   <!-- Debugging Preferences -->
-  <string name="termux_debugging_preferences_title">Debugging</string>
-  <string name="termux_debugging_preferences_summary">Preferences for debugging</string>
+  <string name="termux_debugging_preferences_title">Débogage</string>
+  <string name="termux_debugging_preferences_summary">Préférences de débogage</string>
   <!-- Logging Category -->
-  <string name="termux_logging_header">Logging</string>
+  <string name="termux_logging_header">Journalisation</string>
   <!-- Log Level -->
-  <string name="termux_log_level_title">Log Level</string>
+  <string name="termux_log_level_title">Niveau de journalisation</string>
   <!-- Terminal View Key Logging -->
-  <string name="termux_terminal_view_key_logging_enabled_title">Terminal View Key Logging</string>
-  <string name="termux_terminal_view_key_logging_enabled_off">Logs will not have entries for terminal view keys. (Default)</string>
-  <string name="termux_terminal_view_key_logging_enabled_on">Logcat logs will have entries for terminal view keys. These are very verbose and should be disabled under normal circumstances or will cause performance issues.</string>
+  <string name="termux_terminal_view_key_logging_enabled_title">Journalisation des touches du terminal</string>
+  <string name="termux_terminal_view_key_logging_enabled_off">Les journaux n\'incluront pas les entrées des touches de la vue du terminal. (Par défaut)</string>
+  <string name="termux_terminal_view_key_logging_enabled_on">Les journaux logcat incluront les entrées des touches de la vue du terminal. Ils sont très verbeux et doivent rester désactivés en usage normal pour éviter les problèmes de performances.</string>
   <!-- Crash Report Notifications -->
-  <string name="termux_crash_report_notifications_enabled_title">Crash Report Notifications</string>
-  <string name="termux_crash_report_notifications_enabled_off">Disable notifications for crash reports.</string>
-  <string name="termux_crash_report_notifications_enabled_on">Show notifications for crash reports. (Default)</string>
+  <string name="termux_crash_report_notifications_enabled_title">Notifications de rapport de plantage</string>
+  <string name="termux_crash_report_notifications_enabled_off">Désactiver les notifications de rapport de plantage.</string>
+  <string name="termux_crash_report_notifications_enabled_on">Afficher les notifications de rapport de plantage. (Par défaut)</string>
   <!-- Terminal IO Preferences -->
-  <string name="termux_terminal_io_preferences_title">Terminal I/O</string>
-  <string name="termux_terminal_io_preferences_summary">Preferences for terminal I/O</string>
+  <string name="termux_terminal_io_preferences_title">E/S du terminal</string>
+  <string name="termux_terminal_io_preferences_summary">Préférences d\'E/S du terminal</string>
   <!-- Keyboard Category -->
-  <string name="termux_keyboard_header">Keyboard</string>
+  <string name="termux_keyboard_header">Clavier</string>
   <!-- Soft Keyboard -->
-  <string name="termux_soft_keyboard_enabled_title">Soft Keyboard Enabled</string>
-  <string name="termux_soft_keyboard_enabled_off">Soft keyboard will be disabled.</string>
-  <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
+  <string name="termux_soft_keyboard_enabled_title">Clavier virtuel activé</string>
+  <string name="termux_soft_keyboard_enabled_off">Le clavier virtuel sera désactivé.</string>
+  <string name="termux_soft_keyboard_enabled_on">Le clavier virtuel sera activé. (Par défaut)</string>
   <!-- Soft Keyboard Only If No Hardware-->
-  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Soft Keyboard Only If No Hardware</string>
-  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Soft keyboard will be enabled even if hardware keyboard is connected. (Default)</string>
-  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_on">Soft keyboard will be enabled only if no hardware keyboard is connected.</string>
+  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Clavier virtuel uniquement sans clavier physique</string>
+  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Le clavier virtuel sera activé même si un clavier physique est connecté. (Par défaut)</string>
+  <string name="termux_soft_keyboard_enabled_only_if_no_hardware_on">Le clavier virtuel ne sera activé que si aucun clavier physique n\'est connecté.</string>
   <!-- Terminal View Preferences -->
-  <string name="termux_terminal_view_preferences_title">Terminal View</string>
-  <string name="termux_terminal_view_preferences_summary">Preferences for terminal view</string>
+  <string name="termux_terminal_view_preferences_title">Vue du terminal</string>
+  <string name="termux_terminal_view_preferences_summary">Préférences de la vue du terminal</string>
   <!-- View Category -->
-  <string name="termux_terminal_view_view_header">View</string>
+  <string name="termux_terminal_view_view_header">Affichage</string>
   <!-- Terminal View Margin Adjustment -->
-  <string name="termux_terminal_view_terminal_margin_adjustment_title">Terminal Margin Adjustment</string>
-  <string name="termux_terminal_view_terminal_margin_adjustment_off">Terminal margin adjustment will be disabled.</string>
-  <string name="termux_terminal_view_terminal_margin_adjustment_on">Terminal margin adjustment will be enabled. It should be enabled to try to fix the issue where soft keyboard covers part of extra keys/terminal view. If it causes screen flickering on your devices, then disable it. (Default)</string>
+  <string name="termux_terminal_view_terminal_margin_adjustment_title">Ajustement des marges du terminal</string>
+  <string name="termux_terminal_view_terminal_margin_adjustment_off">L\'ajustement des marges du terminal sera désactivé.</string>
+  <string name="termux_terminal_view_terminal_margin_adjustment_on">L\'ajustement des marges du terminal sera activé. Il doit être activé pour éviter que le clavier virtuel ne recouvre les touches supplémentaires ou la vue du terminal. S\'il provoque un scintillement sur votre appareil, désactivez-le. (Par défaut)</string>
 </resources>

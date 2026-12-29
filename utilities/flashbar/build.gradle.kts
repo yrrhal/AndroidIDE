@@ -27,6 +27,22 @@ plugins {
 
 android {
   namespace = "${BuildConfig.packageName}.flashbar"
+
+  lint {
+    val isLocalizationLint = providers.gradleProperty("localizationLintOnly").orNull.toBoolean() ||
+      gradle.startParameter.taskNames.any { it.endsWith("lintLocalization") }
+    val localizationLintIssues = arrayOf(
+      "StringFormatMatches",
+      "StringFormatCount",
+      "RtlHardcoded",
+      "RtlSymmetry"
+    )
+    error.addAll(localizationLintIssues)
+    if (isLocalizationLint) {
+      abortOnError = true
+      checkOnly.addAll(localizationLintIssues)
+    }
+  }
 }
 
 dependencies {

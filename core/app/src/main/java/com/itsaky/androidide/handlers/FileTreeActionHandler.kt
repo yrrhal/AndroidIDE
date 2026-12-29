@@ -32,6 +32,7 @@ import com.itsaky.androidide.events.FileContextMenuItemClickEvent
 import com.itsaky.androidide.events.ListProjectFilesRequestEvent
 import com.itsaky.androidide.fragments.sheets.OptionsListFragment
 import com.itsaky.androidide.models.SheetOption
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.ApkInstaller
 import com.itsaky.androidide.utils.InstallationResultHandler
 import com.itsaky.androidide.utils.flashError
@@ -81,7 +82,7 @@ class FileTreeActionHandler : BaseEventHandler() {
     }
 
     if (MB_10 < event.file.length()) {
-      flashError("File is too big!")
+      flashError(R.string.msg_file_too_big)
       log.warn(
         "Cannot open {} as it is too big. File size: {} bytes", event.file, event.file.length())
       return

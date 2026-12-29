@@ -35,7 +35,6 @@
           android:layout_width="@dimen/fb_progress_size"
           android:layout_height="@dimen/fb_progress_size"
           android:layout_marginEnd="@dimen/fb_margin_progress"
-          android:layout_marginRight="@dimen/fb_margin_progress"
           android:layout_gravity="center_vertical"
           android:indeterminate="true"
           android:visibility="gone" />
@@ -45,7 +44,6 @@
           android:layout_width="@dimen/fb_icon_size"
           android:layout_height="@dimen/fb_icon_size"
           android:layout_marginEnd="@dimen/fb_margin_right_icon"
-          android:layout_marginRight="@dimen/fb_margin_right_icon"
           android:layout_gravity="center_vertical"
           android:importantForAccessibility="no"
           android:src="@drawable/ic_info"
@@ -99,7 +97,6 @@
           android:layout_width="@dimen/fb_progress_size"
           android:layout_height="@dimen/fb_progress_size"
           android:layout_marginStart="@dimen/fb_margin_progress"
-          android:layout_marginLeft="@dimen/fb_margin_progress"
           android:layout_gravity="center_vertical"
           android:indeterminate="true"
           android:visibility="gone" />
@@ -128,7 +125,6 @@
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
           android:layout_marginStart="@dimen/fb_margin_secondary_action"
-          android:layout_marginLeft="@dimen/fb_margin_secondary_action"
           android:visibility="gone"
           tools:text="OK"
           tools:visibility="gone" />

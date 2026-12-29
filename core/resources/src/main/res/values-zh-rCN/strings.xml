@@ -230,6 +230,7 @@
   <string name="idepref_useIcu_summary">使用 ICU 库以检索字词边缘进行双击和长按字词的选择</string>
   <!--The text sorrounded with '@@' is spanned as clickable.-->
   <!--There must be exactly two '@@' sorrounding the text that should be clickable.-->
+  <string name="msg_drawer_for_files">打开左侧抽屉查看@@文件@@。</string>
   <string name="msg_swipe_for_output">上滑查看 @@构建输出@@</string>
   <string name="idepref_editor_useSoftTabs_title">使用空格代替制表符</string>
   <string name="idepref_editor_useSoftTabs_summary">设置是否使用多个空格代替制表符 (\\t)</string>
@@ -482,4 +483,6 @@
   <string name="summary_open_source_licenses">查看开放源代码许可。</string>
   <string name="idepref_jdkVersion_title">JDK 版本</string>
   <string name="idepref_jdkVersion_summary">当前选择：%1$s（更改需重启）</string>
+  <string name="msg_unable_to_start_activity">无法启动活动</string>
+  <string name="msg_file_too_big">文件过大！</string>
 </resources>

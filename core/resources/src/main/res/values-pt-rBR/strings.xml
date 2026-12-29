@@ -230,6 +230,7 @@
   <string name="idepref_useIcu_summary">Usa a biblioteca ICU para usar bordas de palavras de recuperação para seleção de palavras de toque duplo e pressionamento longo.</string>
   <!--The text sorrounded with '@@' is spanned as clickable.-->
   <!--There must be exactly two '@@' sorrounding the text that should be clickable.-->
+  <string name="msg_drawer_for_files">Abra o menu lateral esquerdo para ver os @@arquivos@@.</string>
   <string name="msg_swipe_for_output">Deslize à cima para @@saída de compilação@@.</string>
   <string name="idepref_editor_useSoftTabs_title">Usar tabulação suave</string>
   <string name="idepref_editor_useSoftTabs_summary">Escolha se deseja usar espaços em vez de caracteres de tabulação (\\t).</string>
@@ -482,4 +483,6 @@
   <string name="summary_open_source_licenses">Ver licenças de código aberto.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="msg_unable_to_start_activity">Não foi possível iniciar a atividade</string>
+  <string name="msg_file_too_big">O arquivo é muito grande!</string>
 </resources>

@@ -61,8 +61,21 @@ android {
   }
 
   lint {
-    abortOnError = false
-    disable.addAll(arrayOf("VectorPath", "NestedWeights", "ContentDescription", "SmallSp"))
+    val isLocalizationLint = providers.gradleProperty("localizationLintOnly").orNull.toBoolean() ||
+      gradle.startParameter.taskNames.any { it.endsWith("lintLocalization") }
+    val localizationLintIssues = arrayOf(
+      "StringFormatMatches",
+      "StringFormatCount",
+      "RtlHardcoded",
+      "RtlSymmetry"
+    )
+    abortOnError = isLocalizationLint
+    error.addAll(localizationLintIssues)
+    if (isLocalizationLint) {
+      checkOnly.addAll(localizationLintIssues)
+    } else {
+      disable.addAll(arrayOf("VectorPath", "NestedWeights", "ContentDescription", "SmallSp"))
+    }
   }
 }
 

@@ -559,4 +559,6 @@
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="msg_unable_to_start_activity">Unable to start activity</string>
+  <string name="msg_file_too_big">File is too big!</string>
 </resources>
