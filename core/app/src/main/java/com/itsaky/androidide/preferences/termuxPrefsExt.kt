@@ -23,6 +23,9 @@ import androidx.core.content.ContextCompat
 import androidx.preference.Preference
 import com.itsaky.androidide.R
 import com.itsaky.androidide.app.IDEApplication
+import com.itsaky.androidide.preferences.internal.GeneralPreferences
+import com.itsaky.androidide.resources.R.drawable
+import com.itsaky.androidide.resources.R.string
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 import kotlinx.parcelize.Parcelize
@@ -45,25 +48,18 @@ abstract class TermuxSwitchPreference(
   property: KMutableProperty0<Boolean>
 ) : SwitchPreference(property) {
 
-  override fun onCreatePreference(context: Context): Preference {
-    return super.onCreatePreference(context).also { preference ->
-      updateSummary(preference)
+  override fun getSummary(preference: Preference): CharSequence {
+    val summaryRes = if (getValue?.invoke() == true) {
+      summaryOn
+    } else {
+      summaryOff
     }
+    return ContextCompat.getString(preference.context, summaryRes)
   }
 
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
     return super.onPreferenceChanged(preference, newValue).also {
       updateSummary(preference)
-    }
-  }
-
-  private fun updateSummary(preference: Preference) {
-    preference.summary = (if (getValue?.invoke() == true) {
-      summaryOn
-    } else {
-      summaryOff
-    }).let { summary ->
-      ContextCompat.getString(preference.context, summary)
     }
   }
 }
@@ -77,9 +73,30 @@ class TermuxPreferences(
 ) : IPreferenceScreen() {
 
   init {
+    addPreference(UseSytemShell())
     addPreference(TermuxDebuggingPreferences())
     addPreference(TermuxKeyboardPreferences())
     addPreference(TermuxViewPreferences())
+  }
+}
+
+@Parcelize
+class UseSytemShell(
+  override val key: String = GeneralPreferences.TERMINAL_USE_SYSTEM_SHELL,
+  override val title: Int = string.title_default_shell,
+  override val summary: Int? = string.msg_default_shell,
+  override val icon: Int? = drawable.ic_bash_commands
+) : SwitchPreference() {
+
+  override fun onCreatePreference(context: Context): Preference {
+    val pref = super.onCreatePreference(context) as androidx.preference.SwitchPreference
+    pref.isChecked = GeneralPreferences.useSystemShell
+    return pref
+  }
+
+  override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
+    GeneralPreferences.useSystemShell = newValue as Boolean? ?: GeneralPreferences.useSystemShell
+    return true
   }
 }
 
@@ -115,6 +132,12 @@ class TermuxDebuggingLogLevelPreference(
     }
   }
 
+  override fun getSummary(preference: Preference): CharSequence {
+    val currentLogLevel = TermuxAppSharedPreferences.build(preference.context, false)?.logLevel
+      ?: Logger.DEFAULT_LOG_LEVEL
+    return Logger.getLogLevelLabel(preference.context, currentLogLevel, true)
+  }
+
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
@@ -124,15 +147,7 @@ class TermuxDebuggingLogLevelPreference(
     TermuxAppSharedPreferences.build(preference.context, false)
       ?.setLogLevel(preference.context, newLevel)
 
-    preference.summary = Logger.getLogLevelLabel(preference.context, newLevel, true)
-  }
-
-  override fun onCreatePreference(context: Context): Preference {
-    return super.onCreatePreference(context).also { preference ->
-      val currentLogLevel = TermuxAppSharedPreferences.build(preference.context, false)?.logLevel
-        ?: Logger.DEFAULT_LOG_LEVEL
-      preference.summary = Logger.getLogLevelLabel(context, currentLogLevel, true)
-    }
+    updateSummary(preference)
   }
 }
 
@@ -219,6 +234,7 @@ class TermuxKbdSoftKbdOnlyIfNoHardKbdEnabledPreference(
   override val key: String = KEY_TERMUX_KBD_SOFT_KDB_ONLY_IF_NO_HARD_KBD_PREFERENCE,
   override val title: Int = R.string.termux_soft_keyboard_enabled_only_if_no_hardware_title,
   override val icon: Int? = R.drawable.ic_keyboard,
+  override val dependency: String? = KEY_TERMUX_KBD_SOFT_KDB_ENABLED_PREFERENCE,
 ) : TermuxSwitchPreference(
   summaryOn = R.string.termux_soft_keyboard_enabled_only_if_no_hardware_on,
   summaryOff = R.string.termux_soft_keyboard_enabled_only_if_no_hardware_off,

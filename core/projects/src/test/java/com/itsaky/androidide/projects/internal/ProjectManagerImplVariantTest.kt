@@ -270,7 +270,7 @@ class ProjectManagerImplVariantTest {
   }
 
   @Test
-  fun `onFileSaved triggers updateResourceTable for XML files in flavor or build-type res directories`() {
+  fun `onFileSaved triggers updateResourceFile for values XML files in flavor or build-type res directories`() {
     val rootDir = tempFolder.newFolder("res-save")
     val mainRes = File(rootDir, "app/src/main/res").apply { mkdirs() }
     val flavorRes = File(rootDir, "app/src/free/res").apply { mkdirs() }
@@ -298,6 +298,7 @@ class ProjectManagerImplVariantTest {
         resDirs = listOf(mainRes, flavorRes, buildTypeRes)
       )
     )
+    every { appModule.updateResourceFile(any()) } returns Unit
     every { appModule.updateResourceTable() } returns Unit
     setWorkspace(rootDir, appModule)
 
@@ -305,7 +306,10 @@ class ProjectManagerImplVariantTest {
     projectManager.onFileSaved(DocumentSaveEvent(buildTypeStrings.toPath()))
     projectManager.onFileSaved(DocumentSaveEvent(nonResXml.toPath()))
 
-    verify(exactly = 2) { appModule.updateResourceTable() }
+    verify(exactly = 1) { appModule.updateResourceFile(flavorStrings) }
+    verify(exactly = 1) { appModule.updateResourceFile(buildTypeStrings) }
+    verify(exactly = 2) { appModule.updateResourceFile(any()) }
+    verify(exactly = 0) { appModule.updateResourceTable() }
   }
 
   @Test
