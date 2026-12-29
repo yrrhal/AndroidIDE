@@ -69,7 +69,8 @@ public class BaseApplication extends Application {
   }
 
   public void writeException(Throwable th) {
-    FileUtil.writeFile(new File(FileUtil.getExternalStorageDir(), "idelog.txt").getAbsolutePath(),
+    FileUtil.writeFile(
+        new File(FileUtil.getExternalStorageDir(), "idelog.txt").getAbsolutePath(),
         ThrowableUtils.getFullStackTrace(th));
   }
 

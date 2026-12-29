@@ -51,8 +51,8 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashSuccess
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The fragement that previews the inflated layout.
@@ -69,12 +69,9 @@ class DesignerWorkspaceFragment : BaseFragment() {
   internal var isInflating = false
   internal val workspaceView by lazy {
     RootWorkspaceView(
-      LayoutFile(
-        File("")
-        , ""
-      ),
+      LayoutFile(File(""), ""),
       LinearLayout::class.qualifiedName!!,
-      binding!!.workspace
+      binding!!.workspace,
     )
   }
 
@@ -88,7 +85,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
         layoutParams =
           ViewGroup.LayoutParams(
             SizeUtils.dp2px(PLACEHOLDER_WIDTH_DP),
-            SizeUtils.dp2px(PLACEHOLDER_HEIGHT_DP)
+            SizeUtils.dp2px(PLACEHOLDER_HEIGHT_DP),
           )
       }
     PlaceholderView(view)
@@ -112,7 +109,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = FragmentDesignerWorkspaceBinding.inflate(inflater, container, false)
     hierarchyHandler.init(this)
@@ -160,9 +157,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
     val inflated =
       try {
         startParse(viewModel.file)
-        inflater.inflate(viewModel.file, workspaceView).also {
-          viewModel.layoutHasError = false
-        }
+        inflater.inflate(viewModel.file, workspaceView).also { viewModel.layoutHasError = false }
       } catch (e: Throwable) {
         log.error("Failed to inflate layout", e)
         val mapped = UserFacingErrorMapper.map(requireContext(), e, ErrorContext.LAYOUT_INFLATION)
@@ -210,8 +205,11 @@ class DesignerWorkspaceFragment : BaseFragment() {
     when (val fg = view.view.foreground) {
       null -> view.view.foreground = bgDesignerView(requireContext())
       is UiViewLayeredForeground ->
-        log.warn("Attempt to reset UiViewLayeredForeground on view {} with foreground drawable type {}", view.name, fg::class.java)
-
+        log.warn(
+          "Attempt to reset UiViewLayeredForeground on view {} with foreground drawable type {}",
+          view.name,
+          fg::class.java,
+        )
       else -> view.view.foreground = layeredForeground(requireContext(), fg)
     }
 

@@ -21,8 +21,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.view.InflateException
 import com.itsaky.androidide.resources.R.string
-import org.xml.sax.SAXException
-import org.xmlpull.v1.XmlPullParserException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
@@ -41,21 +39,23 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import javax.net.ssl.SSLException
 import javax.xml.parsers.ParserConfigurationException
+import org.xml.sax.SAXException
+import org.xmlpull.v1.XmlPullParserException
 
 /**
- * Localized, plain-language representation of a failure for user-facing UI,
- * with optional technical details kept separate for on-demand inspection.
+ * Localized, plain-language representation of a failure for user-facing UI, with optional technical
+ * details kept separate for on-demand inspection.
  */
 data class UserFacingError(
   val title: String,
   val summary: String,
   val recoveryHint: String? = null,
-  val technicalDetails: String? = null
+  val technicalDetails: String? = null,
 ) {
 
   /**
-   * Formats [summary] and [recoveryHint] for multi-line containers such as dialogs
-   * or workspace error views.
+   * Formats [summary] and [recoveryHint] for multi-line containers such as dialogs or workspace
+   * error views.
    */
   fun formatMessage(): String = buildString {
     append(summary)
@@ -66,8 +66,8 @@ data class UserFacingError(
   }
 
   /**
-   * Formats [summary] and [recoveryHint] into a compact single-paragraph message
-   * suitable for flashbars or toasts.
+   * Formats [summary] and [recoveryHint] into a compact single-paragraph message suitable for
+   * flashbars or toasts.
    */
   fun formatCompactMessage(): String = buildString {
     append(summary)
@@ -79,8 +79,8 @@ data class UserFacingError(
 }
 
 /**
- * High-level workflow context used to tailor error titles and fallback copy
- * when an exception is generic or absent.
+ * High-level workflow context used to tailor error titles and fallback copy when an exception is
+ * generic or absent.
  */
 enum class ErrorContext {
   GENERIC,
@@ -90,12 +90,12 @@ enum class ErrorContext {
   LAYOUT_INFLATION,
   XML_GENERATION,
   DIRECTORY_PICKER,
-  OPEN_EXTERNAL_APP
+  OPEN_EXTERNAL_APP,
 }
 
 /**
- * Maps raw [Throwable] instances into plain, localized [UserFacingError] models
- * while keeping raw exception text out of primary user-facing copy.
+ * Maps raw [Throwable] instances into plain, localized [UserFacingError] models while keeping raw
+ * exception text out of primary user-facing copy.
  */
 object UserFacingErrorMapper {
 
@@ -134,7 +134,7 @@ object UserFacingErrorMapper {
   fun map(
     context: Context,
     throwable: Throwable?,
-    errorContext: ErrorContext = ErrorContext.GENERIC
+    errorContext: ErrorContext = ErrorContext.GENERIC,
   ): UserFacingError {
     val unwrapped = unwrapCause(throwable)
     val chain = collectCauseChain(unwrapped)
@@ -143,19 +143,20 @@ object UserFacingErrorMapper {
     // 1. Missing external app (ActivityNotFoundException)
     if (chain.any { it is ActivityNotFoundException }) {
       return when (errorContext) {
-        ErrorContext.DIRECTORY_PICKER -> UserFacingError(
-          title = context.getString(string.err_title_dir_picker),
-          summary = context.getString(string.msg_dir_picker_failed),
-          recoveryHint = context.getString(string.err_dir_picker_hint),
-          technicalDetails = technicalDetails
-        )
-
-        else -> UserFacingError(
-          title = context.getString(string.err_title_app_unavailable),
-          summary = context.getString(string.msg_app_unavailable_for_intent),
-          recoveryHint = context.getString(string.err_hint_app_unavailable),
-          technicalDetails = technicalDetails
-        )
+        ErrorContext.DIRECTORY_PICKER ->
+          UserFacingError(
+            title = context.getString(string.err_title_dir_picker),
+            summary = context.getString(string.msg_dir_picker_failed),
+            recoveryHint = context.getString(string.err_dir_picker_hint),
+            technicalDetails = technicalDetails,
+          )
+        else ->
+          UserFacingError(
+            title = context.getString(string.err_title_app_unavailable),
+            summary = context.getString(string.msg_app_unavailable_for_intent),
+            recoveryHint = context.getString(string.err_hint_app_unavailable),
+            technicalDetails = technicalDetails,
+          )
       }
     }
 
@@ -170,21 +171,24 @@ object UserFacingErrorMapper {
         title = context.getString(string.msg_generate_xml_failed),
         summary = context.getString(string.err_xml_generation_summary),
         recoveryHint = context.getString(string.err_xml_generation_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
-    if (errorContext == ErrorContext.LAYOUT_INFLATION || chain.any { isLayoutInflationException(it) }) {
+    if (
+      errorContext == ErrorContext.LAYOUT_INFLATION || chain.any { isLayoutInflationException(it) }
+    ) {
       return UserFacingError(
         title = context.getString(string.err_title_layout_inflation),
         summary = context.getString(string.err_layout_inflation_summary),
         recoveryHint = context.getString(string.err_layout_inflation_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
     // 4. File I/O and permission errors
-    val fileOrPermissionError = mapFileOrPermissionError(context, chain, errorContext, technicalDetails)
+    val fileOrPermissionError =
+      mapFileOrPermissionError(context, chain, errorContext, technicalDetails)
     if (fileOrPermissionError != null) {
       return fileOrPermissionError
     }
@@ -195,7 +199,7 @@ object UserFacingErrorMapper {
         title = context.getString(string.project_creation_failed),
         summary = context.getString(string.err_template_creation_summary),
         recoveryHint = context.getString(string.err_template_creation_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -205,7 +209,7 @@ object UserFacingErrorMapper {
         title = context.getString(string.err_title_dir_picker),
         summary = context.getString(string.msg_dir_picker_failed),
         recoveryHint = context.getString(string.err_dir_picker_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -214,81 +218,86 @@ object UserFacingErrorMapper {
       title = defaultTitleForContext(context, errorContext),
       summary = defaultSummaryForContext(context, errorContext),
       recoveryHint = context.getString(string.err_generic_hint),
-      technicalDetails = technicalDetails
+      technicalDetails = technicalDetails,
     )
   }
 
   private fun mapGitError(
     context: Context,
     chain: List<Throwable>,
-    technicalDetails: String?
+    technicalDetails: String?,
   ): UserFacingError {
     val title = context.getString(string.git_clone_failed)
     val combinedMessages = chain.mapNotNull { it.message?.lowercase() }
 
-    val isAuthFailure = combinedMessages.any { msg ->
-      msg.contains("not authorized") ||
-        msg.contains("authentication") ||
-        msg.contains("auth fail") ||
-        msg.contains("credentials") ||
-        msg.contains("401") ||
-        msg.contains("403")
-    }
+    val isAuthFailure =
+      combinedMessages.any { msg ->
+        msg.contains("not authorized") ||
+          msg.contains("authentication") ||
+          msg.contains("auth fail") ||
+          msg.contains("credentials") ||
+          msg.contains("401") ||
+          msg.contains("403")
+      }
     if (isAuthFailure) {
       return UserFacingError(
         title = title,
         summary = context.getString(string.err_git_auth_summary),
         recoveryHint = context.getString(string.err_git_auth_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
-    val isDestExists = combinedMessages.any { msg ->
-      msg.contains("already exists") || msg.contains("not an empty directory")
-    }
+    val isDestExists =
+      combinedMessages.any { msg ->
+        msg.contains("already exists") || msg.contains("not an empty directory")
+      }
     if (isDestExists) {
       return UserFacingError(
         title = title,
         summary = context.getString(string.err_git_dest_exists_summary),
         recoveryHint = context.getString(string.err_git_dest_exists_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
-    val isInvalidRemote = chain.any {
-      it is MalformedURLException ||
-        it is URISyntaxException ||
-        hasClassInHierarchy(it, "org.eclipse.jgit.api.errors.InvalidRemoteException")
-    } || combinedMessages.any { msg ->
-      msg.contains("not found") ||
-        msg.contains("404") ||
-        msg.contains("does not appear to be a git repository") ||
-        msg.contains("invalid remote")
-    }
+    val isInvalidRemote =
+      chain.any {
+        it is MalformedURLException ||
+          it is URISyntaxException ||
+          hasClassInHierarchy(it, "org.eclipse.jgit.api.errors.InvalidRemoteException")
+      } ||
+        combinedMessages.any { msg ->
+          msg.contains("not found") ||
+            msg.contains("404") ||
+            msg.contains("does not appear to be a git repository") ||
+            msg.contains("invalid remote")
+        }
     if (isInvalidRemote) {
       return UserFacingError(
         title = title,
         summary = context.getString(string.err_git_invalid_remote_summary),
         recoveryHint = context.getString(string.err_git_invalid_remote_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
-    val isTransportFailure = chain.any {
-      it is UnknownHostException ||
-        it is ConnectException ||
-        it is SocketTimeoutException ||
-        it is NoRouteToHostException ||
-        it is SSLException ||
-        hasClassInHierarchy(it, "org.eclipse.jgit.api.errors.TransportException") ||
-        hasClassInHierarchy(it, "org.eclipse.jgit.errors.TransportException")
-    }
+    val isTransportFailure =
+      chain.any {
+        it is UnknownHostException ||
+          it is ConnectException ||
+          it is SocketTimeoutException ||
+          it is NoRouteToHostException ||
+          it is SSLException ||
+          hasClassInHierarchy(it, "org.eclipse.jgit.api.errors.TransportException") ||
+          hasClassInHierarchy(it, "org.eclipse.jgit.errors.TransportException")
+      }
     if (isTransportFailure) {
       return UserFacingError(
         title = title,
         summary = context.getString(string.err_git_transport_summary),
         recoveryHint = context.getString(string.err_git_transport_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -296,7 +305,7 @@ object UserFacingErrorMapper {
       title = title,
       summary = context.getString(string.err_git_clone_summary),
       recoveryHint = context.getString(string.err_git_clone_hint),
-      technicalDetails = technicalDetails
+      technicalDetails = technicalDetails,
     )
   }
 
@@ -304,20 +313,21 @@ object UserFacingErrorMapper {
     context: Context,
     chain: List<Throwable>,
     errorContext: ErrorContext,
-    technicalDetails: String?
+    technicalDetails: String?,
   ): UserFacingError? {
-    val contextTitle = when (errorContext) {
-      ErrorContext.TEMPLATE_CREATION -> context.getString(string.project_creation_failed)
-      ErrorContext.FILE_OPERATION -> context.getString(string.msg_file_creation_failed)
-      else -> null
-    }
+    val contextTitle =
+      when (errorContext) {
+        ErrorContext.TEMPLATE_CREATION -> context.getString(string.project_creation_failed)
+        ErrorContext.FILE_OPERATION -> context.getString(string.msg_file_creation_failed)
+        else -> null
+      }
 
     if (chain.any { it is SecurityException || it is AccessDeniedException }) {
       return UserFacingError(
         title = contextTitle ?: context.getString(string.err_title_permission_denied),
         summary = context.getString(string.err_permission_denied_summary),
         recoveryHint = context.getString(string.err_permission_denied_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -326,7 +336,7 @@ object UserFacingErrorMapper {
         title = contextTitle ?: context.getString(string.msg_file_exists),
         summary = context.getString(string.err_file_already_exists_summary),
         recoveryHint = context.getString(string.err_file_already_exists_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -335,7 +345,7 @@ object UserFacingErrorMapper {
         title = contextTitle ?: context.getString(string.err_title_file_error),
         summary = context.getString(string.err_file_not_found_summary),
         recoveryHint = context.getString(string.err_file_not_found_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 
@@ -344,7 +354,7 @@ object UserFacingErrorMapper {
         title = contextTitle ?: context.getString(string.err_title_file_error),
         summary = context.getString(string.err_io_summary),
         recoveryHint = context.getString(string.err_io_hint),
-        technicalDetails = technicalDetails
+        technicalDetails = technicalDetails,
       )
     }
 

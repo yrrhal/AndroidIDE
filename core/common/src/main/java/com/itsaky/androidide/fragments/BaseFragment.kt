@@ -29,21 +29,21 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
+import java.io.File
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.slf4j.LoggerFactory
-import java.io.File
 
 open class BaseFragment @JvmOverloads constructor(contentLayoutId: Int = 0) :
   Fragment(contentLayoutId) {
 
   private var callback: OnDirectoryPickedCallback? = null
-  private val allowedAuthorities =
-    setOf(ANDROID_DOCS_AUTHORITY, ANDROIDIDE_DOCS_AUTHORITY)
+  private val allowedAuthorities = setOf(ANDROID_DOCS_AUTHORITY, ANDROIDIDE_DOCS_AUTHORITY)
 
-  protected val viewLifecycleScope = CoroutineScope(Dispatchers.Default + CoroutineName(javaClass.simpleName))
+  protected val viewLifecycleScope =
+    CoroutineScope(Dispatchers.Default + CoroutineName(javaClass.simpleName))
 
   companion object {
     private val log = LoggerFactory.getLogger(BaseFragment::class.java)

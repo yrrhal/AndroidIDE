@@ -66,11 +66,15 @@ class ShowXmlAction(context: Context) : UiDesignerAction() {
   override suspend fun execAction(data: ActionData): Any {
     data.requireActivity().apply {
       val workspace = data.requireWorkspace().workspaceView
-      ViewToXml.generateXml(this, workspace, { result ->
-        val intent = Intent(this, ShowXmlActivity::class.java)
-        intent.putExtra(ShowXmlActivity.KEY_XML, result)
-        startActivity(intent)
-      }) { result, error ->
+      ViewToXml.generateXml(
+        this,
+        workspace,
+        { result ->
+          val intent = Intent(this, ShowXmlActivity::class.java)
+          intent.putExtra(ShowXmlActivity.KEY_XML, result)
+          startActivity(intent)
+        },
+      ) { result, error ->
         if (result == null || error != null) {
           log.error("Failed to generate XML code", error)
           val mapped = UserFacingErrorMapper.map(this, error, ErrorContext.XML_GENERATION)

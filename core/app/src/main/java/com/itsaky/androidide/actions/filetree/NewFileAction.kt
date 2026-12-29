@@ -38,12 +38,12 @@ import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.unnamed.b.atv.model.TreeNode
-import jdkx.lang.model.SourceVersion
-import org.greenrobot.eventbus.EventBus
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.Objects
 import java.util.regex.Pattern
+import jdkx.lang.model.SourceVersion
+import org.greenrobot.eventbus.EventBus
+import org.slf4j.LoggerFactory
 
 /**
  * File tree action to create a new file.
@@ -54,7 +54,7 @@ class NewFileAction(context: Context, override val order: Int) :
   BaseDirNodeAction(
     context = context,
     labelRes = R.string.new_file,
-    iconRes = R.drawable.ic_new_file
+    iconRes = R.drawable.ic_new_file,
   ) {
 
   override val id: String = "ide.editor.fileTree.newFile"
@@ -88,7 +88,7 @@ class NewFileAction(context: Context, override val order: Int) :
     context: Context,
     node: TreeNode?,
     file: File,
-    forceUnknownType: Boolean
+    forceUnknownType: Boolean,
   ) {
     if (forceUnknownType) {
       createNewEmptyFile(context, node, file)
@@ -183,7 +183,7 @@ class NewFileAction(context: Context, override val order: Int) :
     binding: LayoutCreateFileJavaBinding,
     file: File,
     context: Context,
-    node: TreeNode?
+    node: TreeNode?,
   ) {
     if (binding.name.isErrorEnabled) {
       flashError(R.string.msg_invalid_name)
@@ -197,8 +197,7 @@ class NewFileAction(context: Context, override val order: Int) :
     }
 
     val autoLayout =
-      binding.typeGroup.checkedButtonId == binding.typeActivity.id &&
-          binding.createLayout.isChecked
+      binding.typeGroup.checkedButtonId == binding.typeActivity.id && binding.createLayout.isChecked
     val pkgName = ProjectWriter.getPackageName(file)
     if (pkgName == null || pkgName.trim { it <= ' ' }.isEmpty()) {
       flashError(R.string.msg_get_package_failed)
@@ -216,36 +215,32 @@ class NewFileAction(context: Context, override val order: Int) :
             node,
             file,
             javaName,
-            ProjectWriter.createJavaClass(pkgName, className)
+            ProjectWriter.createJavaClass(pkgName, className),
           )
-
         binding.typeInterface.id ->
           createFile(
             context,
             node,
             file,
             javaName,
-            ProjectWriter.createJavaInterface(pkgName, className)
+            ProjectWriter.createJavaInterface(pkgName, className),
           )
-
         binding.typeEnum.id ->
           createFile(
             context,
             node,
             file,
             javaName,
-            ProjectWriter.createJavaEnum(pkgName, className)
+            ProjectWriter.createJavaEnum(pkgName, className),
           )
-
         binding.typeActivity.id ->
           createFile(
             context,
             node,
             file,
             javaName,
-            ProjectWriter.createActivity(pkgName, className)
+            ProjectWriter.createActivity(pkgName, className),
           )
-
         else -> createFile(context, node, file, name, "")
       }
 
@@ -264,7 +259,7 @@ class NewFileAction(context: Context, override val order: Int) :
       node,
       Environment.mkdirIfNotExits(file),
       ProjectWriter.createLayout(),
-      ".xml"
+      ".xml",
     )
   }
 
@@ -272,7 +267,7 @@ class NewFileAction(context: Context, override val order: Int) :
     context: Context,
     directory: File,
     fileName: String,
-    packagePath: String
+    packagePath: String,
   ) {
     val dir = directory.toString().replace("java/$packagePath", "res/layout/")
     val layoutName = ProjectWriter.createLayoutName(fileName.replace(".java", ".xml"))
@@ -296,7 +291,7 @@ class NewFileAction(context: Context, override val order: Int) :
       node,
       Environment.mkdirIfNotExits(file),
       ProjectWriter.createMenu(),
-      ".xml"
+      ".xml",
     )
   }
 
@@ -306,7 +301,7 @@ class NewFileAction(context: Context, override val order: Int) :
       node,
       Environment.mkdirIfNotExits(file),
       ProjectWriter.createDrawable(),
-      ".xml"
+      ".xml",
     )
   }
 
@@ -316,7 +311,7 @@ class NewFileAction(context: Context, override val order: Int) :
         context.getString(R.string.restype_drawable),
         context.getString(R.string.restype_layout),
         context.getString(R.string.restype_menu),
-        context.getString(R.string.restype_other)
+        context.getString(R.string.restype_other),
       )
     val builder = DialogUtils.newMaterialDialogBuilder(context)
     builder.setTitle(R.string.new_xml_resource)
@@ -339,7 +334,7 @@ class NewFileAction(context: Context, override val order: Int) :
     context: Context,
     node: TreeNode?,
     file: File,
-    content: String
+    content: String,
   ) {
     createNewFileWithContent(context, node, file, content, null)
   }
@@ -357,8 +352,8 @@ class NewFileAction(context: Context, override val order: Int) :
     builder.setTitle(R.string.new_file)
     builder.setMessage(
       context.getString(R.string.msg_can_contain_slashes) +
-          "\n\n" +
-          context.getString(R.string.msg_newfile_dest, folder.absolutePath)
+        "\n\n" +
+        context.getString(R.string.msg_newfile_dest, folder.absolutePath)
     )
     builder.setView(binding.root)
     builder.setCancelable(false)
@@ -392,7 +387,7 @@ class NewFileAction(context: Context, override val order: Int) :
     node: TreeNode?,
     directory: File,
     name: String,
-    content: String
+    content: String,
   ): Boolean {
     if (name.length !in 1..40 || name.startsWith("/")) {
       flashError(R.string.msg_invalid_name)

@@ -24,13 +24,6 @@ import android.os.Build
 import android.view.InflateException
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.resources.R.string
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
-import org.xmlpull.v1.XmlPullParserException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
@@ -39,6 +32,13 @@ import java.net.UnknownHostException
 import java.nio.file.FileAlreadyExistsException
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParserException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
@@ -54,13 +54,8 @@ class UserFacingErrorMapperTest {
   @Test
   fun `unwrapCause unwraps nested wrapper exceptions`() {
     val root = IOException("raw disk I/O error")
-    val wrapped = CompletionException(
-      ExecutionException(
-        InvocationTargetException(
-          RuntimeException(root)
-        )
-      )
-    )
+    val wrapped =
+      CompletionException(ExecutionException(InvocationTargetException(RuntimeException(root))))
 
     assertThat(UserFacingErrorMapper.unwrapCause(wrapped)).isSameInstanceAs(root)
   }
@@ -80,11 +75,7 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps git authentication error without leaking raw message`() {
     val raw = "https://github.com/org/private.git: not authorized (HTTP 401)"
-    val error = UserFacingErrorMapper.map(
-      context,
-      RuntimeException(raw),
-      ErrorContext.GIT_CLONE
-    )
+    val error = UserFacingErrorMapper.map(context, RuntimeException(raw), ErrorContext.GIT_CLONE)
 
     assertThat(error.title).isEqualTo(context.getString(string.git_clone_failed))
     assertThat(error.summary).isEqualTo(context.getString(string.err_git_auth_summary))
@@ -96,11 +87,12 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps git transport error from wrapped UnknownHostException`() {
     val raw = "github.com: No address associated with hostname"
-    val error = UserFacingErrorMapper.map(
-      context,
-      CompletionException(UnknownHostException(raw)),
-      ErrorContext.GIT_CLONE
-    )
+    val error =
+      UserFacingErrorMapper.map(
+        context,
+        CompletionException(UnknownHostException(raw)),
+        ErrorContext.GIT_CLONE,
+      )
 
     assertThat(error.title).isEqualTo(context.getString(string.git_clone_failed))
     assertThat(error.summary).isEqualTo(context.getString(string.err_git_transport_summary))
@@ -112,11 +104,8 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps git invalid remote error`() {
     val raw = "invalid remote url: htp://bad"
-    val error = UserFacingErrorMapper.map(
-      context,
-      MalformedURLException(raw),
-      ErrorContext.GIT_CLONE
-    )
+    val error =
+      UserFacingErrorMapper.map(context, MalformedURLException(raw), ErrorContext.GIT_CLONE)
 
     assertThat(error.summary).isEqualTo(context.getString(string.err_git_invalid_remote_summary))
     assertThat(error.recoveryHint).isEqualTo(context.getString(string.err_git_invalid_remote_hint))
@@ -125,12 +114,10 @@ class UserFacingErrorMapperTest {
 
   @Test
   fun `maps git destination already exists error`() {
-    val raw = "Destination path '/storage/projects/demo' already exists and is not an empty directory"
-    val error = UserFacingErrorMapper.map(
-      context,
-      IllegalStateException(raw),
-      ErrorContext.GIT_CLONE
-    )
+    val raw =
+      "Destination path '/storage/projects/demo' already exists and is not an empty directory"
+    val error =
+      UserFacingErrorMapper.map(context, IllegalStateException(raw), ErrorContext.GIT_CLONE)
 
     assertThat(error.summary).isEqualTo(context.getString(string.err_git_dest_exists_summary))
     assertThat(error.recoveryHint).isEqualTo(context.getString(string.err_git_dest_exists_hint))
@@ -140,39 +127,36 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps file IO and permission errors`() {
     val permRaw = "EACCES (Permission denied) on /data/user/0/secret"
-    val permError = UserFacingErrorMapper.map(
-      context,
-      SecurityException(permRaw),
-      ErrorContext.FILE_OPERATION
-    )
+    val permError =
+      UserFacingErrorMapper.map(context, SecurityException(permRaw), ErrorContext.FILE_OPERATION)
     assertThat(permError.title).isEqualTo(context.getString(string.msg_file_creation_failed))
     assertThat(permError.summary).isEqualTo(context.getString(string.err_permission_denied_summary))
     assertPrimaryTextDoesNotContainRaw(permError, permRaw)
 
     val existsRaw = "/tmp/Main.java already exists"
-    val existsError = UserFacingErrorMapper.map(
-      context,
-      FileAlreadyExistsException(existsRaw),
-      ErrorContext.FILE_OPERATION
-    )
-    assertThat(existsError.summary).isEqualTo(context.getString(string.err_file_already_exists_summary))
+    val existsError =
+      UserFacingErrorMapper.map(
+        context,
+        FileAlreadyExistsException(existsRaw),
+        ErrorContext.FILE_OPERATION,
+      )
+    assertThat(existsError.summary)
+      .isEqualTo(context.getString(string.err_file_already_exists_summary))
     assertPrimaryTextDoesNotContainRaw(existsError, existsRaw)
 
     val missingRaw = "/tmp/missing.txt (No such file or directory)"
-    val missingError = UserFacingErrorMapper.map(
-      context,
-      FileNotFoundException(missingRaw),
-      ErrorContext.FILE_OPERATION
-    )
+    val missingError =
+      UserFacingErrorMapper.map(
+        context,
+        FileNotFoundException(missingRaw),
+        ErrorContext.FILE_OPERATION,
+      )
     assertThat(missingError.summary).isEqualTo(context.getString(string.err_file_not_found_summary))
     assertPrimaryTextDoesNotContainRaw(missingError, missingRaw)
 
     val ioRaw = "ENOSPC: No space left on device"
-    val ioError = UserFacingErrorMapper.map(
-      context,
-      IOException(ioRaw),
-      ErrorContext.FILE_OPERATION
-    )
+    val ioError =
+      UserFacingErrorMapper.map(context, IOException(ioRaw), ErrorContext.FILE_OPERATION)
     assertThat(ioError.summary).isEqualTo(context.getString(string.err_io_summary))
     assertPrimaryTextDoesNotContainRaw(ioError, ioRaw)
   }
@@ -180,21 +164,24 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps ActivityNotFoundException for external app and directory picker`() {
     val raw = "No Activity found to handle Intent { act=android.intent.action.VIEW }"
-    val openAppError = UserFacingErrorMapper.map(
-      context,
-      ActivityNotFoundException(raw),
-      ErrorContext.OPEN_EXTERNAL_APP
-    )
+    val openAppError =
+      UserFacingErrorMapper.map(
+        context,
+        ActivityNotFoundException(raw),
+        ErrorContext.OPEN_EXTERNAL_APP,
+      )
     assertThat(openAppError.title).isEqualTo(context.getString(string.err_title_app_unavailable))
-    assertThat(openAppError.summary).isEqualTo(context.getString(string.msg_app_unavailable_for_intent))
+    assertThat(openAppError.summary)
+      .isEqualTo(context.getString(string.msg_app_unavailable_for_intent))
     assertThat(openAppError.summary.lowercase()).doesNotContain("intent")
     assertPrimaryTextDoesNotContainRaw(openAppError, raw)
 
-    val pickerError = UserFacingErrorMapper.map(
-      context,
-      ActivityNotFoundException(raw),
-      ErrorContext.DIRECTORY_PICKER
-    )
+    val pickerError =
+      UserFacingErrorMapper.map(
+        context,
+        ActivityNotFoundException(raw),
+        ErrorContext.DIRECTORY_PICKER,
+      )
     assertThat(pickerError.title).isEqualTo(context.getString(string.err_title_dir_picker))
     assertThat(pickerError.summary).isEqualTo(context.getString(string.msg_dir_picker_failed))
     assertPrimaryTextDoesNotContainRaw(pickerError, raw)
@@ -203,11 +190,8 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps template recipe failure`() {
     val raw = "Recipe failed: NullPointerException in buildGradle()"
-    val error = UserFacingErrorMapper.map(
-      context,
-      IllegalStateException(raw),
-      ErrorContext.TEMPLATE_CREATION
-    )
+    val error =
+      UserFacingErrorMapper.map(context, IllegalStateException(raw), ErrorContext.TEMPLATE_CREATION)
 
     assertThat(error.title).isEqualTo(context.getString(string.project_creation_failed))
     assertThat(error.summary).isEqualTo(context.getString(string.err_template_creation_summary))
@@ -218,28 +202,30 @@ class UserFacingErrorMapperTest {
   @Test
   fun `maps layout inflation and XML generation failures`() {
     val inflateRaw = "Binary XML file line #17: Error inflating class com.custom.BrokenView"
-    val inflateError = UserFacingErrorMapper.map(
-      context,
-      InflateException(inflateRaw),
-      ErrorContext.LAYOUT_INFLATION
-    )
+    val inflateError =
+      UserFacingErrorMapper.map(
+        context,
+        InflateException(inflateRaw),
+        ErrorContext.LAYOUT_INFLATION,
+      )
     assertThat(inflateError.title).isEqualTo(context.getString(string.err_title_layout_inflation))
-    assertThat(inflateError.summary).isEqualTo(context.getString(string.err_layout_inflation_summary))
+    assertThat(inflateError.summary)
+      .isEqualTo(context.getString(string.err_layout_inflation_summary))
     assertPrimaryTextDoesNotContainRaw(inflateError, inflateRaw)
     assertThat(inflateError.technicalDetails).contains(inflateRaw)
 
-    val xmlParserError = UserFacingErrorMapper.map(
-      context,
-      XmlPullParserException("unexpected EOF at line 4")
-    )
-    assertThat(xmlParserError.summary).isEqualTo(context.getString(string.err_layout_inflation_summary))
+    val xmlParserError =
+      UserFacingErrorMapper.map(context, XmlPullParserException("unexpected EOF at line 4"))
+    assertThat(xmlParserError.summary)
+      .isEqualTo(context.getString(string.err_layout_inflation_summary))
 
     val genRaw = "Invalid view hierarchy. More than one root views found."
-    val genError = UserFacingErrorMapper.map(
-      context,
-      CompletionException(IllegalStateException(genRaw)),
-      ErrorContext.XML_GENERATION
-    )
+    val genError =
+      UserFacingErrorMapper.map(
+        context,
+        CompletionException(IllegalStateException(genRaw)),
+        ErrorContext.XML_GENERATION,
+      )
     assertThat(genError.title).isEqualTo(context.getString(string.msg_generate_xml_failed))
     assertThat(genError.summary).isEqualTo(context.getString(string.err_xml_generation_summary))
     assertPrimaryTextDoesNotContainRaw(genError, genRaw)
