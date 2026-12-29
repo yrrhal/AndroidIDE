@@ -21,6 +21,7 @@ import com.itsaky.androidide.logsender.socket.SenderInfoCommand
 import com.itsaky.androidide.logsender.socket.SocketCommandParser
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.tasks.cancelIfActive
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.lang.Thread.currentThread
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,11 +43,18 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * @author Akash Yadav
  */
-class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseable {
+class MultiLogSenderHandler(
+  consumer: ((LogLine) -> Unit)? = null,
+  private val authenticator: (senderId: String, token: String) -> Boolean = { _, _ -> false },
+  private val handshakeTimeoutMs: Int = DEFAULT_HANDSHAKE_TIMEOUT_MS
+) : AutoCloseable {
 
   private val clients = ConcurrentHashMap<String, LogSenderHandler>()
   private val port = AtomicInteger(-1)
   private var isAlive = AtomicBoolean(false)
+
+  @Volatile
+  private var serverSocket: ServerSocket? = null
 
   private var logHandlerScope = CoroutineScope(
     Dispatchers.IO + CoroutineName("MultiLogSenderHandler"))
@@ -56,53 +67,114 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
 
   companion object {
     private val log = LoggerFactory.getLogger(MultiLogSenderHandler::class.java)
+    internal const val DEFAULT_HANDSHAKE_TIMEOUT_MS = 5_000
+    private const val SERVER_BACKLOG = 50
   }
 
   fun getPort(): Int {
     return port.get()
   }
 
+  internal fun getBindAddress(): InetAddress? {
+    return serverSocket?.inetAddress
+  }
+
   private suspend fun startAsync() = withContext(Dispatchers.IO) {
     val job = coroutineContext[Job]
     val server = try {
-      ServerSocket(0)
+      ServerSocket(0, SERVER_BACKLOG, InetAddress.getLoopbackAddress())
     } catch (err: Exception) {
       log.error("Failed to start log receiver socket", err)
       return@withContext
     }
+
+    serverSocket = server
 
     try {
       port.set(server.localPort)
       log.info("Starting log receiver server socket at port {}", getPort())
 
       while (job?.isCancelled != true && isAlive.get()) {
-        val clientSocket = server.accept()
-
-        val senderInfoLine = clientSocket.getInputStream().bufferedReader().readLine()
-        val command = SocketCommandParser.parse(senderInfoLine)
-        if (command == null || command !is SenderInfoCommand) {
-          log.error(
-            "Cannot accept log sender client. A sender must send the /sender command first.")
-          clientSocket.use {}
+        val clientSocket = try {
+          server.accept()
+        } catch (err: SocketException) {
+          if (!isAlive.get() || job?.isCancelled == true) {
+            break
+          }
+          log.warn("Error accepting log sender client connection", err)
           continue
         }
 
-        val handler = LogSenderHandler(command, clientSocket, consumer, ::removeClient)
-
-        log.info("A log sender has been connected")
-
-        clients[command.senderId] = handler
-
-        handler.startAsync()
+        logHandlerScope.launch {
+          handleClient(clientSocket)
+        }
       }
     } catch (interrupt: InterruptedException) {
       log.warn("MultiLogSenderHandler thread has been interrupted")
       currentThread().interrupt()
+    } catch (err: CancellationException) {
+      throw err
     } catch (err: Throwable) {
-      log.error("An error occurred while accept log client connections", err)
+      if (isAlive.get()) {
+        log.error("An error occurred while accept log client connections", err)
+      }
     } finally {
       this@MultiLogSenderHandler.close()
-      server.close()
+      try {
+        server.close()
+      } catch (e: Exception) {
+        log.warn("Failed to close server socket", e)
+      }
+    }
+  }
+
+  private suspend fun handleClient(clientSocket: Socket) {
+    var accepted = false
+    try {
+      clientSocket.soTimeout = handshakeTimeoutMs
+      val reader = clientSocket.getInputStream().bufferedReader()
+      val senderInfoLine = reader.readLine()
+      val command = SocketCommandParser.parse(senderInfoLine)
+      if (command == null || command !is SenderInfoCommand) {
+        log.error(
+          "Cannot accept log sender client. A sender must send the /sender command first.")
+        return
+      }
+
+      if (!authenticator(command.senderId, command.token)) {
+        log.warn("Rejecting unauthenticated log sender client: {}", command.senderId)
+        return
+      }
+
+      // Clear handshake timeout for ongoing log streaming
+      clientSocket.soTimeout = 0
+
+      lateinit var handler: LogSenderHandler
+      handler = LogSenderHandler(
+        sender = command,
+        socket = clientSocket,
+        consumer = consumer,
+        onClose = { senderId -> clients.remove(senderId, handler) },
+        reader = reader
+      )
+
+      log.info("A log sender has been connected")
+
+      clients.put(command.senderId, handler)?.closeAndLogError()
+      accepted = true
+      handler.startAsync()
+    } catch (err: CancellationException) {
+      throw err
+    } catch (err: Throwable) {
+      log.warn("Failed to handle log sender client connection", err)
+    } finally {
+      if (!accepted) {
+        try {
+          clientSocket.close()
+        } catch (e: Exception) {
+          log.warn("Failed to close rejected client socket", e)
+        }
+      }
     }
   }
 
@@ -129,6 +201,11 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
 
   override fun close() {
     this.isAlive.set(false)
+    try {
+      this.serverSocket?.close()
+    } catch (e: Exception) {
+      log.warn("Failed to close server socket", e)
+    }
     this.removeAllClients()
     this.consumer = null
     this.logHandlerScope.cancelIfActive()

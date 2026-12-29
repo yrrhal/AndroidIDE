@@ -23,8 +23,16 @@ import com.itsaky.androidide.tooling.api.IGradleProject
 import com.itsaky.androidide.tooling.api.IJavaProject
 import com.itsaky.androidide.tooling.api.IProject
 import com.itsaky.androidide.tooling.api.ProjectType
+import com.itsaky.androidide.tooling.api.models.AndroidProjectMetadata
+import com.itsaky.androidide.tooling.api.models.AndroidProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.BasicProjectMetadata
+import com.itsaky.androidide.tooling.api.models.GradleProjectSnapshot
+import com.itsaky.androidide.tooling.api.models.JavaProjectMetadata
+import com.itsaky.androidide.tooling.api.models.JavaProjectSnapshot
+import com.itsaky.androidide.tooling.api.models.ProjectSnapshot
+import com.itsaky.androidide.tooling.api.models.params.ProjectSnapshotsParams
 import com.itsaky.androidide.tooling.api.models.params.StringParameter
+import com.itsaky.androidide.tooling.api.models.result.ProjectSnapshotsResult
 import com.itsaky.androidide.tooling.api.models.result.SelectProjectResult
 import com.itsaky.androidide.tooling.impl.internal.forwarding.ForwardingProject
 import java.io.Serializable
@@ -48,26 +56,54 @@ internal class ProjectImpl(
     get() = _lock ?: Any().also { _lock = it }
 
   @Transient
+  private var _selectedProject: ForwardingProject? = null
   private val selectedProject: ForwardingProject
+    get() = _selectedProject ?: ForwardingProject().also { _selectedProject = it }
+
+  @Transient
+  @Volatile
+  private var _projectIndex: Map<String, IGradleProject>? = null
 
   init {
     require((rootProject == null) == (rootProjectPath == null)) {
       "rootProject, rootProjectPath: both must be specified or null"
     }
-    this.selectedProject = ForwardingProject()
+    this._selectedProject = ForwardingProject()
   }
 
   fun setFrom(other: ProjectImpl) {
-    this.rootProject = other.rootProject
-    this.rootProjectPath = other.rootProjectPath
-    this.projects = other.projects
-    this.projectSyncIssues = other.projectSyncIssues
+    synchronized(lock) {
+      this.rootProject = other.rootProject
+      this.rootProjectPath = other.rootProjectPath
+      this.projects = other.projects
+      this.projectSyncIssues = other.projectSyncIssues
+      this._projectIndex = buildProjectIndex(other.projects)
+      this.selectedProject.project = null
+    }
   }
 
-  private fun getProject(path: String): IGradleProject? {
-    return if (path.isBlank()) rootProject else projects.find {
-      it.getMetadata().get().projectPath == path
+  private fun getProjectIndex(): Map<String, IGradleProject> {
+    _projectIndex?.let { return it }
+    return synchronized(lock) {
+      _projectIndex ?: buildProjectIndex(projects).also { _projectIndex = it }
     }
+  }
+
+  private fun buildProjectIndex(projectList: List<IGradleProject>): Map<String, IGradleProject> {
+    val index = HashMap<String, IGradleProject>(projectList.size)
+    for (project in projectList) {
+      val path = if (project is GradleProjectImpl) {
+        project.projectPath
+      } else {
+        project.getMetadata().get().projectPath
+      }
+      index.putIfAbsent(path, project)
+    }
+    return index
+  }
+
+  internal fun getProject(path: String): IGradleProject? {
+    return if (path.isBlank()) rootProject else getProjectIndex()[path]
   }
 
   override fun getProjects(): CompletableFuture<List<BasicProjectMetadata>> {
@@ -80,6 +116,72 @@ internal class ProjectImpl(
     return CompletableFuture.completedFuture(
       this.projectSyncIssues ?: DefaultProjectSyncIssues(emptyList())
     )
+  }
+
+  override fun getProjectSnapshots(
+    param: ProjectSnapshotsParams
+  ): CompletableFuture<ProjectSnapshotsResult> {
+    if (param.projectPaths.isEmpty()) {
+      return CompletableFuture.completedFuture(ProjectSnapshotsResult(emptyList()))
+    }
+
+    return CompletableFuture.supplyAsync {
+      val snapshots = param.projectPaths.map { path ->
+        getProject(path)?.let(::buildSnapshot)
+      }
+      ProjectSnapshotsResult(snapshots)
+    }
+  }
+
+  private fun buildSnapshot(project: IGradleProject): ProjectSnapshot {
+    return when (project) {
+      is IAndroidProject -> {
+        val metadataFuture = project.getMetadata()
+        val tasksFuture = project.getTasks()
+        val configuredVariantFuture = project.getConfiguredVariant()
+        val variantsFuture = project.getVariants()
+        val libraryMapFuture = project.getLibraryMap()
+        val mainSourceSetFuture = project.getMainSourceSet()
+        val bootClasspathsFuture = project.getBootClasspaths()
+        val lintCheckJarsFuture = project.getLintCheckJars()
+
+        AndroidProjectSnapshot(
+          metadata = metadataFuture.get() as AndroidProjectMetadata,
+          tasks = tasksFuture.get() ?: emptyList(),
+          configuredVariant = configuredVariantFuture.get(),
+          variants = variantsFuture.get() ?: emptyList(),
+          libraryMap = libraryMapFuture.get() ?: emptyMap(),
+          mainSourceSet = mainSourceSetFuture.get(),
+          bootClasspaths = bootClasspathsFuture.get()?.toList() ?: emptyList(),
+          lintCheckJars = lintCheckJarsFuture.get() ?: emptyList()
+        )
+      }
+
+      is IJavaProject -> {
+        val metadataFuture = project.getMetadata()
+        val tasksFuture = project.getTasks()
+        val contentRootsFuture = project.getContentRoots()
+        val dependenciesFuture = project.getDependencies()
+
+        JavaProjectSnapshot(
+          metadata = metadataFuture.get() as JavaProjectMetadata,
+          tasks = tasksFuture.get() ?: emptyList(),
+          contentRoots = contentRootsFuture.get() ?: emptyList(),
+          dependencies = dependenciesFuture.get() ?: emptyList()
+        )
+      }
+
+      else -> {
+        val metadataFuture = project.getMetadata()
+        val tasksFuture = project.getTasks()
+
+        GradleProjectSnapshot(
+          metadata = metadataFuture.get(),
+          tasks = tasksFuture.get() ?: emptyList(),
+          type = ProjectType.Gradle
+        )
+      }
+    }
   }
 
   override fun selectProject(param: StringParameter): CompletableFuture<SelectProjectResult> {

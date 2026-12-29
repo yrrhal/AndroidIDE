@@ -257,6 +257,85 @@ class FloatParsingTest {
         }
     }
 
+    /**
+     * Fast CI counterpart to [roundTrip] covering IEEE-754 normal float boundaries, powers of two,
+     * zero signs, and a deterministic strided sample across the full positive and negative normal
+     * bit-pattern range.
+     */
+    @Test
+    fun roundTripSampledAndBoundary() {
+        val boundaryValues = mutableListOf(
+            0.0f,
+            -0.0f,
+            1.0f,
+            -1.0f,
+            Float.MIN_VALUE.let { Float.fromBits(0x00800000) },
+            -Float.fromBits(0x00800000),
+            Float.fromBits(0x00800001),
+            -Float.fromBits(0x00800001),
+            Float.MAX_VALUE,
+            -Float.MAX_VALUE,
+            Float.fromBits(0x7f7ffffe),
+            -Float.fromBits(0x7f7ffffe)
+        )
+
+        // All normal powers of two (2^-126 through 2^127)
+        for (exp in 1..254) {
+            val bits = exp shl 23
+            boundaryValues.add(Float.fromBits(bits))
+            boundaryValues.add(-Float.fromBits(bits))
+        }
+
+        for (value in boundaryValues) {
+            val parsed = parseFloat(value.toString())
+            Truth.assertWithMessage("Boundary float %s failed round-trip", value)
+                .that(parsed?.toRawBits())
+                .isEqualTo(value.toRawBits())
+        }
+
+        // Deterministic strided sample across the full normal float bit range (~20,000 values).
+        // Hex representations round-trip bit-for-bit; decimal representations round-trip within
+        // 1 ULP (exact halfway decimal ties from JDK 19+ shortest-string Float.toString() can
+        // differ by 1 ULP in parseFloatDec).
+        val minNormalBits = 0x00800000
+        val maxNormalBits = 0x7f7fffff
+        val stride = 104729 // prime stride to sample diverse exponents and mantissas
+        var bits = minNormalBits
+        while (bits <= maxNormalBits) {
+            for (value in listOf(Float.fromBits(bits), -Float.fromBits(bits))) {
+                val hexParsed = parseFloat(java.lang.Float.toHexString(value))
+                Truth.assertWithMessage(
+                    "Sampled hex float %s (0x%s) failed exact round-trip",
+                    value,
+                    Integer.toHexString(value.toRawBits())
+                )
+                    .that(hexParsed?.toRawBits())
+                    .isEqualTo(value.toRawBits())
+
+                val decParsed = parseFloat(value.toString())
+                Truth.assertWithMessage(
+                    "Sampled decimal float %s (0x%s) failed to parse",
+                    value,
+                    Integer.toHexString(value.toRawBits())
+                )
+                    .that(decParsed)
+                    .isNotNull()
+                val ulpDiff = kotlin.math.abs(decParsed!!.toRawBits() - value.toRawBits())
+                Truth.assertWithMessage(
+                    "Sampled decimal float %s (0x%s) differed by %s ULPs (parsed %s)",
+                    value,
+                    Integer.toHexString(value.toRawBits()),
+                    ulpDiff,
+                    decParsed
+                )
+                    .that(ulpDiff)
+                    .isAtMost(1)
+            }
+
+            bits += stride
+        }
+    }
+
     private fun needsModificationForKotlin(hexText: String): Boolean {
         return !hexText.lowercase().contains('p') && hexText.all {
             when (it) {

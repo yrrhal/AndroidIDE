@@ -4,8 +4,8 @@
   xmlns:tools="http://schemas.android.com/tools"
   android:id="@+id/symbol"
   style="@style/Widget.Material3.Button.TextButton"
-  android:layout_width="40dp"
-  android:layout_height="40dp"
+  android:layout_width="@dimen/min_touch_target_size"
+  android:layout_height="@dimen/min_touch_target_size"
   android:gravity="center"
   android:singleLine="true"
   tools:text="↹" />
