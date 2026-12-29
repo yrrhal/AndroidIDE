@@ -43,12 +43,12 @@ import com.itsaky.androidide.uidesigner.undo.UndoManager
 import com.itsaky.androidide.uidesigner.undo.ViewAddedAction
 import com.itsaky.androidide.uidesigner.undo.ViewMovedAction
 import com.itsaky.androidide.uidesigner.undo.ViewRemovedAction
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class WidgetPlacementControllerTest {
@@ -60,7 +60,7 @@ class WidgetPlacementControllerTest {
     name: String = LinearLayout::class.qualifiedName!!,
     view: ViewGroup = LinearLayout(context),
     private val modifiable: Boolean = true,
-    private val acceptPredicate: (String, IView?) -> Boolean = { _, _ -> true }
+    private val acceptPredicate: (String, IView?) -> Boolean = { _, _ -> true },
   ) : UiViewGroup(LayoutFile(File(""), ""), name, view) {
 
     override fun canModifyChildViews(): Boolean = modifiable
@@ -70,9 +70,8 @@ class WidgetPlacementControllerTest {
     }
   }
 
-  private class TestUiWidget(
-    name: String = Button::class.qualifiedName!!
-  ) : UiWidget(name, R.string.app_name, R.drawable.ic_add) {
+  private class TestUiWidget(name: String = Button::class.qualifiedName!!) :
+    UiWidget(name, R.string.app_name, R.drawable.ic_add) {
     override fun createView(context: Context, parent: ViewGroup, layoutFile: LayoutFile): IView {
       return UiView(layoutFile, name, Button(context))
     }
@@ -82,7 +81,7 @@ class WidgetPlacementControllerTest {
     return RootWorkspaceView(
       LayoutFile(File(""), ""),
       LinearLayout::class.qualifiedName!!,
-      LinearLayout(this)
+      LinearLayout(this),
     )
   }
 

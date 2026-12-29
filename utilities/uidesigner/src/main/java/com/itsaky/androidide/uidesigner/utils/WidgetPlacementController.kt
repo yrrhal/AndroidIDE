@@ -35,9 +35,7 @@ import kotlin.math.max
  */
 internal class WidgetPlacementController {
 
-  /**
-   * Returns `true` if [target] is [view] itself or a descendant of [view].
-   */
+  /** Returns `true` if [target] is [view] itself or a descendant of [view]. */
   fun isAncestorOrSelf(view: IView, target: IViewGroup): Boolean {
     var current: IView? = target
     while (current != null) {
@@ -49,9 +47,7 @@ internal class WidgetPlacementController {
     return false
   }
 
-  /**
-   * Returns `true` if [candidate] is [root] itself or currently attached beneath [root].
-   */
+  /** Returns `true` if [candidate] is [root] itself or currently attached beneath [root]. */
   fun isAttachedTo(root: IViewGroup, candidate: IView): Boolean {
     var current: IView? = candidate
     while (current != null) {
@@ -63,16 +59,12 @@ internal class WidgetPlacementController {
     return false
   }
 
-  /**
-   * Returns `true` if [widget] can be inserted into [target].
-   */
+  /** Returns `true` if [widget] can be inserted into [target]. */
   fun canInsertWidget(widget: UiWidget, target: UiViewGroup): Boolean {
     return target.canModifyChildViews() && target.canAcceptChild(widget.name, null)
   }
 
-  /**
-   * Returns `true` if [child] can be moved into [target].
-   */
+  /** Returns `true` if [child] can be moved into [target]. */
   fun canMoveView(child: IView, target: UiViewGroup): Boolean {
     if (child is RootWorkspaceView) {
       return false
@@ -86,9 +78,7 @@ internal class WidgetPlacementController {
     return target.canAcceptChild(child.name, child)
   }
 
-  /**
-   * Returns `true` if [view] can be moved one position earlier among its siblings.
-   */
+  /** Returns `true` if [view] can be moved one position earlier among its siblings. */
   fun canMoveUp(view: IView): Boolean {
     val parent = view.parent as? UiViewGroup ?: return false
     if (parent is RootWorkspaceView || !parent.canModifyChildViews()) {
@@ -97,9 +87,7 @@ internal class WidgetPlacementController {
     return parent.indexOfChild(view) > 0
   }
 
-  /**
-   * Returns `true` if [view] can be moved one position later among its siblings.
-   */
+  /** Returns `true` if [view] can be moved one position later among its siblings. */
   fun canMoveDown(view: IView): Boolean {
     val parent = view.parent as? UiViewGroup ?: return false
     if (parent is RootWorkspaceView || !parent.canModifyChildViews()) {
@@ -109,16 +97,14 @@ internal class WidgetPlacementController {
     return index in 0 until (parent.childCount - 1)
   }
 
-  /**
-   * Returns `true` if [view] is a modifiable [UiViewGroup] that can accept child widgets.
-   */
+  /** Returns `true` if [view] is a modifiable [UiViewGroup] that can accept child widgets. */
   fun canAddChildWidget(view: IView): Boolean {
     return view is UiViewGroup && view.canModifyChildViews()
   }
 
   /**
-   * Returns `true` if there is at least one other eligible container beneath [root] to move
-   * [view] into.
+   * Returns `true` if there is at least one other eligible container beneath [root] to move [view]
+   * into.
    */
   fun canMoveToContainer(root: UiViewGroup, view: IView): Boolean {
     if (view is RootWorkspaceView || view.parent == null) {
@@ -127,9 +113,7 @@ internal class WidgetPlacementController {
     return findEligibleContainersForMove(root, view).isNotEmpty()
   }
 
-  /**
-   * Returns all containers in pre-order (starting at [root]) that can accept [widget].
-   */
+  /** Returns all containers in pre-order (starting at [root]) that can accept [widget]. */
   fun findEligibleContainersForInsert(root: UiViewGroup, widget: UiWidget): List<UiViewGroup> {
     val result = mutableListOf<UiViewGroup>()
     collectContainers(root) { container ->
@@ -162,11 +146,7 @@ internal class WidgetPlacementController {
    *
    * @return The newly created and attached [IView], or `null` if [target] cannot accept [widget].
    */
-  fun insertWidget(
-    widget: UiWidget,
-    target: UiViewGroup,
-    index: Int = target.childCount
-  ): IView? {
+  fun insertWidget(widget: UiWidget, target: UiViewGroup, index: Int = target.childCount): IView? {
     if (!canInsertWidget(widget, target)) {
       return null
     }
@@ -181,13 +161,9 @@ internal class WidgetPlacementController {
    * Moves [child] into [target] at post-removal [index] (clamped to valid bounds).
    *
    * @return `true` if the hierarchy was mutated, `false` if validation failed or the move was a
-   * no-op.
+   *   no-op.
    */
-  fun moveView(
-    child: IView,
-    target: UiViewGroup,
-    index: Int = target.childCount
-  ): Boolean {
+  fun moveView(child: IView, target: UiViewGroup, index: Int = target.childCount): Boolean {
     if (!canMoveView(child, target)) {
       return false
     }
@@ -206,9 +182,7 @@ internal class WidgetPlacementController {
     return true
   }
 
-  /**
-   * Moves [view] one position earlier among its siblings.
-   */
+  /** Moves [view] one position earlier among its siblings. */
   fun moveUp(view: IView): Boolean {
     if (!canMoveUp(view)) {
       return false
@@ -218,9 +192,7 @@ internal class WidgetPlacementController {
     return moveView(view, parent, currentIndex - 1)
   }
 
-  /**
-   * Moves [view] one position later among its siblings.
-   */
+  /** Moves [view] one position later among its siblings. */
   fun moveDown(view: IView): Boolean {
     if (!canMoveDown(view)) {
       return false

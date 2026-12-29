@@ -28,8 +28,8 @@ import androidx.fragment.app.viewModels
 import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.fragments.BaseFragment
-import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.INamespace
+import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.internal.LayoutFile
 import com.itsaky.androidide.inflater.models.UiWidget
 import com.itsaky.androidide.inflater.utils.endParse
@@ -284,7 +284,9 @@ class DesignerWorkspaceFragment : BaseFragment() {
     val inserted = placementController.insertWidget(widget, target) ?: return null
     val widgetLabel = getString(widget.label)
     val targetLabel = formatContainerName(target)
-    announceHierarchyChange(getString(R.string.msg_uidesigner_widget_added, widgetLabel, targetLabel))
+    announceHierarchyChange(
+      getString(R.string.msg_uidesigner_widget_added, widgetLabel, targetLabel)
+    )
     inserted.view.post {
       if (!inserted.view.requestFocus()) {
         binding?.workspace?.requestFocus()
@@ -299,7 +301,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
     }
     announceHierarchyChange(
       getString(R.string.msg_uidesigner_widget_moved_up, view.simpleName),
-      announceTarget
+      announceTarget,
     )
     return true
   }
@@ -310,7 +312,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
     }
     announceHierarchyChange(
       getString(R.string.msg_uidesigner_widget_moved_down, view.simpleName),
-      announceTarget
+      announceTarget,
     )
     return true
   }
@@ -318,7 +320,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
   internal fun moveViewToContainer(
     view: IView,
     target: UiViewGroup,
-    announceTarget: View? = null
+    announceTarget: View? = null,
   ): Boolean {
     if (!placementController.moveView(view, target)) {
       return false
@@ -327,9 +329,9 @@ class DesignerWorkspaceFragment : BaseFragment() {
       getString(
         R.string.msg_uidesigner_widget_moved_to_container,
         view.simpleName,
-        formatContainerName(target)
+        formatContainerName(target),
       ),
-      announceTarget
+      announceTarget,
     )
     return true
   }
@@ -337,7 +339,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
   internal fun showMoveToContainerPicker(
     view: IView,
     announceTarget: View? = null,
-    onMoved: ((UiViewGroup) -> Unit)? = null
+    onMoved: ((UiViewGroup) -> Unit)? = null,
   ) {
     val eligible = placementController.findEligibleContainersForMove(workspaceView, view)
     if (eligible.isEmpty()) {
@@ -364,7 +366,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
 
   private fun showContainerPicker(
     containers: List<UiViewGroup>,
-    onSelected: (UiViewGroup) -> Unit
+    onSelected: (UiViewGroup) -> Unit,
   ) {
     val labels = containers.map { formatContainerPickerLabel(it) }.toTypedArray()
     DialogUtils.newMaterialDialogBuilder(requireContext())

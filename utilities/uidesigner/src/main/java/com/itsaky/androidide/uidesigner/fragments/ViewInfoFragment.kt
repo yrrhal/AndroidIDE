@@ -66,7 +66,7 @@ class ViewInfoFragment : Fragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = LayoutViewInfoBinding.inflate(inflater, container, false)
     return this.binding!!.root
@@ -101,7 +101,7 @@ class ViewInfoFragment : Fragment() {
         onDeleteAttr = {
           view.removeAttribute(it)
           true
-        }
+        },
       ) {
         // Store a copy of the attribute so that we can check if the value of the attribute has
         // changed in WorkspaceViewModel.notifyAttrUpdated()
@@ -110,7 +110,7 @@ class ViewInfoFragment : Fragment() {
             view = view,
             namespace = it.namespace as NamespaceImpl?,
             name = it.name,
-            value = it.value
+            value = it.value,
           )
             as UiAttribute
         findNavController().navigate(R.id.attrValueEditorFragment)
@@ -171,7 +171,9 @@ class ViewInfoFragment : Fragment() {
     setActionEnabled(binding.btnMoveDown, !isRootWorkspace && controller.canMoveDown(view))
     setActionEnabled(
       binding.btnMoveToContainer,
-      !isRootWorkspace && workspace != null && controller.canMoveToContainer(workspace.workspaceView, view)
+      !isRootWorkspace &&
+        workspace != null &&
+        controller.canMoveToContainer(workspace.workspaceView, view),
     )
 
     val canAddChild = controller.canAddChildWidget(view)
@@ -196,7 +198,7 @@ class ViewInfoFragment : Fragment() {
         binding.btnMoveToContainer,
         binding.btnAddChild,
         binding.btnAdd,
-        binding.btnDelete
+        binding.btnDelete,
       )
     fallbacks.firstOrNull { it.visibility == View.VISIBLE && it.isEnabled }?.requestFocus()
   }

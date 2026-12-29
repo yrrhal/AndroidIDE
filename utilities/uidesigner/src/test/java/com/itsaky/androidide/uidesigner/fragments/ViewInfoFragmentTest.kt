@@ -30,10 +30,10 @@ import com.itsaky.androidide.uidesigner.models.RootWorkspaceView
 import com.itsaky.androidide.uidesigner.models.UiView
 import com.itsaky.androidide.uidesigner.models.UiViewGroup
 import com.itsaky.androidide.uidesigner.requiresActivity
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class ViewInfoFragmentTest {
@@ -59,14 +59,15 @@ class ViewInfoFragmentTest {
       container.addChild(1, last)
 
       val minTouchPx = SizeUtils.dp2px(48f)
-      for (btn in listOf(
-        binding.btnMoveUp,
-        binding.btnMoveDown,
-        binding.btnMoveToContainer,
-        binding.btnAddChild,
-        binding.btnAdd,
-        binding.btnDelete
-      )) {
+      for (btn in
+        listOf(
+          binding.btnMoveUp,
+          binding.btnMoveDown,
+          binding.btnMoveToContainer,
+          binding.btnAddChild,
+          binding.btnAdd,
+          binding.btnDelete,
+        )) {
         assertThat(btn.contentDescription?.toString()).isNotEmpty()
         assertThat(btn.minimumWidth).isAtLeast(minTouchPx)
         assertThat(btn.minimumHeight).isAtLeast(minTouchPx)

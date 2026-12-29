@@ -31,7 +31,7 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 internal class WidgetsCategoryAdapter(
   categories: List<UiWidgetCategory>,
   private val viewModel: WorkspaceViewModel,
-  private val onWidgetClick: ((UiWidget) -> Unit)? = null
+  private val onWidgetClick: ((UiWidget) -> Unit)? = null,
 ) : RecyclerView.Adapter<VH>() {
 
   private val categories =

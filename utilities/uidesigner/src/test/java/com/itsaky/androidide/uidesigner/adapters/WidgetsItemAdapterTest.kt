@@ -43,9 +43,7 @@ class WidgetsItemAdapterTest {
       var clickedWidget: UiWidget? = null
 
       val adapter =
-        WidgetsItemAdapter(listOf(widget), viewModel) { selected ->
-          clickedWidget = selected
-        }
+        WidgetsItemAdapter(listOf(widget), viewModel) { selected -> clickedWidget = selected }
 
       val parent = FrameLayout(themedContext)
       val holder = adapter.onCreateViewHolder(parent, 0)

@@ -45,8 +45,8 @@ import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 import com.itsaky.androidide.uidesigner.views.LayoutHierarchyView
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The UI Designer activity allows the user to design XML layouts with a drag-n-drop interface.
@@ -81,11 +81,9 @@ class UIDesignerActivity : BaseIDEActivity() {
           return
         }
 
-        ViewToXml.generateXml(
-          frag.requireContext(),
-          frag.workspaceView,
-          ::onXmlGenerated
-        ) { result, error ->
+        ViewToXml.generateXml(frag.requireContext(), frag.workspaceView, ::onXmlGenerated) {
+          result,
+          error ->
           if (result != null && error == null) {
             return@generateXml
           }
@@ -138,20 +136,21 @@ class UIDesignerActivity : BaseIDEActivity() {
     setSupportActionBar(this.binding!!.toolbar)
     supportActionBar?.title = viewModel.file.nameWithoutExtension
 
-    object : ActionBarDrawerToggle(
-      this,
-      binding!!.root,
-      binding!!.toolbar,
-      R.string.app_name,
-      R.string.app_name
-    ) {
-      override fun onDrawerClosed(drawerView: View) {
-        super.onDrawerClosed(drawerView)
-        if (drawerView.id == R.id.nav_widgets) {
-          viewModel.pendingInsertTarget = null
+    object :
+        ActionBarDrawerToggle(
+          this,
+          binding!!.root,
+          binding!!.toolbar,
+          R.string.app_name,
+          R.string.app_name,
+        ) {
+        override fun onDrawerClosed(drawerView: View) {
+          super.onDrawerClosed(drawerView)
+          if (drawerView.id == R.id.nav_widgets) {
+            viewModel.pendingInsertTarget = null
+          }
         }
       }
-    }
       .apply {
         binding!!.root.addDrawerListener(this)
         syncState()
@@ -262,7 +261,7 @@ class UIDesignerActivity : BaseIDEActivity() {
     hierarchyView.setupWithView(
       view = view,
       onClick = { workspace()?.showViewInfo(it) },
-      actionListener = actionListener
+      actionListener = actionListener,
     )
   }
 

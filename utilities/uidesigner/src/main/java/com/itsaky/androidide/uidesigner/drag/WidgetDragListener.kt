@@ -21,7 +21,6 @@ import android.view.DragEvent
 import android.view.View
 import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.models.UiWidget
-import com.itsaky.androidide.inflater.viewGroup
 import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment.Companion.DRAGGING_WIDGET_MIME
 import com.itsaky.androidide.uidesigner.models.UiView
 import com.itsaky.androidide.uidesigner.models.UiViewGroup
@@ -37,7 +36,7 @@ internal class WidgetDragListener(
   val view: UiViewGroup,
   private val placeholder: IView,
   private val touchSlop: Int,
-  private val placementController: WidgetPlacementController = WidgetPlacementController()
+  private val placementController: WidgetPlacementController = WidgetPlacementController(),
 ) : View.OnDragListener {
 
   private var lastX = 0f

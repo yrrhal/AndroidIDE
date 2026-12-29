@@ -30,10 +30,10 @@ import com.itsaky.androidide.uidesigner.models.UiView
 import com.itsaky.androidide.uidesigner.models.UiViewGroup
 import com.itsaky.androidide.uidesigner.requiresActivity
 import com.itsaky.androidide.uidesigner.utils.WidgetPlacementController
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class LayoutHierarchyViewTest {
@@ -65,17 +65,24 @@ class LayoutHierarchyViewTest {
       val listener =
         object : LayoutHierarchyView.HierarchyActionListener {
           override fun canMoveUp(view: IView) = controller.canMoveUp(view)
+
           override fun canMoveDown(view: IView) = controller.canMoveDown(view)
+
           override fun canMoveToContainer(view: IView) =
             controller.canMoveToContainer(rootWorkspace, view)
+
           override fun canAddChildWidget(view: IView) = controller.canAddChildWidget(view)
+
           override fun onMoveUp(view: IView) {
             movedUp.add(view)
           }
+
           override fun onMoveDown(view: IView) {
             movedDown.add(view)
           }
+
           override fun onMoveToContainer(view: IView) {}
+
           override fun onAddChildWidget(view: IView) {
             addChildTargets.add(view)
           }
@@ -84,7 +91,7 @@ class LayoutHierarchyViewTest {
       hierarchyView.setupWithView(
         view = rootLayout,
         onClick = { inspected.add(it) },
-        actionListener = listener
+        actionListener = listener,
       )
 
       assertThat(hierarchyView.childCount).isEqualTo(3)

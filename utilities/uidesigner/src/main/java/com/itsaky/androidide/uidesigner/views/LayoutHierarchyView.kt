@@ -52,17 +52,24 @@ constructor(
   context: Context,
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0,
-  defStyleRes: Int = 0
+  defStyleRes: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr, defStyleRes) {
 
   interface HierarchyActionListener {
     fun canMoveUp(view: IView): Boolean
+
     fun canMoveDown(view: IView): Boolean
+
     fun canMoveToContainer(view: IView): Boolean
+
     fun canAddChildWidget(view: IView): Boolean
+
     fun onMoveUp(view: IView)
+
     fun onMoveDown(view: IView)
+
     fun onMoveToContainer(view: IView)
+
     fun onAddChildWidget(view: IView)
   }
 
@@ -109,7 +116,7 @@ constructor(
   fun setupWithView(
     view: IView,
     onClick: ((IView) -> Unit)? = null,
-    actionListener: HierarchyActionListener? = null
+    actionListener: HierarchyActionListener? = null,
   ) {
     val hadFocus = hasFocus()
     var focusedTarget = pendingFocusView
@@ -161,12 +168,11 @@ constructor(
 
         if (actionListener != null) {
           actionsButton.visibility = View.VISIBLE
-          val contentDesc = context.getString(R.string.content_desc_uidesigner_view_actions, view.tag)
+          val contentDesc =
+            context.getString(R.string.content_desc_uidesigner_view_actions, view.tag)
           actionsButton.contentDescription = contentDesc
           TooltipCompat.setTooltipText(actionsButton, contentDesc)
-          actionsButton.setOnClickListener { anchor ->
-            showRowActionsMenu(view, anchor)
-          }
+          actionsButton.setOnClickListener { anchor -> showRowActionsMenu(view, anchor) }
         } else {
           actionsButton.visibility = View.GONE
         }
@@ -267,7 +273,7 @@ constructor(
         mid - pointRadius,
         left + pointRadius,
         mid + pointRadius,
-        paint
+        paint,
       )
 
       val endY = pY + (h * view.descendantCount)

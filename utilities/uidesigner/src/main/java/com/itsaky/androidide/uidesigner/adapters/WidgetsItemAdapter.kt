@@ -32,7 +32,7 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 internal class WidgetsItemAdapter(
   private val widgets: List<UiWidget>,
   private val viewModel: WorkspaceViewModel,
-  private val onWidgetClick: ((UiWidget) -> Unit)? = null
+  private val onWidgetClick: ((UiWidget) -> Unit)? = null,
 ) : RecyclerView.Adapter<VH>() {
 
   inner class VH(val binding: LayoutUiWidgetsItemBinding) : RecyclerView.ViewHolder(binding.root)
@@ -53,9 +53,7 @@ internal class WidgetsItemAdapter(
 
     binding.name.setText(widget.label)
     binding.icon.setImageResource(widget.icon)
-    binding.root.setOnClickListener {
-      onWidgetClick?.invoke(widget)
-    }
+    binding.root.setOnClickListener { onWidgetClick?.invoke(widget) }
     binding.root.setOnLongClickListener {
       val shadow = WidgetDragShadowBuilder(binding.icon)
       val dataItem = ClipData.Item(DesignerWorkspaceFragment.DRAGGING_WIDGET)
@@ -63,7 +61,7 @@ internal class WidgetsItemAdapter(
         ClipData(
           DesignerWorkspaceFragment.DRAGGING_WIDGET,
           arrayOf(DesignerWorkspaceFragment.DRAGGING_WIDGET_MIME),
-          dataItem
+          dataItem,
         )
       return@setOnLongClickListener binding.icon.startDragAndDrop(data, shadow, widget, 0).also {
         viewModel.drawerOpened = !it
