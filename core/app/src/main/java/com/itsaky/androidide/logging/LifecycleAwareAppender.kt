@@ -20,10 +20,14 @@ package com.itsaky.androidide.logging
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import ch.qos.logback.classic.Level as LogbackLevel
+import ch.qos.logback.classic.pattern.Abbreviator
+import ch.qos.logback.classic.pattern.ClassNameOnlyAbbreviator
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import ch.qos.logback.core.Context
 import com.itsaky.androidide.logging.encoder.IDELogFormatLayout
+import com.itsaky.androidide.utils.ILogger
 
 /**
  * An [AppenderBase] implementation to show the logs in the GUI.
@@ -32,11 +36,13 @@ import com.itsaky.androidide.logging.encoder.IDELogFormatLayout
  */
 class LifecycleAwareAppender @JvmOverloads constructor(
   private val requireLifecycleState: Lifecycle.State = Lifecycle.State.CREATED,
-  var consumer: ((String) -> Unit)? = null
+  var consumer: ((String) -> Unit)? = null,
+  var structuredConsumer: ((ILogger.Level, String, String, String) -> Unit)? = null
 ) : AppenderBase<ILoggingEvent>(), LifecycleEventObserver {
 
   private var currentState: Lifecycle.State? = null
   private val logLayout = IDELogFormatLayout()
+  private val loggerNameAbbreviator: Abbreviator = ClassNameOnlyAbbreviator()
 
   init {
     setName("LifecycleAwareAppender")
@@ -60,7 +66,7 @@ class LifecycleAwareAppender @JvmOverloads constructor(
   override fun isStarted(): Boolean {
     return (super.isStarted()
         && currentState?.isAtLeast(this.requireLifecycleState) == true
-        && consumer != null)
+        && (consumer != null || structuredConsumer != null))
   }
 
   override fun start() {
@@ -72,6 +78,7 @@ class LifecycleAwareAppender @JvmOverloads constructor(
     super.stop()
     this.logLayout.stop()
     this.consumer = null
+    this.structuredConsumer = null
   }
 
   override fun setContext(context: Context?) {
@@ -87,8 +94,24 @@ class LifecycleAwareAppender @JvmOverloads constructor(
     // When rendering the logs in the GUI, we need to ensure that the message does not span multiple lines
     // if it does, we need to prefix the message with the layout header
     val prefix = logLayout.doLayout(eventObject)
-    eventObject.formattedMessage.split('\n').forEach {
-      consumer?.invoke("$prefix $it")
+    val level = mapLogbackLevel(eventObject.level)
+    val tag = loggerNameAbbreviator.abbreviate(eventObject.loggerName ?: "")
+    val formattedMessage = eventObject.formattedMessage ?: ""
+    formattedMessage.split('\n').forEach { line ->
+      val rendered = "$prefix $line"
+      consumer?.invoke(rendered)
+      structuredConsumer?.invoke(level, tag, line, rendered)
+    }
+  }
+
+  companion object {
+
+    internal fun mapLogbackLevel(level: LogbackLevel?): ILogger.Level = when (level?.toInt()) {
+      LogbackLevel.ERROR_INT -> ILogger.Level.ERROR
+      LogbackLevel.WARN_INT -> ILogger.Level.WARNING
+      LogbackLevel.INFO_INT -> ILogger.Level.INFO
+      LogbackLevel.DEBUG_INT -> ILogger.Level.DEBUG
+      else -> ILogger.Level.VERBOSE
     }
   }
 }

@@ -559,4 +559,14 @@
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="hint_log_filter">Filter logs or tag:name</string>
+  <string name="log_filter_level_verbose">Verbose (V)</string>
+  <string name="log_filter_level_debug">Debug (D)</string>
+  <string name="log_filter_level_info">Info (I)</string>
+  <string name="log_filter_level_warning">Warning (W)</string>
+  <string name="log_filter_level_error">Error (E)</string>
+  <string name="log_filter_level_desc">Minimum log level</string>
+  <string name="log_filter_clear_desc">Clear filter</string>
+  <string name="log_filter_pause_autoscroll">Pause auto-scroll</string>
+  <string name="log_filter_resume_autoscroll">Resume auto-scroll</string>
 </resources>

@@ -17,8 +17,102 @@
   ~   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
   -->
 
-<com.itsaky.androidide.editor.ui.IDEEditor
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/editor"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
-  android:layout_height="match_parent" />
+  android:layout_height="match_parent"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:id="@+id/log_filter_toolbar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/colorSurface"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="4dp">
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/log_level_button"
+      style="@style/Widget.Material3.Button.OutlinedButton"
+      android:layout_width="wrap_content"
+      android:layout_height="36dp"
+      android:contentDescription="@string/log_filter_level_desc"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:minWidth="40dp"
+      android:minHeight="0dp"
+      android:paddingHorizontal="8dp"
+      android:paddingVertical="0dp"
+      android:text="V"
+      android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+      android:textStyle="bold"
+      tools:ignore="HardcodedText" />
+
+    <androidx.appcompat.widget.AppCompatEditText
+      android:id="@+id/log_filter_input"
+      android:layout_width="0dp"
+      android:layout_height="36dp"
+      android:layout_marginStart="6dp"
+      android:layout_weight="1"
+      android:background="@android:color/transparent"
+      android:drawablePadding="6dp"
+      android:hint="@string/hint_log_filter"
+      android:imeOptions="actionSearch"
+      android:inputType="textNoSuggestions"
+      android:maxLines="1"
+      android:paddingHorizontal="6dp"
+      android:singleLine="true"
+      android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+      android:textColor="?attr/colorOnSurface"
+      android:textColorHint="?attr/colorOnSurfaceVariant"
+      app:drawableStartCompat="@drawable/ic_search"
+      app:drawableTint="?attr/colorOnSurfaceVariant" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+      android:id="@+id/log_filter_clear"
+      android:layout_width="32dp"
+      android:layout_height="32dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="@string/log_filter_clear_desc"
+      android:padding="6dp"
+      android:scaleType="centerInside"
+      android:src="@drawable/ic_close"
+      android:visibility="gone"
+      app:tint="?attr/colorOnSurfaceVariant" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/log_pause_scroll_button"
+      style="@style/Widget.Material3.Button.OutlinedButton"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:layout_marginStart="4dp"
+      android:checkable="true"
+      android:contentDescription="@string/log_filter_pause_autoscroll"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:minWidth="0dp"
+      android:minHeight="0dp"
+      android:padding="0dp"
+      app:icon="@drawable/ic_sticky_scroll"
+      app:iconGravity="textStart"
+      app:iconPadding="0dp"
+      app:iconSize="18dp" />
+
+  </LinearLayout>
+
+  <include
+    layout="@layout/layout_divider_horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="0.5dp" />
+
+  <com.itsaky.androidide.editor.ui.IDEEditor
+    android:id="@+id/editor"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1" />
+
+</LinearLayout>

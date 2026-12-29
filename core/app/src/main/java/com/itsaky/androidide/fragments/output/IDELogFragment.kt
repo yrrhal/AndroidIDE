@@ -41,7 +41,7 @@ class IDELogFragment : LogViewFragment() {
     super.onViewCreated(view, savedInstanceState)
     emptyStateViewModel.emptyMessage.value = getString(R.string.msg_emptyview_idelogs)
 
-    lifecycleAwareAppender.consumer = this::appendLine
+    lifecycleAwareAppender.structuredConsumer = this::appendStructuredLog
     lifecycleAwareAppender.attachTo(viewLifecycleOwner)
 
     val loggerContext = LoggerFactory.getILoggerFactory() as LoggerContext
