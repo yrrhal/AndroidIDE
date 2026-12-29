@@ -53,26 +53,26 @@ class WorkspaceOnboardingDefaultsTest {
     val context = ApplicationProvider.getApplicationContext<Application>()
     val args = arrayOf("--sdk", "34.0.4", "--jdk", "17")
 
-    val autoIntent = ToolchainSetupHelper.createIdeSetupIntent(
-      context = context,
-      autoInstall = true,
-      args = args
-    )
+    val autoIntent =
+      ToolchainSetupHelper.createIdeSetupIntent(context = context, autoInstall = true, args = args)
     assertThat(autoIntent.component?.className).isEqualTo(TerminalActivity::class.java.name)
     assertThat(autoIntent.getBooleanExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP, false))
       .isTrue()
-    assertThat(autoIntent.getStringArrayExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP_ARGS)?.toList())
+    assertThat(
+        autoIntent
+          .getStringArrayExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP_ARGS)
+          ?.toList()
+      )
       .isEqualTo(args.toList())
 
-    val manualIntent = ToolchainSetupHelper.createIdeSetupIntent(
-      context = context,
-      autoInstall = false,
-      args = args
-    )
+    val manualIntent =
+      ToolchainSetupHelper.createIdeSetupIntent(context = context, autoInstall = false, args = args)
     assertThat(manualIntent.component?.className).isEqualTo(TerminalActivity::class.java.name)
     assertThat(manualIntent.getBooleanExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP, false))
       .isFalse()
-    assertThat(manualIntent.getStringArrayExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP_ARGS))
+    assertThat(
+        manualIntent.getStringArrayExtra(TerminalActivity.EXTRA_ONBOARDING_RUN_IDESETUP_ARGS)
+      )
       .isNull()
   }
 }

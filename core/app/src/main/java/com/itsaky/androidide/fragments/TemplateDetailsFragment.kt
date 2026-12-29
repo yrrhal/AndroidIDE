@@ -48,24 +48,23 @@ import org.slf4j.LoggerFactory
  */
 class TemplateDetailsFragment :
   FragmentWithBinding<FragmentTemplateDetailsBinding>(
-    R.layout.fragment_template_details, FragmentTemplateDetailsBinding::bind) {
+    R.layout.fragment_template_details,
+    FragmentTemplateDetailsBinding::bind,
+  ) {
 
-  private val viewModel by viewModels<MainViewModel>(
-    ownerProducer = { requireActivity() })
+  private val viewModel by viewModels<MainViewModel>(ownerProducer = { requireActivity() })
 
   private var pendingStorageAction: (() -> Unit)? = null
 
-  private val legacyStoragePermissionLauncher = registerForActivityResult(
-    ActivityResultContracts.RequestMultiplePermissions()
-  ) {
-    onStoragePermissionResult()
-  }
+  private val legacyStoragePermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      onStoragePermissionResult()
+    }
 
-  private val allFilesStoragePermissionLauncher = registerForActivityResult(
-    ActivityResultContracts.StartActivityForResult()
-  ) {
-    onStoragePermissionResult()
-  }
+  private val allFilesStoragePermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      onStoragePermissionResult()
+    }
 
   companion object {
 
@@ -87,15 +86,9 @@ class TemplateDetailsFragment :
       binding.previous.isEnabled = !it
     }
 
-    binding.previous.setOnClickListener {
-      viewModel.setScreen(MainViewModel.SCREEN_TEMPLATE_LIST)
-    }
+    binding.previous.setOnClickListener { viewModel.setScreen(MainViewModel.SCREEN_TEMPLATE_LIST) }
 
-    binding.finish.setOnClickListener {
-      ensureStoragePermission {
-        createProject()
-      }
-    }
+    binding.finish.setOnClickListener { ensureStoragePermission { createProject() } }
 
     binding.widgets.layoutManager = LinearLayoutManager(requireContext())
   }
@@ -110,7 +103,7 @@ class TemplateDetailsFragment :
     WorkspacePermissionHelper.requestStoragePermission(
       requireContext(),
       legacyStoragePermissionLauncher,
-      allFilesStoragePermissionLauncher
+      allFilesStoragePermissionLauncher,
     )
   }
 
@@ -126,17 +119,19 @@ class TemplateDetailsFragment :
 
   private fun createProject() {
     viewModel.creatingProject.value = true
-    val template = viewModel.template.value ?: run {
-      viewModel.setScreen(MainViewModel.SCREEN_MAIN)
-      return
-    }
+    val template =
+      viewModel.template.value
+        ?: run {
+          viewModel.setScreen(MainViewModel.SCREEN_MAIN)
+          return
+        }
 
-    val isValid = template.parameters.fold(true) { isValid, param ->
-      if (param is StringParameter) {
-        return@fold isValid && ConstraintVerifier.isValid(param.value,
-          param.constraints)
-      } else isValid
-    }
+    val isValid =
+      template.parameters.fold(true) { isValid, param ->
+        if (param is StringParameter) {
+          return@fold isValid && ConstraintVerifier.isValid(param.value, param.constraints)
+        } else isValid
+      }
 
     if (!isValid) {
       viewModel.creatingProject.value = false
@@ -145,10 +140,7 @@ class TemplateDetailsFragment :
     }
 
     viewModel.creatingProject.value = true
-    executeAsyncProvideError({
-      template.recipe.execute(TemplateRecipeExecutor())
-    }) { result, err ->
-
+    executeAsyncProvideError({ template.recipe.execute(TemplateRecipeExecutor()) }) { result, err ->
       viewModel.creatingProject.value = false
       if (result == null || err != null || result !is ProjectTemplateRecipeResult) {
         err?.printStackTrace()

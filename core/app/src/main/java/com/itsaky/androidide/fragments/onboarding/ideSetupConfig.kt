@@ -34,8 +34,7 @@ enum class SdkVersion(val version: String, val supportedArchs: Array<CpuArch>) {
   SDK_34_0_0("34.0.0", ARM_ONLY),
   SDK_34_0_1("34.0.1", ARM_ONLY),
   SDK_34_0_3("34.0.3", ARM_ONLY),
-  SDK_34_0_4("34.0.4", ALL),
-  ;
+  SDK_34_0_4("34.0.4", ALL);
 
   val displayName = "SDK $version"
 
@@ -71,8 +70,7 @@ enum class SdkVersion(val version: String, val supportedArchs: Array<CpuArch>) {
 enum class JdkVersion(val version: String) {
 
   JDK_17("17"),
-  JDK_21("21"),
-  ;
+  JDK_21("21");
 
   val displayName = "JDK $version"
 

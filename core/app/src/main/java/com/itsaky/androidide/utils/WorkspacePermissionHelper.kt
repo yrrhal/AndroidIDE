@@ -31,9 +31,7 @@ import androidx.core.app.ActivityCompat
 import com.itsaky.androidide.buildinfo.BuildInfo
 import com.itsaky.androidide.resources.R.string
 
-/**
- * Helper for just-in-time workspace permissions (`STORAGE` and `REQUEST_INSTALL_PACKAGES`).
- */
+/** Helper for just-in-time workspace permissions (`STORAGE` and `REQUEST_INSTALL_PACKAGES`). */
 object WorkspacePermissionHelper {
 
   @JvmStatic
@@ -42,14 +40,10 @@ object WorkspacePermissionHelper {
       return Environment.isExternalStorageManager()
     }
 
-    return ActivityCompat.checkSelfPermission(
-      context,
-      Manifest.permission.READ_EXTERNAL_STORAGE
-    ) == PackageManager.PERMISSION_GRANTED &&
-      ActivityCompat.checkSelfPermission(
-        context,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE
-      ) == PackageManager.PERMISSION_GRANTED
+    return ActivityCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) ==
+      PackageManager.PERMISSION_GRANTED &&
+      ActivityCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+        PackageManager.PERMISSION_GRANTED
   }
 
   @JvmStatic
@@ -63,7 +57,7 @@ object WorkspacePermissionHelper {
   fun requestStoragePermission(
     context: Context,
     legacyLauncher: ActivityResultLauncher<Array<String>>,
-    allFilesLauncher: ActivityResultLauncher<Intent>
+    allFilesLauncher: ActivityResultLauncher<Intent>,
   ) {
     val builder = DialogUtils.newMaterialDialogBuilder(context)
     builder.setTitle(string.permission_title_storage)
@@ -85,7 +79,7 @@ object WorkspacePermissionHelper {
         legacyLauncher.launch(
           arrayOf(
             Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
           )
         )
       }
@@ -109,7 +103,7 @@ object WorkspacePermissionHelper {
    * Ensures [Manifest.permission.REQUEST_INSTALL_PACKAGES] is granted before installing an APK.
    *
    * @return `true` if the app can already request package installs, or `false` after prompting the
-   * user to grant the permission in system settings.
+   *   user to grant the permission in system settings.
    */
   @JvmStatic
   fun ensureInstallPackagesPermission(activity: Activity): Boolean {

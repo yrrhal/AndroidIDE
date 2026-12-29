@@ -23,15 +23,14 @@ import com.itsaky.androidide.app.configuration.IJdkDistributionProvider
 import com.itsaky.androidide.fragments.onboarding.JdkVersion
 import com.itsaky.androidide.fragments.onboarding.SdkVersion
 import com.itsaky.androidide.models.JdkDistribution
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class ToolchainSetupHelperTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private class FakeJdkDistributionProvider(
     override val installedDistributions: List<JdkDistribution>
@@ -49,13 +48,15 @@ class ToolchainSetupHelperTest {
   @Test
   fun `supportedVersions returns ARM-compatible versions in descending order`() {
     val aarch64Versions = SdkVersion.supportedVersions(CpuArch.AARCH64)
-    assertThat(aarch64Versions).containsExactly(
-      SdkVersion.SDK_34_0_4,
-      SdkVersion.SDK_34_0_3,
-      SdkVersion.SDK_34_0_1,
-      SdkVersion.SDK_34_0_0,
-      SdkVersion.SDK_33_0_1
-    ).inOrder()
+    assertThat(aarch64Versions)
+      .containsExactly(
+        SdkVersion.SDK_34_0_4,
+        SdkVersion.SDK_34_0_3,
+        SdkVersion.SDK_34_0_1,
+        SdkVersion.SDK_34_0_0,
+        SdkVersion.SDK_33_0_1,
+      )
+      .inOrder()
     assertThat(SdkVersion.latestSupported(CpuArch.AARCH64)).isEqualTo(SdkVersion.SDK_34_0_4)
 
     val armVersions = SdkVersion.supportedVersions(CpuArch.ARM)
@@ -66,7 +67,11 @@ class ToolchainSetupHelperTest {
   fun `isToolchainInstalled returns false when JDK or ANDROID_HOME is missing`() {
     val existingDir = tempFolder.newFolder("android-sdk")
     val missingDir = File(tempFolder.root, "missing-sdk")
-    val jdkDist = JdkDistribution("17.0.9", "/data/data/com.itsaky.androidide/files/usr/lib/jvm/java-17-openjdk")
+    val jdkDist =
+      JdkDistribution(
+        "17.0.9",
+        "/data/data/com.itsaky.androidide/files/usr/lib/jvm/java-17-openjdk",
+      )
 
     val emptyJdks = FakeJdkDistributionProvider(emptyList())
     val hasJdks = FakeJdkDistributionProvider(listOf(jdkDist))
@@ -79,36 +84,52 @@ class ToolchainSetupHelperTest {
 
   @Test
   fun `buildDefaultIdeSetupArguments selects latest arch-compatible SDK and default tools`() {
-    val args = ToolchainSetupHelper.buildDefaultIdeSetupArguments(
-      cpuArch = CpuArch.X86_64,
-      installDir = "/data/home"
-    )
+    val args =
+      ToolchainSetupHelper.buildDefaultIdeSetupArguments(
+        cpuArch = CpuArch.X86_64,
+        installDir = "/data/home",
+      )
 
-    assertThat(args.toList()).containsExactly(
-      "--install-dir", "/data/home",
-      "--sdk", "34.0.4",
-      "--jdk", "17",
-      "--assume-yes", "",
-      "--with-git", "",
-      "--with-openssh", ""
-    ).inOrder()
+    assertThat(args.toList())
+      .containsExactly(
+        "--install-dir",
+        "/data/home",
+        "--sdk",
+        "34.0.4",
+        "--jdk",
+        "17",
+        "--assume-yes",
+        "",
+        "--with-git",
+        "",
+        "--with-openssh",
+        "",
+      )
+      .inOrder()
   }
 
   @Test
   fun `buildIdeSetupArguments omits optional git and openssh flags when disabled`() {
-    val args = ToolchainSetupHelper.buildIdeSetupArguments(
-      sdkVersion = SdkVersion.SDK_34_0_3,
-      jdkVersion = JdkVersion.JDK_21,
-      installGit = false,
-      installOpenssh = false,
-      installDir = "/custom/home"
-    )
+    val args =
+      ToolchainSetupHelper.buildIdeSetupArguments(
+        sdkVersion = SdkVersion.SDK_34_0_3,
+        jdkVersion = JdkVersion.JDK_21,
+        installGit = false,
+        installOpenssh = false,
+        installDir = "/custom/home",
+      )
 
-    assertThat(args.toList()).containsExactly(
-      "--install-dir", "/custom/home",
-      "--sdk", "34.0.3",
-      "--jdk", "21",
-      "--assume-yes", ""
-    ).inOrder()
+    assertThat(args.toList())
+      .containsExactly(
+        "--install-dir",
+        "/custom/home",
+        "--sdk",
+        "34.0.3",
+        "--jdk",
+        "21",
+        "--assume-yes",
+        "",
+      )
+      .inOrder()
   }
 }

@@ -45,7 +45,7 @@ object ToolchainSetupHelper {
   @JvmStatic
   fun isToolchainInstalled(
     jdkProvider: IJdkDistributionProvider = IJdkDistributionProvider.getInstance(),
-    androidHome: File? = Environment.ANDROID_HOME
+    androidHome: File? = Environment.ANDROID_HOME,
   ): Boolean {
     return jdkProvider.installedDistributions.isNotEmpty() && androidHome?.exists() == true
   }
@@ -53,14 +53,14 @@ object ToolchainSetupHelper {
   @JvmStatic
   fun buildDefaultIdeSetupArguments(
     cpuArch: CpuArch = IDEBuildConfigProvider.getInstance().cpuArch,
-    installDir: String = Environment.HOME.absolutePath
+    installDir: String = Environment.HOME.absolutePath,
   ): Array<String> {
     return buildIdeSetupArguments(
       sdkVersion = SdkVersion.latestSupported(cpuArch),
       jdkVersion = JdkVersion.JDK_17,
       installGit = true,
       installOpenssh = true,
-      installDir = installDir
+      installDir = installDir,
     )
   }
 
@@ -70,7 +70,7 @@ object ToolchainSetupHelper {
     jdkVersion: JdkVersion,
     installGit: Boolean,
     installOpenssh: Boolean,
-    installDir: String = Environment.HOME.absolutePath
+    installDir: String = Environment.HOME.absolutePath,
   ): Array<String> {
     val args = mutableListOf<String>()
     args.setArgument(IdeSetupArgument.INSTALL_DIR, installDir)
@@ -90,7 +90,7 @@ object ToolchainSetupHelper {
   fun createIdeSetupIntent(
     context: Context,
     autoInstall: Boolean = true,
-    args: Array<String>? = if (autoInstall) buildDefaultIdeSetupArguments() else null
+    args: Array<String>? = if (autoInstall) buildDefaultIdeSetupArguments() else null,
   ): Intent {
     return Intent(context, TerminalActivity::class.java).apply {
       if (autoInstall && !args.isNullOrEmpty()) {
@@ -111,18 +111,13 @@ object ToolchainSetupHelper {
 
   @SuppressLint("PrivateResource")
   @JvmStatic
-  fun showCustomizeSetupDialog(
-    context: Context,
-    onLaunchSetup: (Intent) -> Unit
-  ) {
+  fun showCustomizeSetupDialog(context: Context, onLaunchSetup: (Intent) -> Unit) {
     val binding = LayoutOnboardngSetupConfigBinding.inflate(LayoutInflater.from(context))
     binding.apply {
       connectionInfoContainer.isVisible = false
 
       autoInstallSwitch.setOnCheckedChangeListener { button, isChecked ->
-        button.setText(
-          if (isChecked) string.action_auto_install else string.action_manual_install
-        )
+        button.setText(if (isChecked) string.action_auto_install else string.action_manual_install)
         sdkVersionLayout.isEnabled = isChecked
         jdkVersionLayout.isEnabled = isChecked
         installGit.isEnabled = isChecked
@@ -137,7 +132,7 @@ object ToolchainSetupHelper {
         ArrayAdapter(
           context,
           com.google.android.material.R.layout.m3_auto_complete_simple_item,
-          sdkVersions
+          sdkVersions,
         )
       )
 
@@ -147,16 +142,17 @@ object ToolchainSetupHelper {
         ArrayAdapter(
           context,
           com.google.android.material.R.layout.m3_auto_complete_simple_item,
-          jdkVersions
+          jdkVersions,
         )
       )
     }
 
     val padding = SizeUtils.dp2px(20f)
-    val container = ScrollView(context).apply {
-      setPadding(padding, padding / 2, padding, 0)
-      addView(binding.root)
-    }
+    val container =
+      ScrollView(context).apply {
+        setPadding(padding, padding / 2, padding, 0)
+        addView(binding.root)
+      }
 
     val builder = DialogUtils.newMaterialDialogBuilder(context)
     builder.setTitle(string.title_install_tools)
@@ -169,19 +165,21 @@ object ToolchainSetupHelper {
         return@setPositiveButton
       }
 
-      val intent = if (isAutoInstall) {
-        val selectedSdk = SdkVersion.fromDisplayName(binding.sdkVersion.text)
-        val selectedJdk = JdkVersion.fromDisplayName(binding.jdkVersion.text)
-        val args = buildIdeSetupArguments(
-          sdkVersion = selectedSdk,
-          jdkVersion = selectedJdk,
-          installGit = binding.installGit.isChecked,
-          installOpenssh = binding.installOpenssh.isChecked
-        )
-        createIdeSetupIntent(context, autoInstall = true, args = args)
-      } else {
-        createIdeSetupIntent(context, autoInstall = false)
-      }
+      val intent =
+        if (isAutoInstall) {
+          val selectedSdk = SdkVersion.fromDisplayName(binding.sdkVersion.text)
+          val selectedJdk = JdkVersion.fromDisplayName(binding.jdkVersion.text)
+          val args =
+            buildIdeSetupArguments(
+              sdkVersion = selectedSdk,
+              jdkVersion = selectedJdk,
+              installGit = binding.installGit.isChecked,
+              installOpenssh = binding.installOpenssh.isChecked,
+            )
+          createIdeSetupIntent(context, autoInstall = true, args = args)
+        } else {
+          createIdeSetupIntent(context, autoInstall = false)
+        }
 
       dialog.dismiss()
       onLaunchSetup(intent)

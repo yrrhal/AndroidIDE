@@ -62,28 +62,30 @@ class OnboardingActivity : AppIntro2() {
 
   private fun checkHardIncompatibility(): OnboardingInfoFragment? {
     if (!PackageUtils.isCurrentUserThePrimaryUser(this)) {
-      val errorMessage = getString(
-        string.bootstrap_error_not_primary_user_message,
-        MarkdownUtils.getMarkdownCodeForString(TermuxConstants.TERMUX_PREFIX_DIR_PATH, false)
-      )
+      val errorMessage =
+        getString(
+          string.bootstrap_error_not_primary_user_message,
+          MarkdownUtils.getMarkdownCodeForString(TermuxConstants.TERMUX_PREFIX_DIR_PATH, false),
+        )
       return OnboardingInfoFragment.newInstance(
         getString(string.title_unsupported_user),
         errorMessage,
         R.drawable.ic_alert,
-        ContextCompat.getColor(this, R.color.color_error)
+        ContextCompat.getColor(this, R.color.color_error),
       )
     }
 
     if (isInstalledOnSdCard()) {
-      val errorMessage = getString(
-        string.bootstrap_error_installed_on_portable_sd,
-        MarkdownUtils.getMarkdownCodeForString(TermuxConstants.TERMUX_PREFIX_DIR_PATH, false)
-      )
+      val errorMessage =
+        getString(
+          string.bootstrap_error_installed_on_portable_sd,
+          MarkdownUtils.getMarkdownCodeForString(TermuxConstants.TERMUX_PREFIX_DIR_PATH, false),
+        )
       return OnboardingInfoFragment.newInstance(
         getString(string.title_install_location_error),
         errorMessage,
         R.drawable.ic_alert,
-        ContextCompat.getColor(this, R.color.color_error)
+        ContextCompat.getColor(this, R.color.color_error),
       )
     }
 
@@ -94,10 +96,10 @@ class OnboardingActivity : AppIntro2() {
         getString(
           string.msg_unsupported_device,
           configProvider.cpuArch.abi,
-          configProvider.deviceArch.abi
+          configProvider.deviceArch.abi,
         ),
         R.drawable.ic_alert,
-        ContextCompat.getColor(this, R.color.color_error)
+        ContextCompat.getColor(this, R.color.color_error),
       )
     }
 
@@ -107,7 +109,7 @@ class OnboardingActivity : AppIntro2() {
   private fun isInstalledOnSdCard(): Boolean {
     // noinspection SdCardPath
     return PackageUtils.isAppInstalledOnExternalStorage(this) &&
-        TermuxConstants.TERMUX_FILES_DIR_PATH != filesDir.absolutePath
-      .replace("^/data/user/0/".toRegex(), "/data/data/")
+      TermuxConstants.TERMUX_FILES_DIR_PATH !=
+        filesDir.absolutePath.replace("^/data/user/0/".toRegex(), "/data/data/")
   }
 }
