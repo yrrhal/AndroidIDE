@@ -57,36 +57,27 @@ internal fun lookupUnqualifedResource(
 }
 
 internal fun findUnqualifiedResourceEntry(type: AaptResourceType, name: String): LookupResult? {
-  var resTable: IResourceTable? = null
-  var resGrp: IResourceGroup? = null
-  var resPck: IResourceTablePackage? = null
-  var resEntry: IResourceEntry? = null
-  for (t in module.getAllResourceTables()) {
-    val entries =
-      t.packages.mapNotNull {
-        if (it.name == SdkConstants.ANDROID_PKG) {
-          // Do not look in 'android' package
-          return@mapNotNull null
-        }
+  return findUnqualifiedResourceEntry(type, name, module.getAllResourceTables())
+}
 
-        val group = it.findGroup(type) ?: return@mapNotNull null
-        val entry = group.findEntry(name) ?: return@mapNotNull null
-        Triple(it, group, entry)
+internal fun findUnqualifiedResourceEntry(
+  type: AaptResourceType,
+  name: String,
+  tables: Iterable<IResourceTable>
+): LookupResult? {
+  for (table in tables) {
+    for (pck in table.packages) {
+      if (pck.name == SdkConstants.ANDROID_PKG) {
+        // Do not look in 'android' package
+        continue
       }
-    if (entries.isEmpty()) {
-      continue
+
+      val group = pck.findGroup(type) ?: continue
+      val entry = group.findEntry(name) ?: continue
+      return LookupResult(table, group, pck, entry)
     }
-    val result = entries.first()
-    resTable = t
-    resPck = result.first
-    resGrp = result.second
-    resEntry = result.third
-    break
   }
-  if (resTable == null) {
-    return null
-  }
-  return LookupResult(resTable, resGrp!!, resPck!!, resEntry!!)
+  return null
 }
 
 internal fun findQualifedResourceEntry(

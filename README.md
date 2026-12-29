@@ -42,10 +42,10 @@
 - [x] SDK Manager (Available via terminal).
 - [x] API information for classes and their members (since, removed, deprecated).
 - [x] Log reader (shows your app's logs in real-time)
-- [ ] Language servers
+- [x] Language servers
     - [x] Java
     - [x] XML
-    - [ ] Kotlin
+    - [x] Kotlin
 - [ ] UI Designer
     - [x] Layout inflater
     - [x] Resolve resource references

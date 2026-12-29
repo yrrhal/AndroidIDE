@@ -32,6 +32,7 @@ import com.itsaky.androidide.lsp.java.JavaLanguageServer
 import com.itsaky.androidide.lsp.java.R
 import com.itsaky.androidide.lsp.java.compiler.JavaCompilerService
 import com.itsaky.androidide.lsp.java.rewrite.Rewrite
+import com.itsaky.androidide.lsp.models.DiagnosticItem
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.ILogger
@@ -104,12 +105,31 @@ abstract class BaseJavaCodeAction : EditorActionItem {
     return requireLanguageServer().client
   }
 
-  protected fun ActionData.requireCompiler(): JavaCompilerService {
+  protected fun prepareDiagnostic(data: ActionData, diagnosticCode: String): DiagnosticItem? {
+    if (!visible || !data.hasRequiredData(DiagnosticItem::class.java)) {
+      markInvisible()
+      return null
+    }
+
+    val diagnostic = data[DiagnosticItem::class.java]!!
+    if (diagnosticCode != diagnostic.code) {
+      markInvisible()
+      return null
+    }
+
+    return diagnostic
+  }
+
+  protected fun ActionData.findCompiler(): JavaCompilerService? {
     val module =
       IProjectManager.getInstance().getWorkspace()?.findModuleForFile(requireFile(), false)
-    requireNotNull(module) {
+        ?: return null
+    return JavaCompilerProvider.get(module)
+  }
+
+  protected fun ActionData.requireCompiler(): JavaCompilerService {
+    return requireNotNull(findCompiler()) {
       "Cannot get compiler instance. Unable to find module for file: ${requireFile().name}"
     }
-    return JavaCompilerProvider.get(module)
   }
 }

@@ -17,6 +17,8 @@
 
 package com.itsaky.androidide.lsp.java.parser.ts
 
+import androidx.annotation.VisibleForTesting
+import com.google.common.hash.Hashing
 import com.itsaky.androidide.eventbus.events.file.FileDeletionEvent
 import com.itsaky.androidide.eventbus.events.file.FileRenameEvent
 import com.itsaky.androidide.lsp.java.parser.IJavaParser
@@ -37,12 +39,22 @@ import org.slf4j.LoggerFactory
 object TSJavaParser : IJavaParser<TSParseResult> {
 
   private val cache = TSParseCache(15) // cache 15 results at max
+  private val parserLock = Any()
 
+  @Volatile
   private var isClosed = false
-  private val parser = TSParser.create().also { it.language = TSLanguageJava.getInstance() }
+
+  @VisibleForTesting
+  internal var parserFactory: () -> TSParser = {
+    TSParser.create().also { it.language = TSLanguageJava.getInstance() }
+  }
+
+  private var parserInstance: TSParser? = null
+
+  private val parser: TSParser
     get() {
       check(!isClosed) { "${javaClass.simpleName} instance has been closed" }
-      return field
+      return parserInstance ?: parserFactory().also { parserInstance = it }
     }
 
   private val log = LoggerFactory.getLogger(TSJavaParser::class.java)
@@ -59,49 +71,107 @@ object TSJavaParser : IJavaParser<TSParseResult> {
   @Subscribe(threadMode = ThreadMode.ASYNC)
   fun onFileRenamed(event: FileRenameEvent) {
     synchronized(this.cache) {
-      val existing = this.cache.remove(event.file.toPath().toAbsolutePath().toUri())
-      if (existing != null) {
-        this.cache.put(event.newFile.toPath().toAbsolutePath().toUri(), existing)
-      }
+      // Remove the old URI entry rather than re-inserting it after remove() closes its tree.
+      this.cache.remove(event.file.toPath().toAbsolutePath().toUri())
     }
   }
 
   override fun parse(file: JavaFileObject): TSParseResult {
+    return withParseResult(file) { it }
+  }
+
+  /**
+   * Parses (or retrieves from cache) the given [file] and invokes [action] while synchronizing
+   * against cache eviction/removal so the borrowed [TSParseResult.tree] remains live for the
+   * entire duration of [action].
+   */
+  fun <R> withParseResult(
+    file: JavaFileObject,
+    content: CharSequence? = null,
+    action: (TSParseResult) -> R
+  ): R {
     check(file.kind == JavaFileObject.Kind.SOURCE) { "File must a source file object" }
 
+    val sourceContent = content ?: file.getCharContent(false)
+    val contentHash = computeContentHash(sourceContent)
+    val uri = file.toUri()
+    val lastModified = file.lastModified
+
     synchronized(this.cache) {
-      val result = this.cache[file.toUri()]
+      check(!isClosed) { "${javaClass.simpleName} instance has been closed" }
+      val result = this.cache[uri]
       if (result != null) {
-        if (result.fileModified == file.lastModified) {
-          // cache hit and cache modified == file modified
+        if (result.fileModified == lastModified && result.contentHash == contentHash) {
+          // cache hit and both modification timestamp and content hash match
           log.info("Using cached parse tree")
-          return result
+          return action(result)
         }
-        // cache hit, but cache modified != file modified
-        // need to reparse
+        // cache hit, but modified timestamp or content hash differs; need to reparse
       }
     }
 
-    parser.reset()
-    val watch = StopWatch("[TreeSitter] Parsing")
-    val content = file.getCharContent(false).toString()
-    if (parser.isParsing) {
-      parser.requestCancellationAndWait()
+    val parseTree = synchronized(this.parserLock) {
+      val currentParser = this.parser
+      currentParser.reset()
+      val watch = StopWatch("[TreeSitter] Parsing")
+      if (currentParser.isParsing) {
+        currentParser.requestCancellationAndWait()
+      }
+      val tree = currentParser.parseString(sourceContent.toString())
+      watch.log()
+      tree
     }
-    val parseTree = parser.parseString(content)
-    watch.log()
 
-    val result = TSParseResult(file, parseTree)
+    val result = TSParseResult(uri, lastModified, contentHash, parseTree)
 
-    synchronized(this.cache) { this.cache.put(result.uri, result) }
-
-    return result
+    synchronized(this.cache) {
+      if (isClosed) {
+        result.closeInternal()
+        throw IllegalStateException("${javaClass.simpleName} instance has been closed")
+      }
+      this.cache.put(result.uri, result)
+      return action(result)
+    }
   }
 
   override fun close() {
-    synchronized(this.cache) { this.cache.evictAll() }
-    parser.close()
-    EventBus.getDefault().unregister(this)
-    isClosed = true
+    synchronized(this.cache) {
+      if (isClosed) {
+        return
+      }
+      isClosed = true
+      this.cache.evictAll()
+    }
+    synchronized(this.parserLock) {
+      parserInstance?.close()
+      parserInstance = null
+    }
+    if (EventBus.getDefault().isRegistered(this)) {
+      EventBus.getDefault().unregister(this)
+    }
+  }
+
+  internal fun computeContentHash(content: CharSequence): String {
+    return Hashing.murmur3_128().hashUnencodedChars(content).toString()
+  }
+
+  @VisibleForTesting
+  internal fun resetForTesting(
+    factory: () -> TSParser = {
+      TSParser.create().also { it.language = TSLanguageJava.getInstance() }
+    }
+  ) {
+    synchronized(this.cache) {
+      this.cache.evictAll()
+      isClosed = false
+    }
+    synchronized(this.parserLock) {
+      parserInstance?.close()
+      parserInstance = null
+      parserFactory = factory
+    }
+    if (!EventBus.getDefault().isRegistered(this)) {
+      EventBus.getDefault().register(this)
+    }
   }
 }

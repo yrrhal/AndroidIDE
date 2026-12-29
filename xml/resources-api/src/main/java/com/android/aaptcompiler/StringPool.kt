@@ -65,6 +65,8 @@ class StringPool {
   }
 
   class Ref (internal val entry: Entry) {
+    private var released = false
+
     init {
       ++entry.ref
     }
@@ -75,6 +77,15 @@ class StringPool {
     fun index(): Int = entry.pool.styles.size + entry.index
 
     fun context(): Context = entry.context
+
+    fun release() {
+      if (!released) {
+        released = true
+        if (entry.ref > 0) {
+          --entry.ref
+        }
+      }
+    }
   }
 
   class Span(val name: Ref, var firstChar: Int, var lastChar: Int = firstChar) {
@@ -89,6 +100,11 @@ class StringPool {
   }
 
   class StyleRef(internal val styleEntry: StyleEntry) {
+    private var released = false
+
+    init {
+      ++styleEntry.ref
+    }
 
     fun value(): String = styleEntry.value
 
@@ -96,6 +112,18 @@ class StringPool {
     fun index(): Int = styleEntry.index
 
     fun spans(): List<Span> = styleEntry.spans
+
+    fun release() {
+      if (!released) {
+        released = true
+        if (styleEntry.ref > 0) {
+          --styleEntry.ref
+        }
+        for (span in styleEntry.spans) {
+          span.name.release()
+        }
+      }
+    }
   }
 
   class Entry(val value: String, val context: Context) {
@@ -191,6 +219,25 @@ class StringPool {
   fun sort(comparator: Comparator<Context>? = null) {
     sortEntries(comparator)
     sortStyles(comparator)
+    reAssignIndices()
+  }
+
+  fun prune() {
+    val stringIterator = strings.iterator()
+    while (stringIterator.hasNext()) {
+      val entry = stringIterator.next()
+      if (entry.ref <= 0) {
+        stringIterator.remove()
+        indexedStrings[entry.value]?.let { list ->
+          list.remove(entry)
+          if (list.isEmpty()) {
+            indexedStrings.remove(entry.value)
+          }
+        }
+      }
+    }
+
+    styles.removeAll { it.ref <= 0 }
     reAssignIndices()
   }
 

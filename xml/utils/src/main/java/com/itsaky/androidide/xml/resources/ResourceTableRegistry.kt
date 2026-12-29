@@ -86,6 +86,48 @@ interface ResourceTableRegistry : XmlRegistry<IResourceTable> {
   fun removeTable(packageName: String)
 
   /**
+   * Incrementally updates the resource table for [packageName] by re-parsing only [file]
+   * (an XML file under a `values` or `values-*` resource directory) and atomically publishing
+   * a freshly assembled resource table.
+   *
+   * @param packageName The package name for the resource table.
+   * @param file The modified, created, or deleted values XML file.
+   * @param resDirs The resource directories for this package, used if no table is cached yet.
+   */
+  fun updateResourceFile(
+    packageName: String,
+    file: File,
+    vararg resDirs: File
+  ): IResourceTable? = forPackage(packageName, *resDirs)
+
+  /**
+   * Refreshes cached non-values file references for [packageName] without re-parsing values XML
+   * files, and atomically publishes a freshly assembled resource table.
+   *
+   * @param packageName The package name for the resource table.
+   * @param resDirs The resource directories for this package.
+   */
+  fun updateFileReferences(
+    packageName: String,
+    vararg resDirs: File
+  ): IResourceTable? = forPackage(packageName, *resDirs)
+
+  /**
+   * Rebuilds the resource table for [packageName] off-map and atomically publishes the updated
+   * table without evicting the previous entry first.
+   *
+   * @param packageName The package name for the resource table.
+   * @param resDirs The resource directories for this package.
+   */
+  fun refreshPackage(
+    packageName: String,
+    vararg resDirs: File
+  ): IResourceTable? {
+    removeTable(packageName)
+    return forPackage(packageName, *resDirs)
+  }
+
+  /**
    * Get the resource group which corresponds to the attributes for `AndroidManifest.xml`.
    *
    * @return The [ResourceGroup] or null if not found or not available.
