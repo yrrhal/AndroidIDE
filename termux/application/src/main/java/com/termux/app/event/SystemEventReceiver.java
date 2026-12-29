@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import com.termux.shared.data.IntentUtils;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxUtils;
@@ -79,7 +80,12 @@ public class SystemEventReceiver extends BroadcastReceiver {
     intentFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
     intentFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
     intentFilter.addDataScheme("package");
-    context.registerReceiver(getInstance(), intentFilter);
+    ContextCompat.registerReceiver(
+        context,
+        getInstance(),
+        intentFilter,
+        ContextCompat.RECEIVER_NOT_EXPORTED
+    );
   }
 
   public synchronized static void unregisterPackageUpdateEvents(@NonNull Context context) {

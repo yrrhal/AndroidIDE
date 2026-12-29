@@ -22,9 +22,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.text.TextUtils
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import com.blankj.utilcode.util.ResourceUtils
 import com.blankj.utilcode.util.ZipUtils
 import com.itsaky.androidide.BuildConfig
@@ -142,7 +145,18 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     @Suppress("SameParameterValue") isProgress: Boolean) {
     log.info("Showing notification to user...")
     createNotificationChannels()
-    startForeground(NOTIFICATION_ID, buildNotification(message, isProgress))
+    val foregroundServiceType =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+      } else {
+        0
+      }
+    ServiceCompat.startForeground(
+      this,
+      NOTIFICATION_ID,
+      buildNotification(message, isProgress),
+      foregroundServiceType
+    )
   }
 
   private fun createNotificationChannels() {
@@ -158,7 +172,12 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     val ticker = getString(R.string.title_gradle_service_notification_ticker)
     val title = getString(R.string.title_gradle_service_notification)
     val launch = packageManager.getLaunchIntentForPackage(BuildConfig.APPLICATION_ID)
-    val intent = PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT)
+    val intent = PendingIntent.getActivity(
+      this,
+      0,
+      launch,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
     val builder = Notification.Builder(this, BaseApplication.NOTIFICATION_GRADLE_BUILD_SERVICE)
       .setSmallIcon(R.drawable.ic_launcher_notification).setTicker(ticker)
       .setWhen(System.currentTimeMillis()).setContentTitle(title).setContentText(message)
