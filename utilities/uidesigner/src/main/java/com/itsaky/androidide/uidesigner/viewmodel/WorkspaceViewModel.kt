@@ -20,6 +20,7 @@ package com.itsaky.androidide.uidesigner.viewmodel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import com.itsaky.androidide.uidesigner.models.UiAttribute
+import com.itsaky.androidide.uidesigner.models.UiViewGroup
 import com.itsaky.androidide.uidesigner.undo.UndoManager
 import java.io.File
 
@@ -34,6 +35,7 @@ internal class WorkspaceViewModel : ViewModel() {
   internal val _currentDestination = MutableLiveData(0)
   internal val _layoutHasError = MutableLiveData(false)
   private val _file = MutableLiveData<File>()
+  internal var pendingInsertTarget: UiViewGroup? = null
 
   companion object {
     const val SCREEN_WORKSPACE = 0

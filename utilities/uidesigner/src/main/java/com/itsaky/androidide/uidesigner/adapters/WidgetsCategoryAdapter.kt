@@ -21,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.itsaky.androidide.inflater.models.UiWidget
 import com.itsaky.androidide.uidesigner.adapters.WidgetsCategoryAdapter.VH
 import com.itsaky.androidide.uidesigner.databinding.LayoutUiWidgetsCategoryBinding
 import com.itsaky.androidide.uidesigner.models.UiWidgetCategory
@@ -29,7 +30,8 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 /** @author Akash Yadav */
 internal class WidgetsCategoryAdapter(
   categories: List<UiWidgetCategory>,
-  private val viewModel: WorkspaceViewModel
+  private val viewModel: WorkspaceViewModel,
+  private val onWidgetClick: ((UiWidget) -> Unit)? = null
 ) : RecyclerView.Adapter<VH>() {
 
   private val categories =
@@ -62,7 +64,7 @@ internal class WidgetsCategoryAdapter(
     val category = categories[position]
     binding.name.setText(category.label)
 
-    binding.widgets.adapter = WidgetsItemAdapter(category.widgets, viewModel)
+    binding.widgets.adapter = WidgetsItemAdapter(category.widgets, viewModel, onWidgetClick)
 
     holder.updateExpandedState(category.isExpanded)
 
