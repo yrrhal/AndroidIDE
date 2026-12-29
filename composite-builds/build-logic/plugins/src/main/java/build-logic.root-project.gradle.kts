@@ -15,15 +15,46 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import com.itsaky.androidide.build.config.CI
+import com.itsaky.androidide.build.config.FDroidConfig
 import com.itsaky.androidide.plugins.tasks.VerifyLocalizationTask
 
-require(project == rootProject) {
-  "This script must be apply to the root project."
+require(project == rootProject) { "This script must be apply to the root project." }
+
+FDroidConfig.load(project)
+
+tasks.register("installGitHooks") {
+  group = "git hooks"
+  description = "Configures Git to run the tracked pre-commit formatting hook."
+
+  onlyIf { CI.isGitRepo && !FDroidConfig.isFDroidBuild }
+
+  doLast {
+    val hooksDir = rootProject.file("scripts/git-hooks")
+    val preCommitHook = hooksDir.resolve("pre-commit")
+    check(preCommitHook.isFile) {
+      "Expected pre-commit hook script at ${preCommitHook.absolutePath}"
+    }
+
+    preCommitHook.setExecutable(true, false)
+
+    val process =
+      ProcessBuilder("git", "config", "core.hooksPath", "scripts/git-hooks")
+        .directory(rootProject.rootDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().readText().trim()
+    val exitCode = process.waitFor()
+    check(exitCode == 0) { "Failed to configure Git core.hooksPath (exit code $exitCode): $output" }
+
+    logger.lifecycle("Configured Git hooks path to scripts/git-hooks")
+  }
 }
 
 tasks.register<VerifyLocalizationTask>("verifyLocalization") {
   group = "verification"
-  description = "Verifies crowdin.yml paths, format placeholders, missing keys, and locale completeness."
+  description =
+    "Verifies crowdin.yml paths, format placeholders, missing keys, and locale completeness."
 
   repoRootDir.set(rootProject.layout.projectDirectory)
   crowdinConfigFile.set(rootProject.layout.projectDirectory.file("crowdin.yml"))
@@ -78,10 +109,7 @@ tasks.register<VerifyLocalizationTask>("verifyLocalization") {
 
 tasks.register("lintLocalization") {
   group = "verification"
-  description = "Runs targeted localization and RTL Android Lint checks across core:app, utilities:flashbar, and termux:shared."
-  dependsOn(
-    ":core:app:lintDebug",
-    ":utilities:flashbar:lintDebug",
-    ":termux:shared:lintDebug"
-  )
+  description =
+    "Runs targeted localization and RTL Android Lint checks across core:app, utilities:flashbar, and termux:shared."
+  dependsOn(":core:app:lintDebug", ":utilities:flashbar:lintDebug", ":termux:shared:lintDebug")
 }

@@ -33,7 +33,9 @@ class TSParseCache(maxSize: Int) : LruCache<URI, TSParseResult>(maxSize) {
     oldValue: TSParseResult,
     newValue: TSParseResult?
   ) {
-    // Release the tree instance
-    oldValue.tree.close()
+    if (oldValue !== newValue) {
+      // Release the tree instance owned exclusively by this cache
+      oldValue.closeInternal()
+    }
   }
 }

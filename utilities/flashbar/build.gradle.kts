@@ -55,4 +55,8 @@ dependencies {
   implementation(libs.google.material)
 
   implementation(projects.core.resources)
+
+  testImplementation(libs.tests.junit)
+  testImplementation(libs.tests.google.truth)
+  testImplementation(libs.tests.robolectric)
 }

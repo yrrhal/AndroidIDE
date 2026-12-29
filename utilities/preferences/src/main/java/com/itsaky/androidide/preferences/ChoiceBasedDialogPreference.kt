@@ -40,6 +40,7 @@ abstract class ChoiceBasedDialogPreference : DialogPreference(), PreferenceChoic
     dialog.setPositiveButton(android.R.string.ok) { dialogInterface, _ ->
       dialogInterface.dismiss()
       onChoicesConfirmed(preference, choices)
+      updateSummary(preference)
     }
 
     dialog.setNegativeButton(android.R.string.cancel) { dialogInterface, _ ->
