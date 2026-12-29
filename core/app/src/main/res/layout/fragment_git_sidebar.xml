@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~  This file is part of AndroidIDE.
+  ~
+  ~  AndroidIDE is free software: you can redistribute it and/or modify
+  ~  it under the terms of the GNU General Public License as published by
+  ~  the Free Software Foundation, either version 3 of the License, or
+  ~  (at your option) any later version.
+  ~
+  ~  AndroidIDE is distributed in the hope that it will be useful,
+  ~  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~  GNU General Public License for more details.
+  ~
+  ~  You should have received a copy of the GNU General Public License
+  ~   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
+  -->
+
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/branch_button"
+    style="@style/Widget.Material3.Button.TonalButton.Icon"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="4dp"
+    android:layout_marginEnd="6dp"
+    android:ellipsize="end"
+    android:maxLines="1"
+    app:icon="@drawable/ic_git"
+    app:iconGravity="textStart"
+    app:layout_constraintEnd_toStartOf="@id/refresh_button"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toTopOf="parent"
+    tools:text="main" />
+
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/refresh_button"
+    style="@style/Widget.Material3.Button.IconButton.Outlined"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="12dp"
+    android:contentDescription="@string/git_refresh"
+    app:icon="@drawable/ic_sync"
+    app:layout_constraintBottom_toBottomOf="@id/branch_button"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintTop_toTopOf="@id/branch_button" />
+
+  <LinearLayout
+    android:id="@+id/sync_actions"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="6dp"
+    android:layout_marginEnd="12dp"
+    android:orientation="horizontal"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/branch_button">
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/fetch_button"
+      style="@style/Widget.Material3.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="4dp"
+      android:layout_weight="1"
+      android:insetTop="2dp"
+      android:insetBottom="2dp"
+      android:maxLines="1"
+      android:minWidth="0dp"
+      android:paddingStart="6dp"
+      android:paddingEnd="6dp"
+      android:text="@string/git_fetch"
+      android:textSize="12sp" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/pull_button"
+      style="@style/Widget.Material3.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="4dp"
+      android:layout_marginEnd="4dp"
+      android:layout_weight="1"
+      android:insetTop="2dp"
+      android:insetBottom="2dp"
+      android:maxLines="1"
+      android:minWidth="0dp"
+      android:paddingStart="6dp"
+      android:paddingEnd="6dp"
+      android:text="@string/git_pull"
+      android:textSize="12sp" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/push_button"
+      style="@style/Widget.Material3.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="4dp"
+      android:layout_weight="1"
+      android:insetTop="2dp"
+      android:insetBottom="2dp"
+      android:maxLines="1"
+      android:minWidth="0dp"
+      android:paddingStart="6dp"
+      android:paddingEnd="6dp"
+      android:text="@string/git_push"
+      android:textSize="12sp" />
+
+  </LinearLayout>
+
+  <com.google.android.material.progressindicator.LinearProgressIndicator
+    android:id="@+id/loading_indicator"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:indeterminate="true"
+    android:visibility="gone"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/sync_actions" />
+
+  <androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/status_list"
+    android:layout_width="0dp"
+    android:layout_height="0dp"
+    android:layout_marginTop="4dp"
+    android:clipToPadding="false"
+    android:paddingBottom="8dp"
+    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+    app:layout_constraintBottom_toTopOf="@id/commit_container"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/loading_indicator"
+    tools:listitem="@layout/layout_git_status_item" />
+
+  <LinearLayout
+    android:id="@+id/commit_container"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent">
+
+    <com.google.android.material.textfield.TextInputLayout
+      android:id="@+id/commit_message_layout"
+      style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:hint="@string/git_commit_message_hint">
+
+      <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/commit_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="top|start"
+        android:inputType="textMultiLine|textCapSentences"
+        android:maxLines="3"
+        android:minLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/commit_button"
+      style="@style/Widget.Material3.Button.Icon"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:text="@string/git_commit"
+      app:icon="@drawable/ic_ok"
+      app:iconGravity="textStart" />
+
+  </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

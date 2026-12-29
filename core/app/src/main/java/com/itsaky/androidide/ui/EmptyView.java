@@ -29,12 +29,15 @@ import android.view.View;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import com.google.android.material.button.MaterialButton;
 import com.itsaky.androidide.R;
 import com.itsaky.androidide.utils.ResourceUtilsKt;
 
 public class EmptyView extends RelativeLayout {
 
   private static final int MESSAGE_TEXTVIEW = View.generateViewId();
+  private static final int ACTION_BUTTON = View.generateViewId();
 
   private CharSequence message = null;
 
@@ -71,6 +74,34 @@ public class EmptyView extends RelativeLayout {
     params.addRule(CENTER_IN_PARENT);
 
     addView(text, params);
+
+    MaterialButton actionButton = new MaterialButton(getContext());
+    actionButton.setId(ACTION_BUTTON);
+    actionButton.setVisibility(View.GONE);
+
+    LayoutParams buttonParams = new LayoutParams(-2, -2);
+    buttonParams.addRule(BELOW, MESSAGE_TEXTVIEW);
+    buttonParams.addRule(CENTER_HORIZONTAL);
+    buttonParams.topMargin = (int) TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
+
+    addView(actionButton, buttonParams);
+  }
+
+  public void setAction(@Nullable CharSequence label, @Nullable OnClickListener listener) {
+    final MaterialButton button = findViewById(ACTION_BUTTON);
+    if (button == null) {
+      return;
+    }
+
+    if (TextUtils.isEmpty(label) || listener == null) {
+      button.setVisibility(View.GONE);
+      button.setOnClickListener(null);
+    } else {
+      button.setText(label);
+      button.setOnClickListener(listener);
+      button.setVisibility(View.VISIBLE);
+    }
   }
 
   public void setMessage(CharSequence message) {
