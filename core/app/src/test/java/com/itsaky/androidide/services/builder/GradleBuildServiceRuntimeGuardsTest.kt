@@ -18,13 +18,17 @@
 package com.itsaky.androidide.services.builder
 
 import android.app.Application
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.itsaky.androidide.tooling.api.messages.result.BuildInfo
+import com.itsaky.androidide.tooling.api.messages.result.BuildResult
 import com.termux.app.TermuxService
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,32 +50,40 @@ class GradleBuildServiceRuntimeGuardsTest {
     assertThat(packageInfo.requestedPermissions?.toList())
       .contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE")
 
-    val gradleServiceInfo =
-      pm.getServiceInfo(ComponentName(app, GradleBuildService::class.java), 0)
+    val gradleServiceInfo = pm.getServiceInfo(ComponentName(app, GradleBuildService::class.java), 0)
     assertThat(gradleServiceInfo.foregroundServiceType)
       .isEqualTo(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
 
-    val termuxServiceInfo =
-      pm.getServiceInfo(ComponentName(app, TermuxService::class.java), 0)
+    val termuxServiceInfo = pm.getServiceInfo(ComponentName(app, TermuxService::class.java), 0)
     assertThat(termuxServiceInfo.foregroundServiceType)
       .isEqualTo(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
   }
 
   @Test
-  fun `GradleBuildService starts foreground with immutable notification PendingIntent`() {
+  fun `GradleBuildService stays out of foreground on create and promotes with immutable PendingIntent during active build`() {
     val controller = Robolectric.buildService(GradleBuildService::class.java).create()
     val service = controller.get()
     try {
+      service.onBind(Intent())
       val shadowService = shadowOf(service)
+      assertThat(shadowService.lastForegroundNotification).isNull()
+
+      service.prepareBuild(BuildInfo(listOf(":app:assembleDebug")))
+
       val notification = shadowService.lastForegroundNotification
       assertThat(notification).isNotNull()
       assertThat(notification.contentIntent).isNotNull()
+      assertThat(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)).isTrue()
 
       val shadowPendingIntent = shadowOf(notification.contentIntent)
       assertThat(shadowPendingIntent.flags and PendingIntent.FLAG_IMMUTABLE)
         .isEqualTo(PendingIntent.FLAG_IMMUTABLE)
       assertThat(shadowPendingIntent.flags and PendingIntent.FLAG_UPDATE_CURRENT)
         .isEqualTo(PendingIntent.FLAG_UPDATE_CURRENT)
+
+      service.onBuildSuccessful(BuildResult(listOf(":app:assembleDebug")))
+      assertThat(shadowService.isForegroundStopped).isTrue()
+      assertThat(shadowService.notificationShouldRemoved).isTrue()
     } finally {
       controller.destroy()
     }

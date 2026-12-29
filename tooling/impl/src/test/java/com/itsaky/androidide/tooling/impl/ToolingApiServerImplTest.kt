@@ -32,11 +32,18 @@ import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import java.lang.reflect.Field
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.gradle.tooling.BuildLauncher
 import org.gradle.tooling.CancellationToken
 import org.gradle.tooling.CancellationTokenSource
 import org.gradle.tooling.GradleConnector
 import org.gradle.tooling.ProjectConnection
+import org.gradle.tooling.internal.consumer.DefaultGradleConnector
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -44,18 +51,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
-import java.lang.reflect.Field
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(JUnit4::class)
 class ToolingApiServerImplTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var server: ToolingApiServerImpl
   private lateinit var client: IToolingApiClient
@@ -66,8 +66,7 @@ class ToolingApiServerImplTest {
     client = mockk(relaxed = true)
     every { client.checkGradleWrapperAvailability() } returns
       CompletableFuture.completedFuture(GradleWrapperCheckResult(true))
-    every { client.getBuildArguments() } returns
-      CompletableFuture.completedFuture(emptyList())
+    every { client.getBuildArguments() } returns CompletableFuture.completedFuture(emptyList())
     Main.client = client
     server.connect(client)
   }
@@ -97,7 +96,8 @@ class ToolingApiServerImplTest {
     mockkConstructor(RootModelBuilder::class)
     every { anyConstructed<RootModelBuilder>().build(any()) } throws RuntimeException("sync boom")
 
-    val result = server.initialize(InitializeProjectParams(projectDir.absolutePath)).get(10, TimeUnit.SECONDS)
+    val result =
+      server.initialize(InitializeProjectParams(projectDir.absolutePath)).get(10, TimeUnit.SECONDS)
 
     assertThat(result.isSuccessful).isFalse()
     assertThat(result.failure).isEqualTo(TaskExecutionResult.Failure.UNKNOWN)
@@ -118,7 +118,12 @@ class ToolingApiServerImplTest {
     every { launcher.setStandardOutput(any()) } returns launcher
     every { launcher.setStandardError(any()) } returns launcher
     every { launcher.withCancellationToken(any()) } returns launcher
-    every { launcher.addProgressListener(any<org.gradle.tooling.events.ProgressListener>(), any<Set<org.gradle.tooling.events.OperationType>>()) } returns launcher
+    every {
+      launcher.addProgressListener(
+        any<org.gradle.tooling.events.ProgressListener>(),
+        any<Set<org.gradle.tooling.events.OperationType>>(),
+      )
+    } returns launcher
     every { launcher.withArguments(any<Iterable<String>>()) } returns launcher
     every { launcher.run() } throws RuntimeException("task failed")
 
@@ -128,8 +133,10 @@ class ToolingApiServerImplTest {
     setPrivateField(server, "isInitialized", true)
     setPrivateField(server, "connection", connection)
 
-    val result = server.executeTasks(TaskExecutionMessage(listOf(":app:assembleDebug")))
-      .get(10, TimeUnit.SECONDS)
+    val result =
+      server
+        .executeTasks(TaskExecutionMessage(listOf(":app:assembleDebug")))
+        .get(10, TimeUnit.SECONDS)
 
     assertThat(result.isSuccessful).isFalse()
     assertThat(result.failure).isEqualTo(TaskExecutionResult.Failure.UNKNOWN)
@@ -140,11 +147,12 @@ class ToolingApiServerImplTest {
   fun `concurrent cancelCurrentBuild calls never throw NPE and cancel token once`() {
     val cancelCalls = AtomicInteger(0)
     val tokenSource = mockk<CancellationTokenSource>()
-    every { tokenSource.cancel() } answers {
-      Thread.sleep(20)
-      cancelCalls.incrementAndGet()
-      Unit
-    }
+    every { tokenSource.cancel() } answers
+      {
+        Thread.sleep(20)
+        cancelCalls.incrementAndGet()
+        Unit
+      }
 
     setPrivateField(server, "_buildCancellationToken", tokenSource)
 
@@ -154,22 +162,24 @@ class ToolingApiServerImplTest {
     val executor = Executors.newFixedThreadPool(threads)
 
     try {
-      val futures = (0 until threads).map {
-        executor.submit<com.itsaky.androidide.tooling.api.messages.result.BuildCancellationRequestResult> {
-          readyLatch.countDown()
-          startLatch.await(5, TimeUnit.SECONDS)
-          server.cancelCurrentBuild().get(10, TimeUnit.SECONDS)
+      val futures =
+        (0 until threads).map {
+          executor.submit<
+            com.itsaky.androidide.tooling.api.messages.result.BuildCancellationRequestResult
+          > {
+            readyLatch.countDown()
+            startLatch.await(5, TimeUnit.SECONDS)
+            server.cancelCurrentBuild().get(10, TimeUnit.SECONDS)
+          }
         }
-      }
 
       assertThat(readyLatch.await(5, TimeUnit.SECONDS)).isTrue()
       startLatch.countDown()
 
       val results = futures.map { it.get(10, TimeUnit.SECONDS) }
       val enqueuedCount = results.count { it.wasEnqueued }
-      val noBuildCount = results.count {
-        !it.wasEnqueued && it.failureReason == Reason.NO_RUNNING_BUILD
-      }
+      val noBuildCount =
+        results.count { !it.wasEnqueued && it.failureReason == Reason.NO_RUNNING_BUILD }
 
       assertThat(enqueuedCount).isEqualTo(1)
       assertThat(noBuildCount).isEqualTo(threads - 1)
@@ -206,6 +216,38 @@ class ToolingApiServerImplTest {
 
     verify(exactly = 1) { firstToken.cancel() }
     verify(exactly = 1) { secondToken.cancel() }
+  }
+
+  @Test
+  fun `initialize configures DefaultGradleConnector daemonMaxIdleTime`() {
+    val projectDir = tempFolder.newFolder("idle-timeout-project")
+    val connector = mockk<DefaultGradleConnector>(relaxed = true)
+    val connection = mockk<ProjectConnection>(relaxed = true)
+    val tokenSource = mockk<CancellationTokenSource>(relaxed = true)
+    val token = mockk<CancellationToken>(relaxed = true)
+
+    every { tokenSource.token() } returns token
+    every { connector.forProjectDirectory(projectDir) } returns connector
+    every { connector.daemonMaxIdleTime(any(), any()) } returns connector
+    every { connector.connect() } returns connection
+
+    mockkStatic(GradleConnector::class)
+    every { GradleConnector.newConnector() } returns connector
+    every { GradleConnector.newCancellationTokenSource() } returns tokenSource
+
+    mockkConstructor(RootModelBuilder::class)
+    every { anyConstructed<RootModelBuilder>().build(any()) } returns ProjectImpl()
+
+    val result =
+      server.initialize(InitializeProjectParams(projectDir.absolutePath)).get(10, TimeUnit.SECONDS)
+
+    assertThat(result.isSuccessful).isTrue()
+    verify(exactly = 1) {
+      connector.daemonMaxIdleTime(
+        ToolingApiServerImpl.DAEMON_MAX_IDLE_TIME_MINUTES,
+        TimeUnit.MINUTES,
+      )
+    }
   }
 
   private fun getCancellationTokenField(target: ToolingApiServerImpl): CancellationTokenSource? {
