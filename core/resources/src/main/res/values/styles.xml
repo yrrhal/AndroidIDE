@@ -55,7 +55,7 @@
   </style>
 
   <style name="TextAppearance.AndroidIDE.BodySmall" parent="TextAppearance.Material3.BodySmall">
-    <item name="android:textColor">@color/material_on_background_disabled</item>
+    <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
   </style>
 
   <style name="AppTheme.Splash" parent="Theme.SplashScreen">

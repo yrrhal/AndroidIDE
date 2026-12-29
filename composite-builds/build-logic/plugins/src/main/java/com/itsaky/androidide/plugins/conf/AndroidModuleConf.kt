@@ -28,6 +28,7 @@ import com.itsaky.androidide.build.config.FDroidConfig
 import com.itsaky.androidide.build.config.isFDroidBuild
 import com.itsaky.androidide.build.config.projectVersionCode
 import com.itsaky.androidide.plugins.NoDesugarPlugin
+import com.itsaky.androidide.plugins.tasks.CheckThemeResourcesTask
 import com.itsaky.androidide.plugins.util.SdkUtils.getAndroidJar
 import org.gradle.api.Project
 import org.gradle.api.artifacts.MinimalExternalModuleDependency
@@ -66,6 +67,7 @@ fun Project.configureAndroidModule(
   extensions.getByType(CommonExtension::class.java).run {
     lint {
       checkDependencies = true
+      enable.add("ContentDescription")
     }
 
     packaging {
@@ -184,6 +186,24 @@ fun Project.configureAndroidModule(
 
     buildFeatures.viewBinding = true
     buildFeatures.buildConfig = true
+  }
+
+  val checkThemeResourcesTask = tasks.register(
+    "checkThemeResources",
+    CheckThemeResourcesTask::class.java
+  ) {
+    group = "verification"
+    description = "Checks layouts and monochrome vector drawables for hardcoded white colors and missing icon button contentDescription."
+    val mainResDir = file("src/main/res")
+    if (mainResDir.exists()) {
+      resDir.set(mainResDir)
+    }
+  }
+
+  if (!project.path.startsWith(":termux:")) {
+    tasks.matching { it.name == "check" }.configureEach {
+      dependsOn(checkThemeResourcesTask)
+    }
   }
 }
 

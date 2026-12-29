@@ -1,0 +1,30 @@
+name: Set up JDK and Gradle
+description: Sets up JDK 17, makes ./gradlew executable, and configures Gradle with caching via gradle/actions/setup-gradle@v4.
+
+inputs:
+  java-version:
+    description: 'Java version to set up'
+    required: false
+    default: '17'
+  distribution:
+    description: 'Java distribution to set up'
+    required: false
+    default: 'adopt'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK ${{ inputs.java-version }}
+      uses: actions/setup-java@v4
+      with:
+        java-version: ${{ inputs.java-version }}
+        distribution: ${{ inputs.distribution }}
+
+    - name: Change Gradle wrapper permissions
+      shell: bash
+      run: chmod +x ./gradlew
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/indexing' || startsWith(github.ref, 'refs/heads/release/'))) }}

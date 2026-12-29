@@ -96,6 +96,7 @@
       android:layout_marginBottom="0dp"
       android:contentDescription="@string/title_retry_build"
       android:src="@drawable/ic_sync"
+      android:tooltipText="@string/title_retry_build"
       android:visibility="gone" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -106,14 +107,18 @@
       android:layout_marginTop="16dp"
       android:layout_marginEnd="16dp"
       android:layout_marginBottom="0dp"
-      android:src="@drawable/ic_share" />
+      android:contentDescription="@string/title_share_output"
+      android:src="@drawable/ic_share"
+      android:tooltipText="@string/title_share_output" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
       android:id="@+id/clear_fab"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:layout_margin="16dp"
-      android:src="@drawable/ic_sweep_delete" />
+      android:contentDescription="@string/title_clear_output"
+      android:src="@drawable/ic_sweep_delete"
+      android:tooltipText="@string/title_clear_output" />
 
   </LinearLayout>
 

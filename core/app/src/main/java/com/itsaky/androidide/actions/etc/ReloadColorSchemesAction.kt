@@ -38,8 +38,8 @@ class ReloadColorSchemesAction(context: Context, override val order: Int) : Edit
   override val id: String = "ide.editor.colorScheme.reload"
 
   // Schemes are reloaded in a background thread
-  // This property is set to true just to make sure that the ProgressDialog instance is created on
-  // the UI thread
+  // This property is set to true just to make sure that the Flashbar progress indicator is created
+  // on the UI thread
   override var requiresUIThread: Boolean = true
 
   init {
