@@ -19,6 +19,7 @@ package com.itsaky.androidide.fragments
 
 import android.os.Bundle
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -36,6 +37,7 @@ import com.itsaky.androidide.templates.impl.ConstraintVerifier
 import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.TemplateRecipeExecutor
 import com.itsaky.androidide.utils.UserFacingErrorMapper
+import com.itsaky.androidide.utils.WorkspacePermissionHelper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -53,6 +55,17 @@ class TemplateDetailsFragment :
   ) {
 
   private val viewModel by viewModels<MainViewModel>(ownerProducer = { requireActivity() })
+  private var pendingStorageAction: (() -> Unit)? = null
+
+  private val legacyStoragePermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      onStoragePermissionResult()
+    }
+
+  private val allFilesStoragePermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      onStoragePermissionResult()
+    }
 
   companion object {
 
@@ -75,57 +88,81 @@ class TemplateDetailsFragment :
     }
 
     binding.previous.setOnClickListener { viewModel.setScreen(MainViewModel.SCREEN_TEMPLATE_LIST) }
-
-    binding.finish.setOnClickListener {
-      viewModel.creatingProject.value = true
-      val template =
-        viewModel.template.value
-          ?: run {
-            viewModel.setScreen(MainViewModel.SCREEN_MAIN)
-            return@setOnClickListener
-          }
-
-      val isValid =
-        template.parameters.fold(true) { isValid, param ->
-          if (param is StringParameter) {
-            return@fold isValid && ConstraintVerifier.isValid(param.value, param.constraints)
-          } else isValid
-        }
-
-      if (!isValid) {
-        viewModel.creatingProject.value = false
-        flashError(string.msg_invalid_project_details)
-        return@setOnClickListener
-      }
-
-      viewModel.creatingProject.value = true
-      executeAsyncProvideError({ template.recipe.execute(TemplateRecipeExecutor()) }) { result, err
-        ->
-        viewModel.creatingProject.value = false
-        if (result == null || err != null || result !is ProjectTemplateRecipeResult) {
-          log.error("Failed to create project. result={}", result, err)
-          if (err != null) {
-            flashError(
-              UserFacingErrorMapper.map(requireContext(), err, ErrorContext.TEMPLATE_CREATION)
-                .formatCompactMessage()
-            )
-          } else {
-            flashError(string.project_creation_failed)
-          }
-          return@executeAsyncProvideError
-        }
-
-        viewModel.setScreen(MainViewModel.SCREEN_MAIN)
-        flashSuccess(string.project_created_successfully)
-
-        viewModel.postTransition(viewLifecycleOwner) {
-          // open the project
-          (requireActivity() as MainActivity).openProject(result.data.projectDir)
-        }
-      }
-    }
+    binding.finish.setOnClickListener { ensureStoragePermission { createProject() } }
 
     binding.widgets.layoutManager = LinearLayoutManager(requireContext())
+  }
+
+  private fun ensureStoragePermission(action: () -> Unit) {
+    if (WorkspacePermissionHelper.isStoragePermissionGranted(requireContext())) {
+      action()
+      return
+    }
+
+    pendingStorageAction = action
+    WorkspacePermissionHelper.requestStoragePermission(
+      requireContext(),
+      legacyStoragePermissionLauncher,
+      allFilesStoragePermissionLauncher,
+    )
+  }
+
+  private fun onStoragePermissionResult() {
+    val action = pendingStorageAction
+    pendingStorageAction = null
+    if (WorkspacePermissionHelper.isStoragePermissionGranted(requireContext())) {
+      action?.invoke()
+    } else {
+      flashError(string.msg_grant_permissions)
+    }
+  }
+
+  private fun createProject() {
+    viewModel.creatingProject.value = true
+    val template =
+      viewModel.template.value
+        ?: run {
+          viewModel.setScreen(MainViewModel.SCREEN_MAIN)
+          return
+        }
+
+    val isValid =
+      template.parameters.fold(true) { isValid, param ->
+        if (param is StringParameter) {
+          return@fold isValid && ConstraintVerifier.isValid(param.value, param.constraints)
+        } else isValid
+      }
+
+    if (!isValid) {
+      viewModel.creatingProject.value = false
+      flashError(string.msg_invalid_project_details)
+      return
+    }
+
+    viewModel.creatingProject.value = true
+    executeAsyncProvideError({ template.recipe.execute(TemplateRecipeExecutor()) }) { result, err ->
+      viewModel.creatingProject.value = false
+      if (result == null || err != null || result !is ProjectTemplateRecipeResult) {
+        log.error("Failed to create project. result={}", result, err)
+        if (err != null) {
+          flashError(
+            UserFacingErrorMapper.map(requireContext(), err, ErrorContext.TEMPLATE_CREATION)
+              .formatCompactMessage()
+          )
+        } else {
+          flashError(string.project_creation_failed)
+        }
+        return@executeAsyncProvideError
+      }
+
+      viewModel.setScreen(MainViewModel.SCREEN_MAIN)
+      flashSuccess(string.project_created_successfully)
+
+      viewModel.postTransition(viewLifecycleOwner) {
+        // open the project
+        (requireActivity() as MainActivity).openProject(result.data.projectDir)
+      }
+    }
   }
 
   private fun bindWithTemplate(template: Template<*>?) {

@@ -72,6 +72,13 @@ class FileTreeActionHandler : BaseEventHandler() {
     val context = event[Context::class.java]!! as EditorHandlerActivity
     context.binding.root.closeDrawer(GravityCompat.START)
     if (event.file.name.endsWith(".apk")) {
+      if (
+        !com.itsaky.androidide.utils.WorkspacePermissionHelper.ensureInstallPackagesPermission(
+          context
+        )
+      ) {
+        return
+      }
       ApkInstaller.installApk(
         context,
         InstallationResultHandler.createEditorActivitySender(context),

@@ -17,9 +17,7 @@
 
 package com.itsaky.androidide.preferences.internal
 
-/**
- * @author Akash Yadav
- */
+/** @author Akash Yadav */
 @Suppress("MemberVisibilityCanBePrivate")
 object StatPreferences {
 
@@ -34,7 +32,7 @@ object StatPreferences {
     }
 
   var statOptIn: Boolean
-    get() = prefManager.getBoolean(STAT_OPT_IN, true)
+    get() = prefManager.getBoolean(STAT_OPT_IN, false)
     set(value) {
       prefManager.putBoolean(STAT_OPT_IN, value)
     }

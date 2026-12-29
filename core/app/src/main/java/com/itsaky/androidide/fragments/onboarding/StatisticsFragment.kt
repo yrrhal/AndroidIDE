@@ -18,19 +18,25 @@ class StatisticsFragment : OnboardingFragment() {
     @JvmStatic
     fun newInstance(context: Context): StatisticsFragment {
       return StatisticsFragment().apply {
-        arguments = Bundle().apply {
-          putCharSequence(KEY_ONBOARDING_TITLE,
-            context.getString(R.string.title_androidide_statistics))
-          putCharSequence(KEY_ONBOARDING_SUBTITLE,
-            context.getString(R.string.idepref_stats_optIn_summary))
-        }
+        arguments =
+          Bundle().apply {
+            putCharSequence(
+              KEY_ONBOARDING_TITLE,
+              context.getString(R.string.title_androidide_statistics),
+            )
+            putCharSequence(
+              KEY_ONBOARDING_SUBTITLE,
+              context.getString(R.string.idepref_stats_optIn_summary),
+            )
+          }
       }
     }
   }
 
   override fun createContentView(parent: ViewGroup, attachToParent: Boolean) {
     _content = LayoutOnboardingStatisticsBinding.inflate(layoutInflater, parent, attachToParent)
-    content.statOptIn.isChecked = true
+    content.statOptIn.isChecked =
+      com.itsaky.androidide.preferences.internal.StatPreferences.statOptIn
   }
 
   override fun onDestroy() {

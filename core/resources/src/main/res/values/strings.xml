@@ -539,7 +539,14 @@
   <string name="msg_files_being_saved">A file save operation is already in progress!</string>
   <string name="title_install_tools">SDK Installation</string>
   <string name="subtitle_install_tools">Install the development tools</string>
-  <string name="msg_install_tools">The development tools must be installed for the IDE to work. Clicking the done button will open terminal to install the tools. To install, follow the instructions <![CDATA[ <a href="https://docs.androidide.com/tutorials/get-started.html">here</a>.<br/><br/>Or read the <a href="https://docs.androidide.com/">documentation</a>]]>.</string>
+  <string name="msg_install_tools">Install the Android SDK and JDK to sync and build projects. You can still browse templates and edit files while offline.</string>
+  <string name="title_toolchain_setup_banner">Build tools not installed</string>
+  <string name="action_install_tools">Install</string>
+  <string name="action_customize_setup">Customize</string>
+  <string name="msg_toolchain_missing_editor">Build tools are not installed. You can edit files now and install tools when ready to sync or build.</string>
+  <string name="msg_storage_permission_rationale">Storage permission is required to open, clone, or create projects on your device.</string>
+  <string name="msg_install_packages_permission_rationale">Permission to install unknown apps is required to install APKs built or opened in AndroidIDE.</string>
+  <string name="action_open_permission_settings">Open settings</string>
   <string name="greeting_title">Welcome</string>
   <string name="greeting_subtitle">Learn, build, launch. All on your Android.</string>
   <string name="title_grant">Grant</string>

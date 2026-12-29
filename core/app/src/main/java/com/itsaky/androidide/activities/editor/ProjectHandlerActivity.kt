@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CheckBox
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
 import androidx.appcompat.app.AlertDialog
@@ -29,6 +30,7 @@ import com.blankj.utilcode.util.SizeUtils
 import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.R
 import com.itsaky.androidide.R.string
+import com.itsaky.androidide.app.configuration.IJdkDistributionProvider
 import com.itsaky.androidide.databinding.LayoutSearchProjectBinding
 import com.itsaky.androidide.flashbar.Flashbar
 import com.itsaky.androidide.fragments.sheets.ProgressSheet
@@ -64,20 +66,22 @@ import com.itsaky.androidide.tooling.api.models.mapToSelectedVariants
 import com.itsaky.androidide.utils.DURATION_INDEFINITE
 import com.itsaky.androidide.utils.DialogUtils.newMaterialDialogBuilder
 import com.itsaky.androidide.utils.RecursiveFileSearcher
+import com.itsaky.androidide.utils.ToolchainSetupHelper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashbarBuilder
 import com.itsaky.androidide.utils.resolveAttr
 import com.itsaky.androidide.utils.showOnUiThread
 import com.itsaky.androidide.utils.withIcon
 import com.itsaky.androidide.viewmodel.BuildVariantsViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.regex.Pattern
 import java.util.stream.Collectors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** @author Akash Yadav */
 @Suppress("MemberVisibilityCanBePrivate")
@@ -88,6 +92,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected var mSearchingProgress: ProgressSheet? = null
   protected var mFindInProjectDialog: AlertDialog? = null
   protected var syncNotificationFlashbar: Flashbar? = null
+  protected var toolchainMissingFlashbar: Flashbar? = null
+
+  private val ideSetupLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      reloadToolchainAfterSetup()
+    }
 
   protected var isFromSavedInstance = false
   protected var shouldInitialize = false
@@ -184,6 +194,9 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     syncNotificationFlashbar?.dismiss()
     syncNotificationFlashbar = null
 
+    toolchainMissingFlashbar?.dismiss()
+    toolchainMissingFlashbar = null
+
     if (isDestroying) {
       releaseServerListener()
       this.initializingFuture?.cancel(true)
@@ -213,9 +226,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         log.error("Unable to unbind service")
       } finally {
         Lookup.getDefault().apply {
-
-          (lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService?)
-            ?.setEventListener(null)
+          (lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService?)?.setEventListener(null)
 
           unregister(BuildService.KEY_BUILD_SERVICE)
         }
@@ -256,31 +267,48 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun notifySyncNeeded(onConfirm: () -> Unit) {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
-    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress) return
+    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress)
+      return
 
     this.syncNotificationFlashbar?.dismiss()
 
-    this.syncNotificationFlashbar = flashbarBuilder(
-      duration = DURATION_INDEFINITE,
-      backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
-      messageColor = resolveAttr(R.attr.colorOnSecondaryContainer)
-    )
-      .withIcon(R.drawable.ic_sync, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
-      .message(string.msg_sync_needed)
-      .positiveActionText(string.btn_sync)
-      .positiveActionTapListener {
-        onConfirm()
-        it.dismiss()
-      }
-      .negativeActionText(string.btn_ignore_changes)
-      .negativeActionTapListener(Flashbar::dismiss)
-      .build()
+    this.syncNotificationFlashbar =
+      flashbarBuilder(
+          duration = DURATION_INDEFINITE,
+          backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
+          messageColor = resolveAttr(R.attr.colorOnSecondaryContainer),
+        )
+        .withIcon(R.drawable.ic_sync, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
+        .message(string.msg_sync_needed)
+        .positiveActionText(string.btn_sync)
+        .positiveActionTapListener {
+          onConfirm()
+          it.dismiss()
+        }
+        .negativeActionText(string.btn_ignore_changes)
+        .negativeActionTapListener(Flashbar::dismiss)
+        .build()
 
     this.syncNotificationFlashbar?.showOnUiThread()
-
   }
 
   fun startServices() {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info(
+        "Build tools (JDK or Android SDK) are not installed. Skipping Gradle build service startup."
+      )
+      val manager = ProjectManagerImpl.getInstance()
+      GeneralPreferences.lastOpenedProject = manager.projectDirPath
+      try {
+        supportActionBar?.subtitle = manager.projectDir.name
+      } catch (_: Throwable) {
+        // ignored
+      }
+      initLspClient()
+      notifyToolchainMissing()
+      return
+    }
+
     val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) as GradleBuildService?
     if (editorViewModel.isBoundToBuildSerice && service != null) {
       log.info("Reusing already started Gradle build service")
@@ -296,7 +324,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       bindService(
         Intent(this, GradleBuildService::class.java),
         buildServiceConnection,
-        BIND_AUTO_CREATE or BIND_IMPORTANT
+        BIND_AUTO_CREATE or BIND_IMPORTANT,
       )
     ) {
       log.info("Bind request for Gradle build service was successful...")
@@ -317,31 +345,78 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   private fun bindDebuggerService() {
-    val existing = Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE) as? DebuggerService
+    val existing =
+      Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE) as? DebuggerService
     if (existing != null) {
       onDebuggerServiceConnected(existing)
       return
     }
     debuggerServiceConnection.onConnected = this::onDebuggerServiceConnected
-    isBoundToDebuggerService = bindService(
-      Intent(this, DebuggerService::class.java),
-      debuggerServiceConnection,
-      BIND_AUTO_CREATE or BIND_IMPORTANT
-    )
+    isBoundToDebuggerService =
+      bindService(
+        Intent(this, DebuggerService::class.java),
+        debuggerServiceConnection,
+        BIND_AUTO_CREATE or BIND_IMPORTANT,
+      )
+  }
+
+  protected fun notifyToolchainMissing() {
+    if (toolchainMissingFlashbar?.isShowing() == true) {
+      return
+    }
+
+    this.toolchainMissingFlashbar =
+      flashbarBuilder(
+          duration = DURATION_INDEFINITE,
+          backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
+          messageColor = resolveAttr(R.attr.colorOnSecondaryContainer),
+        )
+        .withIcon(R.drawable.ic_alert, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
+        .message(string.msg_toolchain_missing_editor)
+        .positiveActionText(string.action_install_tools)
+        .positiveActionTapListener { bar ->
+          ToolchainSetupHelper.createOneTapInstallIntentOrNotifyOffline(this)?.let { intent ->
+            bar.dismiss()
+            ideSetupLauncher.launch(intent)
+          }
+        }
+        .negativeActionText(android.R.string.cancel)
+        .negativeActionTapListener(Flashbar::dismiss)
+        .build()
+
+    this.toolchainMissingFlashbar?.showOnUiThread()
+  }
+
+  private fun reloadToolchainAfterSetup() {
+    editorActivityScope.launch(Dispatchers.IO) {
+      IJdkDistributionProvider.getInstance().loadDistributions()
+      val isInstalled = ToolchainSetupHelper.isToolchainInstalled()
+      withContext(Dispatchers.Main) {
+        if (!isFinishing && !isDestroyed && isInstalled) {
+          toolchainMissingFlashbar?.dismiss()
+          toolchainMissingFlashbar = null
+          startServices()
+        }
+      }
+    }
   }
 
   /**
    * Initialize (sync) the project.
    *
-   * @param buildVariantsProvider A function which returns the map of project paths to the selected build variants.
-   *    This function is called asynchronously.
+   * @param buildVariantsProvider A function which returns the map of project paths to the selected
+   *   build variants. This function is called asynchronously.
    */
   fun initializeProject(buildVariantsProvider: () -> Map<String, String>) {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info("Skipping project initialization because build tools are not installed.")
+      notifyToolchainMissing()
+      return
+    }
+
     executeWithProgress { progress ->
       executeAsyncProvideError(buildVariantsProvider::invoke) { result, error ->
-        com.itsaky.androidide.tasks.runOnUiThread {
-          progress.dismiss()
-        }
+        com.itsaky.androidide.tasks.runOnUiThread { progress.dismiss() }
 
         if (result == null || error != null) {
           val msg = getString(string.msg_build_variants_fetch_failed)
@@ -350,9 +425,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           return@executeAsyncProvideError
         }
 
-        com.itsaky.androidide.tasks.runOnUiThread {
-          initializeProject(result)
-        }
+        com.itsaky.androidide.tasks.runOnUiThread { initializeProject(result) }
       }
     }
   }
@@ -399,6 +472,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    * @param buildVariants A map of project paths to the selected build variants.
    */
   fun initializeProject(buildVariants: Map<String, String>) {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info("Skipping project initialization because build tools are not installed.")
+      notifyToolchainMissing()
+      return
+    }
+
     val manager = ProjectManagerImpl.getInstance()
     val projectDir = manager.projectDir
     if (!projectDir.exists()) {
@@ -424,10 +503,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
     if (!buildService.isToolingServerStarted()) {
       if (buildService is GradleBuildService) {
-        log.info("Tooling server is not started. Starting tooling server before project initialization...")
-        startToolingServerAndInitialize(buildService) {
-          initializeProject(buildVariants)
-        }
+        log.info(
+          "Tooling server is not started. Starting tooling server before project initialization..."
+        )
+        startToolingServerAndInitialize(buildService) { initializeProject(buildVariants) }
         return
       }
       flashError(string.msg_tooling_server_unavailable)
@@ -452,19 +531,23 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         }
       }
 
-    val immediateError = if (future.isCompletedExceptionally) {
-      try {
-        future.join()
+    val immediateError =
+      if (future.isCompletedExceptionally) {
+        try {
+          future.join()
+          null
+        } catch (e: Throwable) {
+          unwrapInitError(e)
+        }
+      } else {
         null
-      } catch (e: Throwable) {
-        unwrapInitError(e)
       }
-    } else {
-      null
-    }
 
     if (immediateError is BuildInProgressException) {
-      log.warn("Skipping project initialization because a build is already in progress", immediateError)
+      log.warn(
+        "Skipping project initialization because a build is already in progress",
+        immediateError,
+      )
       flashError(immediateError.message ?: getString(string.msg_project_initialization_failed))
       return
     }
@@ -490,13 +573,14 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           }
           postProjectInit(false, result?.failure)
           if (result?.failure == null && cause != null && !CancelChecker.isCancelled(error)) {
-            val detail = when {
-              cause is ToolingServerNotStartedException ->
-                getString(string.msg_tooling_server_unavailable)
-              !cause.message.isNullOrBlank() ->
-                "${getString(string.msg_project_initialization_failed)}: ${cause.message}"
-              else -> null
-            }
+            val detail =
+              when {
+                cause is ToolingServerNotStartedException ->
+                  getString(string.msg_tooling_server_unavailable)
+                !cause.message.isNullOrBlank() ->
+                  "${getString(string.msg_project_initialization_failed)}: ${cause.message}"
+                else -> null
+              }
             if (detail != null) {
               flashError(detail)
             }
@@ -511,16 +595,15 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun unwrapInitError(error: Throwable): Throwable {
     var current = error
-    while ((current is CompletionException || current is ExecutionException) && current.cause != null) {
+    while (
+      (current is CompletionException || current is ExecutionException) && current.cause != null
+    ) {
       current = current.cause!!
     }
     return current
   }
 
-  private fun startToolingServerAndInitialize(
-    service: GradleBuildService,
-    onStarted: () -> Unit
-  ) {
+  private fun startToolingServerAndInitialize(service: GradleBuildService, onStarted: () -> Unit) {
     service.startToolingServer { pid ->
       memoryUsageWatcher.watchProcess(pid, PROC_GRADLE_TOOLING)
       resetMemUsageChart()
@@ -534,7 +617,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         if (pid != metadata.pid) {
           log.warn(
             "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
-            pid, metadata.pid
+            pid,
+            metadata.pid,
           )
           memoryUsageWatcher.watchProcess(metadata.pid, PROC_GRADLE_TOOLING)
           resetMemUsageChart()
@@ -547,12 +631,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun createProjectInitParams(
     projectDir: File,
-    buildVariants: Map<String, String>
+    buildVariants: Map<String, String>,
   ): InitializeProjectParams {
     return InitializeProjectParams(
       projectDir.absolutePath,
       gradleDistributionParams,
-      createAndroidParams(buildVariants)
+      createAndroidParams(buildVariants),
     )
   }
 
@@ -587,9 +671,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     service.setEventListener(mBuildEventListener)
 
     if (!service.isToolingServerStarted()) {
-      startToolingServerAndInitialize(service) {
-        initializeProject()
-      }
+      startToolingServerAndInitialize(service) { initializeProject() }
     } else {
       initializeProject()
     }
@@ -608,9 +690,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       manager.notifyProjectUpdate()
       updateBuildVariants(manager.requireWorkspace().getAndroidVariantSelections())
 
-      com.itsaky.androidide.tasks.runOnUiThread {
-        postProjectInit(true, null)
-      }
+      com.itsaky.androidide.tasks.runOnUiThread { postProjectInit(true, null) }
     }
   }
 
@@ -625,14 +705,13 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       val initFailed = getString(string.msg_project_initialization_failed)
       setStatus(initFailed)
 
-      val msg = when (failure) {
-        PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
-        PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
-        PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
-        else -> null
-      }?.let {
-        "$initFailed: ${getString(it)}"
-      }
+      val msg =
+        when (failure) {
+          PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
+          PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
+          PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
+          else -> null
+        }?.let { "$initFailed: ${getString(it)}" }
 
       flashError(msg ?: initFailed)
 
@@ -671,7 +750,11 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
     val moduleDirs =
       try {
-        manager.getWorkspace()!!.getSubProjects().stream().map(GradleProject::projectDir)
+        manager
+          .getWorkspace()!!
+          .getSubProjects()
+          .stream()
+          .map(GradleProject::projectDir)
           .collect(Collectors.toList())
       } catch (e: Throwable) {
         flashError(getString(string.msg_no_modules))
@@ -728,10 +811,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       if (extensions.isNotEmpty()) {
         if (extensions.contains("|")) {
           for (str in
-          extensions
-            .split(Pattern.quote("|").toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()) {
+            extensions
+              .split(Pattern.quote("|").toRegex())
+              .dropLastWhile { it.isEmpty() }
+              .toTypedArray()) {
             if (str.trim().isEmpty()) {
               continue
             }
