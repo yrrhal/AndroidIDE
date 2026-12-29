@@ -559,4 +559,11 @@
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="btn_retry">Retry</string>
+  <string name="btn_restart_and_retry">Restart &amp; retry</string>
+  <string name="btn_view_output">View output</string>
+  <string name="msg_build_service_bind_failed">Unable to connect to the Gradle build service.</string>
+  <string name="msg_tooling_server_start_failed">Failed to start the build server.</string>
+  <string name="msg_tooling_server_exited">Build server stopped unexpectedly (exit code %1$d).</string>
+  <string name="msg_starting_tooling_server">Starting build server…</string>
 </resources>

@@ -24,6 +24,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CheckBox
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import com.blankj.utilcode.util.SizeUtils
 import com.blankj.utilcode.util.ThreadUtils
@@ -81,6 +82,9 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected var mSearchingProgress: ProgressSheet? = null
   protected var mFindInProjectDialog: AlertDialog? = null
   protected var syncNotificationFlashbar: Flashbar? = null
+  protected var recoveryFlashbar: Flashbar? = null
+
+  private var pendingServerReadyAction: ((GradleBuildService) -> Unit)? = null
 
   protected var isFromSavedInstance = false
   protected var shouldInitialize = false
@@ -174,6 +178,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
     syncNotificationFlashbar?.dismiss()
     syncNotificationFlashbar = null
+    dismissRecoveryFlashbar()
+    pendingServerReadyAction = null
 
     if (isDestroying) {
       releaseServerListener()
@@ -281,6 +287,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       log.info("Bind request for Gradle build service was successful...")
     } else {
       log.error("Gradle build service doesn't exist or the IDE is not allowed to access it.")
+      showRecoveryFlashbar(
+        message = getString(string.msg_build_service_bind_failed),
+        onRetry = { startServices() }
+      )
     }
 
     initLspClient()
@@ -371,19 +381,25 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       return
     }
 
-    //noinspection ConstantConditions
-    ThreadUtils.runOnUiThread { preProjectInit() }
-
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (buildService == null) {
       log.error("No build service found. Cannot initialize project.")
+      showRecoveryFlashbar(
+        message = getString(string.msg_build_service_bind_failed),
+        onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } }
+      )
       return
     }
 
     if (!buildService.isToolingServerStarted()) {
-      flashError(string.msg_tooling_server_unavailable)
+      showToolingServerUnavailableBanner {
+        initializeProject(buildVariants)
+      }
       return
     }
+
+    //noinspection ConstantConditions
+    ThreadUtils.runOnUiThread { preProjectInit() }
 
     this.initializingFuture =
       if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
@@ -458,31 +474,139 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     Lookup.getDefault().update(BuildService.KEY_BUILD_SERVICE, service)
     service.setEventListener(mBuildEventListener)
 
+    val pendingAction = pendingServerReadyAction
+    pendingServerReadyAction = null
+    val onReady: (GradleBuildService) -> Unit = pendingAction ?: { initializeProject() }
+
     if (!service.isToolingServerStarted()) {
-      service.startToolingServer { pid ->
-        memoryUsageWatcher.watchProcess(pid, PROC_GRADLE_TOOLING)
-        resetMemUsageChart()
+      startToolingServer(service, onReady)
+    } else {
+      onReady(service)
+    }
+  }
 
-        service.metadata().whenComplete { metadata, err ->
-          if (metadata == null || err != null) {
-            log.error("Failed to get tooling server metadata")
-            return@whenComplete
-          }
+  private fun startToolingServer(
+    service: GradleBuildService,
+    onStarted: (GradleBuildService) -> Unit
+  ) {
+    service.startToolingServer { pid ->
+      memoryUsageWatcher.watchProcess(pid, PROC_GRADLE_TOOLING)
+      resetMemUsageChart()
 
-          if (pid != metadata.pid) {
-            log.warn(
-              "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
-              pid, metadata.pid
-            )
-            memoryUsageWatcher.watchProcess(metadata.pid, PROC_GRADLE_TOOLING)
-            resetMemUsageChart()
-          }
+      service.metadata().whenComplete { metadata, err ->
+        if (metadata == null || err != null) {
+          log.error("Failed to get tooling server metadata")
+          return@whenComplete
         }
 
-        initializeProject()
+        if (pid != metadata.pid) {
+          log.warn(
+            "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
+            pid, metadata.pid
+          )
+          memoryUsageWatcher.watchProcess(metadata.pid, PROC_GRADLE_TOOLING)
+          resetMemUsageChart()
+        }
       }
-    } else {
-      initializeProject()
+
+      com.itsaky.androidide.tasks.runOnUiThread {
+        onStarted(service)
+      }
+    }
+  }
+
+  fun ensureToolingServerAndRun(onReady: (GradleBuildService) -> Unit) {
+    dismissRecoveryFlashbar()
+    val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService
+    if (service == null) {
+      pendingServerReadyAction = onReady
+      startServices()
+      return
+    }
+
+    if (!service.isToolingServerStarted()) {
+      setStatus(getString(string.msg_starting_tooling_server))
+      startToolingServer(service, onReady)
+      return
+    }
+
+    onReady(service)
+  }
+
+  fun showToolingServerUnavailableBanner(
+    onReady: (GradleBuildService) -> Unit = { initializeProject() }
+  ) {
+    showRecoveryFlashbar(
+      message = getString(string.msg_tooling_server_unavailable),
+      positiveActionText = string.btn_restart_and_retry,
+      onRetry = { ensureToolingServerAndRun(onReady) }
+    )
+  }
+
+  internal fun onToolingServerStartFailed(error: Throwable) {
+    log.error("Tooling server failed to start", error)
+    val message = getString(string.msg_tooling_server_start_failed)
+    setStatus(message)
+    showRecoveryFlashbar(
+      message = message,
+      onRetry = { ensureToolingServerAndRun { initializeProject() } }
+    )
+  }
+
+  internal fun onToolingServerExited(exitCode: Int) {
+    log.warn("Tooling server exited with code {}", exitCode)
+    val message = getString(string.msg_tooling_server_exited, exitCode)
+    setStatus(message)
+    showRecoveryFlashbar(
+      message = message,
+      onRetry = { ensureToolingServerAndRun { initializeProject() } }
+    )
+  }
+
+  fun dismissRecoveryFlashbar() {
+    com.itsaky.androidide.tasks.runOnUiThread {
+      recoveryFlashbar?.dismiss()
+      recoveryFlashbar = null
+    }
+  }
+
+  protected fun showRecoveryFlashbar(
+    message: CharSequence,
+    @StringRes positiveActionText: Int = string.btn_retry,
+    onRetry: () -> Unit
+  ) {
+    com.itsaky.androidide.tasks.runOnUiThread {
+      if (isFinishing || isDestroyed) {
+        return@runOnUiThread
+      }
+
+      recoveryFlashbar?.dismiss()
+
+      val backgroundColor = resolveAttr(R.attr.colorErrorContainer)
+      val contentColor = resolveAttr(R.attr.colorOnErrorContainer)
+
+      recoveryFlashbar = flashbarBuilder(
+        duration = DURATION_INDEFINITE,
+        backgroundColor = backgroundColor,
+        messageColor = contentColor
+      )
+        .withIcon(R.drawable.ic_error, colorFilter = contentColor)
+        .message(message.toString())
+        .positiveActionText(positiveActionText)
+        .positiveActionTextColor(contentColor)
+        .positiveActionTapListener {
+          it.dismiss()
+          onRetry()
+        }
+        .negativeActionText(string.btn_view_output)
+        .negativeActionTextColor(contentColor)
+        .negativeActionTapListener {
+          it.dismiss()
+          content.bottomSheet.openBuildOutput()
+        }
+        .build()
+
+      recoveryFlashbar?.show()
     }
   }
 
@@ -506,6 +630,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   protected open fun preProjectInit() {
+    dismissRecoveryFlashbar()
     setStatus(getString(string.msg_initializing_project))
     editorViewModel.isInitializing = true
   }
@@ -525,10 +650,13 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         "$initFailed: ${getString(it)}"
       }
 
-      flashError(msg ?: initFailed)
-
       editorViewModel.isInitializing = false
       manager.projectInitialized = false
+
+      showRecoveryFlashbar(
+        message = msg ?: initFailed,
+        onRetry = { ensureToolingServerAndRun { initializeProject() } }
+      )
       return
     }
 

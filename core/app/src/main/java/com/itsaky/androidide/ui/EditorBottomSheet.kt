@@ -50,6 +50,7 @@ import com.itsaky.androidide.adapters.DiagnosticsAdapter
 import com.itsaky.androidide.adapters.EditorBottomSheetTabAdapter
 import com.itsaky.androidide.adapters.SearchListAdapter
 import com.itsaky.androidide.databinding.LayoutEditorBottomSheetBinding
+import com.itsaky.androidide.fragments.output.BuildOutputFragment
 import com.itsaky.androidide.fragments.output.ShareableOutputFragment
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.resources.R.string
@@ -279,6 +280,21 @@ constructor(
 
   fun clearBuildOutput() {
     pagerAdapter.buildOutputFragment?.clearOutput()
+  }
+
+  /**
+   * Selects the Build Output tab and expands the bottom sheet.
+   */
+  fun openBuildOutput() {
+    runOnUiThread {
+      val index = pagerAdapter.findIndexOfFragmentByClass(BuildOutputFragment::class.java)
+        .takeIf { it >= 0 } ?: 0
+      binding.pager.setCurrentItem(index, false)
+      binding.tabs.getTabAt(index)?.select()
+      if (behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
+        behavior.state = BottomSheetBehavior.STATE_EXPANDED
+      }
+    }
   }
 
   fun handleDiagnosticsResultVisibility(errorVisible: Boolean) {

@@ -38,6 +38,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.transition.MaterialSharedAxis
 import com.itsaky.androidide.R.string
+import com.itsaky.androidide.activities.editor.ProjectHandlerActivity
 import com.itsaky.androidide.adapters.RunTasksListAdapter
 import com.itsaky.androidide.databinding.LayoutRunTaskBinding
 import com.itsaky.androidide.databinding.LayoutRunTaskDialogBinding
@@ -154,19 +155,24 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
       }
 
       if (viewModel.displayedChild == CHILD_CONFIRMATION) {
-        val buildService =
-          Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
-            ?: run {
-              log.error("Cannot find build service")
-              return@setOnClickListener
+        val toRun = viewModel.selected.toTypedArray()
+        val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
+        if (buildService == null || !buildService.isToolingServerStarted()) {
+          if (buildService == null) {
+            log.error("Cannot find build service")
+          }
+          val hostActivity = activity as? ProjectHandlerActivity
+          dismiss()
+          if (hostActivity != null) {
+            hostActivity.showToolingServerUnavailableBanner { service ->
+              service.executeTasks(*toRun)
             }
-
-        if (!buildService.isToolingServerStarted()) {
-          flashError(R.string.msg_tooling_server_unavailable)
+          } else {
+            flashError(R.string.msg_tooling_server_unavailable)
+          }
           return@setOnClickListener
         }
 
-        val toRun = viewModel.selected.toTypedArray()
         buildService.executeTasks(*toRun)
         dismiss()
       }

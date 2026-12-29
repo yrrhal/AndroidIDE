@@ -73,6 +73,7 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
       activity.showFirstBuildNotice()
     }
 
+    activity.dismissRecoveryFlashbar()
     activity.editorViewModel.isBuildInProgress = true
     activity.content.bottomSheet.clearBuildOutput()
 
@@ -120,6 +121,22 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
     if (line!!.contains("BUILD SUCCESSFUL") || line.contains("BUILD FAILED")) {
       activity.setStatus(line)
     }
+  }
+
+  override fun onServerStartFailed(error: Throwable) {
+    checkActivity("onServerStartFailed") ?: return
+
+    activity.editorViewModel.isBuildInProgress = false
+    activity.editorViewModel.isInitializing = false
+    activity.onToolingServerStartFailed(error)
+  }
+
+  override fun onServerExited(exitCode: Int) {
+    checkActivity("onServerExited") ?: return
+
+    activity.editorViewModel.isBuildInProgress = false
+    activity.editorViewModel.isInitializing = false
+    activity.onToolingServerExited(exitCode)
   }
 
   private fun analyzeCurrentFile() {

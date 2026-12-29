@@ -135,23 +135,27 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     taskName: String
   ) {
 
-    val buildService = this.buildService ?: run {
-      log.error("Cannot execute task '{}'. BuildService not found.", taskName)
-      return
-    }
-
-    if (!buildService.isToolingServerStarted()) {
-      flashError(string.msg_tooling_server_unavailable)
-      return
-    }
-
-    val activity =
-      data.getActivity()
-        ?: run {
-          log.error(
-            "Cannot execute task '{}'. Activity instance not provided in ActionData.", taskName)
-          return
+    val activity = data.getActivity()
+    val buildService = this.buildService
+    if (buildService == null || !buildService.isToolingServerStarted()) {
+      if (buildService == null) {
+        log.error("Cannot execute task '{}'. BuildService not found.", taskName)
+      }
+      if (activity != null) {
+        activity.showToolingServerUnavailableBanner {
+          onModuleSelected(data, module, variant, taskName)
         }
+      } else {
+        flashError(string.msg_tooling_server_unavailable)
+      }
+      return
+    }
+
+    if (activity == null) {
+      log.error(
+        "Cannot execute task '{}'. Activity instance not provided in ActionData.", taskName)
+      return
+    }
 
     actionScope.launch(Dispatchers.Default) {
       activity.saveAllResult()

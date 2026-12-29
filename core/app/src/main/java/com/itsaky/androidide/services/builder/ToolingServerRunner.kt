@@ -46,6 +46,20 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class ToolingServerRunner(
   private var listener: OnServerStartListener?,
   private var observer: Observer?,
+  private val processStarter: (List<String>, Map<String, String>) -> Process = { command, envs ->
+    executeProcessAsync {
+      this.command = command
+
+      // input and output is used for communication to the tooling server
+      // error stream is used to read the server logs
+      this.redirectErrorStream = false
+      this.workingDirectory = null // HOME
+      this.environment = envs
+    }
+  },
+  private val pidProvider: (Process) -> Int? = { process ->
+    ReflectionUtils.getDeclaredField(process::class.java, "pid")?.get(process) as Int?
+  },
 ) {
 
   internal var pid: Int? = null
@@ -70,7 +84,10 @@ internal class ToolingServerRunner(
   }
 
   fun startAsync(envs: Map<String, String>) = runnerScope.launch {
-    var process: Process?
+    var process: Process? = null
+    var processJob: Job? = null
+    var started = false
+    val hasNotifiedTermination = AtomicBoolean(false)
     try {
       log.info("Starting tooling API server...")
       val command = listOf(
@@ -96,29 +113,28 @@ internal class ToolingServerRunner(
         "-jar", Environment.TOOLING_API_JAR.absolutePath
       )
 
-      process = executeProcessAsync {
-        this.command = command
+      process = processStarter(command, envs)
 
-        // input and output is used for communication to the tooling server
-        // error stream is used to read the server logs
-        this.redirectErrorStream = false
-        this.workingDirectory = null // HOME
-        this.environment = envs
-      }
-
-      pid = ReflectionUtils.getDeclaredField(process::class.java, "pid")?.get(process) as Int?
+      pid = pidProvider(process)
       pid ?: throw IllegalStateException("Unable to get process ID")
 
       val inputStream = process.inputStream
       val outputStream = process.outputStream
       val errorStream = process.errorStream
 
-      val processJob = launch(Dispatchers.IO) {
+      processJob = launch(Dispatchers.IO) {
         try {
-          process?.waitFor()
-          log.info("Tooling API process exited with code : {}", process?.exitValue() ?: "<unknown>")
+          val exitCode = process?.waitFor() ?: -1
+          log.info("Tooling API process exited with code : {}", exitCode)
           process = null
+          isStarted = false
+          pid = null
+          if (hasNotifiedTermination.compareAndSet(false, true)) {
+            observer?.onServerExited(exitCode)
+          }
         } finally {
+          isStarted = false
+          pid = null
           log.info("Destroying Tooling API process...")
           process?.destroyForcibly()
         }
@@ -138,6 +154,7 @@ internal class ToolingServerRunner(
       )
 
       isStarted = true
+      started = true
 
       listener?.onServerStarted(pid!!)
 
@@ -164,7 +181,22 @@ internal class ToolingServerRunner(
       joinAll(serverJob, processJob)
     } catch (e: Throwable) {
       if (e !is CancellationException) {
-        log.error("Unable to start tooling API server", e)
+        if (!started) {
+          log.error("Unable to start tooling API server", e)
+          isStarted = false
+          pid = null
+          processJob?.cancel(CancellationException("Server startup failed"))
+          process?.destroyForcibly()
+          process = null
+          val currentListener = listener
+          listener = null
+          if (hasNotifiedTermination.compareAndSet(false, true)) {
+            currentListener?.onServerStartFailed(e)
+            observer?.onServerStartFailed(e)
+          }
+        } else {
+          log.error("Tooling API server error", e)
+        }
       }
     }
   }.also {
@@ -188,6 +220,8 @@ internal class ToolingServerRunner(
 
     fun onServerExited(exitCode: Int)
 
+    fun onServerStartFailed(error: Throwable)
+
     fun getClient(): IToolingApiClient
   }
 
@@ -196,5 +230,8 @@ internal class ToolingServerRunner(
 
     /** Called when the tooling API server has been successfully started.  */
     fun onServerStarted(pid: Int)
+
+    /** Called when the tooling API server fails to start. */
+    fun onServerStartFailed(error: Throwable) {}
   }
 }

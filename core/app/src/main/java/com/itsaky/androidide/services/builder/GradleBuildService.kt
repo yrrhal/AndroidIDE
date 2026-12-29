@@ -211,6 +211,8 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     outputReaderJob?.cancel()
     outputReaderJob = null
 
+    server = null
+    isBuildInProgress = false
     isToolingServerStarted = false
   }
 
@@ -234,7 +236,31 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
 
   override fun onServerExited(exitCode: Int) {
     log.warn("Tooling API process terminated with exit code: {}", exitCode)
-    stopForeground(STOP_FOREGROUND_REMOVE)
+    resetServerState()
+    runOnUiThread {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+    eventListener?.onServerExited(exitCode)
+  }
+
+  override fun onServerStartFailed(error: Throwable) {
+    log.error("Failed to start Tooling API server", error)
+    resetServerState()
+    runOnUiThread {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+    eventListener?.onServerStartFailed(error)
+  }
+
+  private fun resetServerState() {
+    isToolingServerStarted = false
+    isBuildInProgress = false
+    server = null
+    toolingServerRunner?.release()
+    toolingServerRunner = null
+    outputReaderJob?.cancel()
+    outputReaderJob = null
+    Lookup.getDefault().unregister(BuildService.KEY_PROJECT_PROXY)
   }
 
   override fun getClient(): IToolingApiClient {
@@ -428,6 +454,7 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
 
   internal fun startToolingServer(listener: OnServerStartListener?) {
     if (toolingServerRunner?.isStarted != true) {
+      toolingServerRunner?.release()
       val envs = TermuxShellEnvironment().getEnvironment(this, false)
       toolingServerRunner = ToolingServerRunner(listener, this).also { it.startAsync(envs) }
       return
@@ -471,6 +498,14 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
 
       override fun onOutput(line: String?) {
         runOnUiThread { listener.onOutput(line) }
+      }
+
+      override fun onServerStartFailed(error: Throwable) {
+        runOnUiThread { listener.onServerStartFailed(error) }
+      }
+
+      override fun onServerExited(exitCode: Int) {
+        runOnUiThread { listener.onServerExited(exitCode) }
       }
     }
   }
@@ -541,5 +576,19 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
      * @param line The line of the build output.
      */
     fun onOutput(line: String?)
+
+    /**
+     * Called when the Tooling API server fails to start.
+     *
+     * @param error The error that caused server startup to fail.
+     */
+    fun onServerStartFailed(error: Throwable) {}
+
+    /**
+     * Called when the Tooling API server process exits unexpectedly.
+     *
+     * @param exitCode The exit code of the terminated process.
+     */
+    fun onServerExited(exitCode: Int) {}
   }
 }
