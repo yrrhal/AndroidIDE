@@ -37,12 +37,12 @@ import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.utils.ILogger.Level
 import com.itsaky.androidide.utils.jetbrainsMono
 import io.github.rosemoe.sora.widget.style.CursorAnimator
-import org.slf4j.LoggerFactory
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.min
+import org.slf4j.LoggerFactory
 
 /**
  * Fragment to show logs.
@@ -75,8 +75,8 @@ abstract class LogViewFragment :
     const val LOG_DELAY = 100L
 
     /**
-     * Trim the logs when the number of lines reaches this value. Only [MAX_LINE_COUNT]
-     * number of lines are kept in the logs.
+     * Trim the logs when the number of lines reaches this value. Only [MAX_LINE_COUNT] number of
+     * lines are kept in the logs.
      */
     const val TRIM_ON_LINE_COUNT = 5000
 
@@ -99,47 +99,46 @@ abstract class LogViewFragment :
   private val isTrimming = AtomicBoolean(false)
 
   private val logHandler = Handler(Looper.getMainLooper())
-  private val logRunnable = object : Runnable {
-    override fun run() {
-      cacheLock.withLock {
-        if (isAutoScrollPaused.get()) {
-          cache.clear()
+  private val logRunnable =
+    object : Runnable {
+      override fun run() {
+        cacheLock.withLock {
+          if (isAutoScrollPaused.get()) {
+            cache.clear()
+            cacheLineTrack.clear()
+            return
+          }
+
+          if (cacheLineTrack.size == MAX_LINE_COUNT) {
+            cache.delete(0, cacheLineTrack.poll()!!)
+          }
+
           cacheLineTrack.clear()
-          return
-        }
 
-        if (cacheLineTrack.size == MAX_LINE_COUNT) {
-          cache.delete(0, cacheLineTrack.poll()!!)
-        }
+          if (cache.length < MAX_CHUNK_SIZE) {
+            append(cache.toString())
+            cache.clear()
+          } else {
+            // Append the lines in chunks to avoid UI lags
+            val length = min(cache.length, MAX_CHUNK_SIZE)
+            append(cache.subSequence(0, length).toString())
+            cache.delete(0, length)
+          }
 
-        cacheLineTrack.clear()
-
-        if (cache.length < MAX_CHUNK_SIZE) {
-          append(cache.toString())
-          cache.clear()
-        } else {
-          // Append the lines in chunks to avoid UI lags
-          val length = min(cache.length, MAX_CHUNK_SIZE)
-          append(cache.subSequence(0, length).toString())
-          cache.delete(0, length)
-        }
-
-        if (cache.isNotEmpty()) {
-          // if we still have data left to append, reschedule this
-          logHandler.removeCallbacks(this)
-          logHandler.postDelayed(this, LOG_DELAY)
-        } else {
-          trimLinesAtStart()
+          if (cache.isNotEmpty()) {
+            // if we still have data left to append, reschedule this
+            logHandler.removeCallbacks(this)
+            logHandler.postDelayed(this, LOG_DELAY)
+          } else {
+            trimLinesAtStart()
+          }
         }
       }
     }
-  }
 
   fun appendLog(line: LogLine) {
-    val (entry, matchesFilter) = logBuffer.appendFromLogLine(
-      line = line,
-      simpleFormatting = isSimpleFormattingEnabled()
-    )
+    val (entry, matchesFilter) =
+      logBuffer.appendFromLogLine(line = line, simpleFormatting = isSimpleFormattingEnabled())
     line.recycle()
     handleBufferedEntry(entry, matchesFilter)
   }
@@ -148,14 +147,15 @@ abstract class LogViewFragment :
     level: Level,
     tag: String,
     message: String,
-    renderedLine: String
+    renderedLine: String,
   ) {
-    val (entry, matchesFilter) = logBuffer.appendStructured(
-      level = level,
-      tag = tag,
-      message = message,
-      renderedLine = renderedLine
-    )
+    val (entry, matchesFilter) =
+      logBuffer.appendStructured(
+        level = level,
+        tag = tag,
+        message = message,
+        renderedLine = renderedLine,
+      )
     handleBufferedEntry(entry, matchesFilter)
   }
 
@@ -183,7 +183,11 @@ abstract class LogViewFragment :
   }
 
   private fun enqueueForEditor(lineStr: String) {
-    if (isTrimming.get() || cache.isNotEmpty() || System.currentTimeMillis() - lastLog <= LOG_FREQUENCY) {
+    if (
+      isTrimming.get() ||
+        cache.isNotEmpty() ||
+        System.currentTimeMillis() - lastLog <= LOG_FREQUENCY
+    ) {
       cacheLock.withLock {
         if (isAutoScrollPaused.get()) {
           return
@@ -270,7 +274,8 @@ abstract class LogViewFragment :
           editor.goToEnd()
         }
       }
-      // Keep emptyStateViewModel.isEmpty false when buffered entries exist so the filter toolbar stays visible
+      // Keep emptyStateViewModel.isEmpty false when buffered entries exist so the filter toolbar
+      // stays visible
       emptyStateViewModel.isEmpty.value = !hasEntries
     }
   }
@@ -294,34 +299,42 @@ abstract class LogViewFragment :
     editor.setTextSize(12f)
     editor.typefaceText = jetbrainsMono()
     editor.isEnsurePosAnimEnabled = false
-    editor.cursorAnimator = object : CursorAnimator {
-      override fun markStartPos() {}
-      override fun markEndPos() {}
-      override fun start() {}
-      override fun cancel() {}
-      override fun isRunning(): Boolean {
-        return false
+    editor.cursorAnimator =
+      object : CursorAnimator {
+        override fun markStartPos() {}
+
+        override fun markEndPos() {}
+
+        override fun start() {}
+
+        override fun cancel() {}
+
+        override fun isRunning(): Boolean {
+          return false
+        }
+
+        override fun animatedX(): Float {
+          return 0f
+        }
+
+        override fun animatedY(): Float {
+          return 0f
+        }
+
+        override fun animatedLineHeight(): Float {
+          return 0f
+        }
+
+        override fun animatedLineBottom(): Float {
+          return 0f
+        }
       }
 
-      override fun animatedX(): Float {
-        return 0f
-      }
-
-      override fun animatedY(): Float {
-        return 0f
-      }
-
-      override fun animatedLineHeight(): Float {
-        return 0f
-      }
-
-      override fun animatedLineBottom(): Float {
-        return 0f
-      }
-    }
-
-    IDEColorSchemeProvider.readSchemeAsync(context = requireContext(),
-      coroutineScope = editor.editorScope, type = LogLanguage.TS_TYPE) { scheme ->
+    IDEColorSchemeProvider.readSchemeAsync(
+      context = requireContext(),
+      coroutineScope = editor.editorScope,
+      type = LogLanguage.TS_TYPE,
+    ) { scheme ->
       val language = TreeSitterLanguageProvider.forType(LogLanguage.TS_TYPE, requireContext())
       checkNotNull(language) { "No TreeSitterLanguage found for type ${LogLanguage.TS_TYPE}" }
 
@@ -343,17 +356,15 @@ abstract class LogViewFragment :
     val currentFilter = logBuffer.currentFilter()
 
     binding.logLevelButton.text = currentFilter.minLevel.levelChar.toString()
-    TooltipCompat.setTooltipText(
-      binding.logLevelButton,
-      getString(R.string.log_filter_level_desc)
-    )
+    TooltipCompat.setTooltipText(binding.logLevelButton, getString(R.string.log_filter_level_desc))
     binding.logLevelButton.setOnClickListener { anchor ->
       val popup = PopupMenu(requireContext(), anchor)
       LogFilter.ORDERED_LEVELS.forEachIndexed { index, level ->
         popup.menu.add(0, index, index, getLevelLabelRes(level))
       }
       popup.setOnMenuItemClickListener { item ->
-        val selected = LogFilter.ORDERED_LEVELS.getOrNull(item.itemId) ?: return@setOnMenuItemClickListener false
+        val selected =
+          LogFilter.ORDERED_LEVELS.getOrNull(item.itemId) ?: return@setOnMenuItemClickListener false
         binding.logLevelButton.text = selected.levelChar.toString()
         logBuffer.updateFilter(minLevel = selected)
         rerenderFilteredLogs()
@@ -366,13 +377,8 @@ abstract class LogViewFragment :
       binding.logFilterInput.setText(currentFilter.query)
     }
     binding.logFilterClear.isVisible = currentFilter.query.isNotEmpty()
-    TooltipCompat.setTooltipText(
-      binding.logFilterClear,
-      getString(R.string.log_filter_clear_desc)
-    )
-    binding.logFilterClear.setOnClickListener {
-      binding.logFilterInput.setText("")
-    }
+    TooltipCompat.setTooltipText(binding.logFilterClear, getString(R.string.log_filter_clear_desc))
+    binding.logFilterClear.setOnClickListener { binding.logFilterInput.setText("") }
     binding.logFilterInput.doAfterTextChanged { editable ->
       val query = editable?.toString().orEmpty()
       binding.logFilterClear.isVisible = query.isNotEmpty()
@@ -395,20 +401,22 @@ abstract class LogViewFragment :
   }
 
   private fun updatePauseScrollUi(paused: Boolean) {
-    val desc = getString(
-      if (paused) R.string.log_filter_resume_autoscroll else R.string.log_filter_pause_autoscroll
-    )
+    val desc =
+      getString(
+        if (paused) R.string.log_filter_resume_autoscroll else R.string.log_filter_pause_autoscroll
+      )
     binding.logPauseScrollButton.contentDescription = desc
     TooltipCompat.setTooltipText(binding.logPauseScrollButton, desc)
   }
 
-  private fun getLevelLabelRes(level: Level): Int = when (level) {
-    Level.VERBOSE -> R.string.log_filter_level_verbose
-    Level.DEBUG -> R.string.log_filter_level_debug
-    Level.INFO -> R.string.log_filter_level_info
-    Level.WARNING -> R.string.log_filter_level_warning
-    Level.ERROR -> R.string.log_filter_level_error
-  }
+  private fun getLevelLabelRes(level: Level): Int =
+    when (level) {
+      Level.VERBOSE -> R.string.log_filter_level_verbose
+      Level.DEBUG -> R.string.log_filter_level_debug
+      Level.INFO -> R.string.log_filter_level_info
+      Level.WARNING -> R.string.log_filter_level_warning
+      Level.ERROR -> R.string.log_filter_level_error
+    }
 
   override fun onDestroyView() {
     _binding?.editor?.release()

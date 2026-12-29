@@ -22,23 +22,16 @@ import com.itsaky.androidide.utils.ILogger.Level
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * Immutable representation of a log entry retained in [LogFilterBuffer].
- */
+/** Immutable representation of a log entry retained in [LogFilterBuffer]. */
 data class LogEntry(
   val level: Level,
   val tag: String,
   val message: String,
-  val renderedText: String
+  val renderedText: String,
 )
 
-/**
- * Filter criteria applied to buffered [LogEntry] items.
- */
-data class LogFilter(
-  val minLevel: Level = Level.VERBOSE,
-  val query: String = ""
-) {
+/** Filter criteria applied to buffered [LogEntry] items. */
+data class LogFilter(val minLevel: Level = Level.VERBOSE, val query: String = "") {
 
   private val trimmedQuery = query.trim()
   private val tagTerms: List<String>
@@ -77,9 +70,9 @@ data class LogFilter(
 
     if (tagTerms.isEmpty()) {
       // No tag: qualifier; match the full trimmed query case-insensitively
-      return entry.renderedText.contains(trimmedQuery, ignoreCase = true)
-          || entry.message.contains(trimmedQuery, ignoreCase = true)
-          || entry.tag.contains(trimmedQuery, ignoreCase = true)
+      return entry.renderedText.contains(trimmedQuery, ignoreCase = true) ||
+        entry.message.contains(trimmedQuery, ignoreCase = true) ||
+        entry.tag.contains(trimmedQuery, ignoreCase = true)
     }
 
     for (tagTerm in tagTerms) {
@@ -89,9 +82,10 @@ data class LogFilter(
     }
 
     for (textTerm in textTerms) {
-      val matched = entry.renderedText.contains(textTerm, ignoreCase = true)
-          || entry.message.contains(textTerm, ignoreCase = true)
-          || entry.tag.contains(textTerm, ignoreCase = true)
+      val matched =
+        entry.renderedText.contains(textTerm, ignoreCase = true) ||
+          entry.message.contains(textTerm, ignoreCase = true) ||
+          entry.tag.contains(textTerm, ignoreCase = true)
       if (!matched) {
         return false
       }
@@ -104,37 +98,27 @@ data class LogFilter(
     private const val TAG_PREFIX = "tag:"
     private val WHITESPACE_REGEX = Regex("\\s+")
 
-    /**
-     * Ordered severity levels from lowest to highest.
-     */
-    val ORDERED_LEVELS: List<Level> = listOf(
-      Level.VERBOSE,
-      Level.DEBUG,
-      Level.INFO,
-      Level.WARNING,
-      Level.ERROR
-    )
+    /** Ordered severity levels from lowest to highest. */
+    val ORDERED_LEVELS: List<Level> =
+      listOf(Level.VERBOSE, Level.DEBUG, Level.INFO, Level.WARNING, Level.ERROR)
 
     /**
-     * Maps [Level] to an explicit monotonic severity rank because [Level] enum constants
-     * are not declared in severity order.
+     * Maps [Level] to an explicit monotonic severity rank because [Level] enum constants are not
+     * declared in severity order.
      */
-    fun severityRank(level: Level): Int = when (level) {
-      Level.VERBOSE -> 0
-      Level.DEBUG -> 1
-      Level.INFO -> 2
-      Level.WARNING -> 3
-      Level.ERROR -> 4
-    }
+    fun severityRank(level: Level): Int =
+      when (level) {
+        Level.VERBOSE -> 0
+        Level.DEBUG -> 1
+        Level.INFO -> 2
+        Level.WARNING -> 3
+        Level.ERROR -> 4
+      }
   }
 }
 
-/**
- * Lock-guarded bounded ring buffer of immutable [LogEntry] records with live filtering support.
- */
-class LogFilterBuffer(
-  val maxEntries: Int = LogViewFragment.MAX_LINE_COUNT
-) {
+/** Lock-guarded bounded ring buffer of immutable [LogEntry] records with live filtering support. */
+class LogFilterBuffer(val maxEntries: Int = LogViewFragment.MAX_LINE_COUNT) {
 
   init {
     require(maxEntries > 0) { "maxEntries must be > 0, was $maxEntries" }
@@ -148,48 +132,53 @@ class LogFilterBuffer(
   private var lastTag: String? = null
 
   /**
-   * Copies fields from [line] into an immutable [LogEntry] and appends it to the buffer.
-   * Callers should invoke [LogLine.recycle] after this method returns.
+   * Copies fields from [line] into an immutable [LogEntry] and appends it to the buffer. Callers
+   * should invoke [LogLine.recycle] after this method returns.
    *
-   * Unformatted continuation lines (`line.formatted == false`, such as stack traces) inherit
-   * the severity level and tag of the preceding entry so multi-line errors stay visible under
-   * severity or tag filters.
+   * Unformatted continuation lines (`line.formatted == false`, such as stack traces) inherit the
+   * severity level and tag of the preceding entry so multi-line errors stay visible under severity
+   * or tag filters.
    *
    * @return A pair of the created [LogEntry] and whether it matches the current filter.
    */
   fun appendFromLogLine(line: LogLine, simpleFormatting: Boolean): Pair<LogEntry, Boolean> {
     val formatted = line.formatted
-    val rawRendered = if (simpleFormatting) {
-      line.toSimpleString()
-    } else {
-      line.toString()
-    }
+    val rawRendered =
+      if (simpleFormatting) {
+        line.toSimpleString()
+      } else {
+        line.toString()
+      }
     val rawLevel = line.level
     val rawTag = line.tag
-    val rawMessage = if (formatted) {
-      line.message ?: ""
-    } else {
-      line.unformatted ?: rawRendered
-    }
+    val rawMessage =
+      if (formatted) {
+        line.message ?: ""
+      } else {
+        line.unformatted ?: rawRendered
+      }
 
     return lock.withLock {
-      val resolvedLevel = if (formatted) {
-        rawLevel ?: Level.DEBUG
-      } else {
-        lastLevel ?: Level.DEBUG
-      }
-      val resolvedTag = if (formatted) {
-        rawTag ?: ""
-      } else {
-        lastTag ?: ""
-      }
+      val resolvedLevel =
+        if (formatted) {
+          rawLevel ?: Level.DEBUG
+        } else {
+          lastLevel ?: Level.DEBUG
+        }
+      val resolvedTag =
+        if (formatted) {
+          rawTag ?: ""
+        } else {
+          lastTag ?: ""
+        }
 
-      val entry = LogEntry(
-        level = resolvedLevel,
-        tag = resolvedTag,
-        message = rawMessage,
-        renderedText = ensureTrailingNewline(rawRendered)
-      )
+      val entry =
+        LogEntry(
+          level = resolvedLevel,
+          tag = resolvedTag,
+          message = rawMessage,
+          renderedText = ensureTrailingNewline(rawRendered),
+        )
       appendLocked(entry)
     }
   }
@@ -203,17 +192,16 @@ class LogFilterBuffer(
     level: Level,
     tag: String,
     message: String,
-    renderedLine: String
+    renderedLine: String,
   ): Pair<LogEntry, Boolean> {
-    val entry = LogEntry(
-      level = level,
-      tag = tag,
-      message = message,
-      renderedText = ensureTrailingNewline(renderedLine)
-    )
-    return lock.withLock {
-      appendLocked(entry)
-    }
+    val entry =
+      LogEntry(
+        level = level,
+        tag = tag,
+        message = message,
+        renderedText = ensureTrailingNewline(renderedLine),
+      )
+    return lock.withLock { appendLocked(entry) }
   }
 
   /**
@@ -223,12 +211,13 @@ class LogFilterBuffer(
    */
   fun appendRawLine(line: String): Pair<LogEntry, Boolean> {
     return lock.withLock {
-      val entry = LogEntry(
-        level = lastLevel ?: Level.DEBUG,
-        tag = lastTag ?: "",
-        message = line,
-        renderedText = ensureTrailingNewline(line)
-      )
+      val entry =
+        LogEntry(
+          level = lastLevel ?: Level.DEBUG,
+          tag = lastTag ?: "",
+          message = line,
+          renderedText = ensureTrailingNewline(line),
+        )
       appendLocked(entry)
     }
   }
@@ -252,19 +241,18 @@ class LogFilterBuffer(
 
   fun currentFilter(): LogFilter = lock.withLock { filter }
 
-  fun getMatchingEntries(): List<LogEntry> = lock.withLock {
-    entries.filter { filter.matches(it) }
-  }
+  fun getMatchingEntries(): List<LogEntry> = lock.withLock { entries.filter { filter.matches(it) } }
 
-  fun getMatchingText(): String = lock.withLock {
-    val builder = StringBuilder()
-    for (entry in entries) {
-      if (filter.matches(entry)) {
-        builder.append(entry.renderedText)
+  fun getMatchingText(): String =
+    lock.withLock {
+      val builder = StringBuilder()
+      for (entry in entries) {
+        if (filter.matches(entry)) {
+          builder.append(entry.renderedText)
+        }
       }
+      builder.toString()
     }
-    builder.toString()
-  }
 
   fun isEmpty(): Boolean = lock.withLock { entries.isEmpty() }
 

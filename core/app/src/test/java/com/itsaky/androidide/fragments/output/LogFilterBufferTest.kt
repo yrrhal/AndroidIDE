@@ -40,7 +40,7 @@ class LogFilterBufferTest {
         level = Level.INFO,
         tag = "Tag",
         message = "line-$i",
-        renderedLine = "line-$i"
+        renderedLine = "line-$i",
       )
     }
 
@@ -67,32 +67,44 @@ class LogFilterBufferTest {
     buffer.updateFilter(minLevel = Level.INFO, query = "")
     assertEquals(
       listOf(Level.INFO, Level.WARNING, Level.ERROR),
-      buffer.getMatchingEntries().map { it.level }
+      buffer.getMatchingEntries().map { it.level },
     )
 
     buffer.updateFilter(minLevel = Level.WARNING, query = "")
-    assertEquals(
-      listOf(Level.WARNING, Level.ERROR),
-      buffer.getMatchingEntries().map { it.level }
-    )
+    assertEquals(listOf(Level.WARNING, Level.ERROR), buffer.getMatchingEntries().map { it.level })
 
     buffer.updateFilter(minLevel = Level.ERROR, query = "")
-    assertEquals(
-      listOf(Level.ERROR),
-      buffer.getMatchingEntries().map { it.level }
-    )
+    assertEquals(listOf(Level.ERROR), buffer.getMatchingEntries().map { it.level })
   }
 
   @Test
   fun testCaseInsensitiveTextAndTagFiltering() {
     val buffer = LogFilterBuffer(maxEntries = 10)
-    buffer.appendStructured(Level.INFO, "ActivityManager", "Displayed MainActivity", "I ActivityManager Displayed MainActivity")
-    buffer.appendStructured(Level.ERROR, "NetworkClient", "Connection TIMEOUT occurred", "E NetworkClient Connection TIMEOUT occurred")
-    buffer.appendStructured(Level.DEBUG, "NetworkClient", "Retrying request", "D NetworkClient Retrying request")
+    buffer.appendStructured(
+      Level.INFO,
+      "ActivityManager",
+      "Displayed MainActivity",
+      "I ActivityManager Displayed MainActivity",
+    )
+    buffer.appendStructured(
+      Level.ERROR,
+      "NetworkClient",
+      "Connection TIMEOUT occurred",
+      "E NetworkClient Connection TIMEOUT occurred",
+    )
+    buffer.appendStructured(
+      Level.DEBUG,
+      "NetworkClient",
+      "Retrying request",
+      "D NetworkClient Retrying request",
+    )
 
     // Case-insensitive text search
     buffer.updateFilter(minLevel = Level.VERBOSE, query = "timeout")
-    assertEquals(listOf("Connection TIMEOUT occurred"), buffer.getMatchingEntries().map { it.message })
+    assertEquals(
+      listOf("Connection TIMEOUT occurred"),
+      buffer.getMatchingEntries().map { it.message },
+    )
 
     // Case-insensitive tag: search
     buffer.updateFilter(minLevel = Level.VERBOSE, query = "TAG:networkclient")
@@ -117,10 +129,12 @@ class LogFilterBufferTest {
     val buffer = LogFilterBuffer(maxEntries = 10)
     buffer.updateFilter(minLevel = Level.ERROR, query = "tag:CrashHandler")
 
-    val headerLine = LogLine.forLogString(
-      "01-01 12:00:00.000 100 101 E CrashHandler java.lang.NullPointerException: boom"
-    )!!
-    val (headerEntry, headerMatches) = buffer.appendFromLogLine(headerLine, simpleFormatting = false)
+    val headerLine =
+      LogLine.forLogString(
+        "01-01 12:00:00.000 100 101 E CrashHandler java.lang.NullPointerException: boom"
+      )!!
+    val (headerEntry, headerMatches) =
+      buffer.appendFromLogLine(headerLine, simpleFormatting = false)
     headerLine.recycle()
 
     assertTrue(headerMatches)
