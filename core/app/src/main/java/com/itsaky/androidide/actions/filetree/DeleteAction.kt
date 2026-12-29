@@ -17,7 +17,6 @@
 
 package com.itsaky.androidide.actions.filetree
 
-import android.app.ProgressDialog
 import android.content.Context
 import com.blankj.utilcode.util.FileUtils
 import com.itsaky.androidide.actions.ActionData
@@ -51,9 +50,12 @@ class DeleteAction(context: Context, override val order: Int) :
       .setNegativeButton(R.string.no, null)
       .setPositiveButton(R.string.yes) { dialogInterface, _ ->
         dialogInterface.dismiss()
-        @Suppress("DEPRECATION")
         val progressDialog =
-          ProgressDialog.show(context, null, context.getString(R.string.please_wait), true, false)
+          DialogUtils.newProgressDialog(
+            context = context,
+            title = context.getString(R.string.please_wait),
+            cancelable = false
+          ).show()
         executeAsync({ FileUtils.delete(file) }) {
           progressDialog.dismiss()
 
