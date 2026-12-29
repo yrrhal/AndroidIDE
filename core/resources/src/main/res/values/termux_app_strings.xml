@@ -42,6 +42,7 @@
 
   <string name="msg_enabling_terminal_toolbar">Enabling Terminal Toolbar</string>
   <string name="msg_disabling_terminal_toolbar">Disabling Terminal Toolbar</string>
+  <string name="hint_terminal_toolbar_text_input">Terminal input</string>
 
 
 

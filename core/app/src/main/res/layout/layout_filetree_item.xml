@@ -19,6 +19,7 @@
       android:id="@+id/filetree_chevron"
       android:layout_width="20dp"
       android:layout_height="20dp"
+      android:importantForAccessibility="no"
       android:src="@drawable/ic_chevron_right"
       app:tint="?attr/colorPrimary" />
 
@@ -35,6 +36,7 @@
     android:layout_width="25dp"
     android:layout_height="25dp"
     android:layout_marginEnd="8dp"
+    android:importantForAccessibility="no"
     app:tint="?attr/colorPrimary"
     tools:src="@drawable/ic_language_java" />
 

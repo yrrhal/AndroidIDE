@@ -56,8 +56,14 @@ class ContributorsGridAdapter(
 
     if (contributor is EmptyContributor) {
       binding.root.visibility = View.INVISIBLE
+      binding.root.contentDescription = null
+      binding.root.setOnClickListener(null)
       return
     }
+
+    binding.root.visibility = View.VISIBLE
+    binding.root.contentDescription =
+      binding.root.context.getString(R.string.desc_contributor_profile, contributor.username)
 
     Glide.with(binding.root)
       .load(contributor.avatarUrl)

@@ -31,6 +31,8 @@
     android:layout_height="48dp"
     android:layout_margin="16dp"
     android:background="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/btn_close"
+    android:tooltipText="@string/btn_close"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintTop_toTopOf="parent"
     app:srcCompat="@drawable/ic_close"

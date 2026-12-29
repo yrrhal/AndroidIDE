@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -124,6 +125,7 @@ public class TextIOActivity extends AppCompatActivity {
 
         mTextIOLabel.setVisibility(View.GONE);
         mTextIOLabelSeparator.setVisibility(View.GONE);
+        boolean hasVisibleLabel = false;
         if (mTextIOInfo.isLabelEnabled()) {
             mTextIOLabel.setVisibility(View.VISIBLE);
             mTextIOLabelSeparator.setVisibility(View.VISIBLE);
@@ -132,6 +134,17 @@ public class TextIOActivity extends AppCompatActivity {
             mTextIOLabel.setTextSize(mTextIOInfo.getLabelSize());
             mTextIOLabel.setTextColor(mTextIOInfo.getLabelColor());
             mTextIOLabel.setTypeface(Typeface.create(mTextIOInfo.getLabelTypeFaceFamily(), mTextIOInfo.getLabelTypeFaceStyle()));
+            hasVisibleLabel = !TextUtils.isEmpty(mTextIOInfo.getLabel()) && !mTextIOInfo.getLabel().trim().isEmpty();
+        }
+
+        if (hasVisibleLabel) {
+            mTextIOText.setHint(null);
+        } else {
+            final String title = mTextIOInfo.getTitle();
+            final String fallbackHint = (!TextUtils.isEmpty(title) && !title.trim().isEmpty())
+                ? title
+                : getString(R.string.hint_text_io_input);
+            mTextIOText.setHint(fallbackHint);
         }
 
 

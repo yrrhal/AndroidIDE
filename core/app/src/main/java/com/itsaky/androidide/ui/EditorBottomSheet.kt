@@ -144,6 +144,10 @@ constructor(
       }
     )
 
+    TooltipCompat.setTooltipText(
+      binding.shareOutputFab,
+      context.getString(string.title_share_output)
+    )
     binding.shareOutputFab.setOnClickListener {
       val fragment = pagerAdapter.getFragmentAtIndex(binding.tabs.selectedTabPosition)
 
