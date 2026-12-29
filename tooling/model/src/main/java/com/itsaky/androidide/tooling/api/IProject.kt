@@ -19,6 +19,8 @@ package com.itsaky.androidide.tooling.api
 
 import com.itsaky.androidide.builder.model.DefaultProjectSyncIssues
 import com.itsaky.androidide.tooling.api.models.BasicProjectMetadata
+import com.itsaky.androidide.tooling.api.models.params.ProjectSnapshotsParams
+import com.itsaky.androidide.tooling.api.models.result.ProjectSnapshotsResult
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.jsonrpc.services.JsonSegment
 import java.util.concurrent.CompletableFuture
@@ -44,6 +46,15 @@ interface IProject : IProjectQueries {
    */
   @JsonRequest
   fun getProjectSyncIssues(): CompletableFuture<DefaultProjectSyncIssues>
+
+  /**
+   * Statelessly fetch typed snapshots for the requested project paths in a single RPC.
+   *
+   * An empty or blank path refers to the root project. Snapshots are returned in the same order
+   * as [ProjectSnapshotsParams.projectPaths], with `null` for any path that was not found.
+   */
+  @JsonRequest
+  fun getProjectSnapshots(param: ProjectSnapshotsParams): CompletableFuture<ProjectSnapshotsResult>
 
   companion object {
 

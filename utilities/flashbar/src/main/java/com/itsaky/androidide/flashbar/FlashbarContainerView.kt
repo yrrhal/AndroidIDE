@@ -27,6 +27,8 @@ import android.view.MotionEvent.ACTION_DOWN
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.widget.RelativeLayout
 import com.itsaky.androidide.flashbar.Flashbar.Companion.DURATION_INDEFINITE
@@ -80,6 +82,52 @@ internal class FlashbarContainerView(context: Context)
     private var earlyDismissalRequested = false
     private var showOverlay: Boolean = false
     private var overlayBlockable: Boolean = false
+    private var isAccessibilityFocused = false
+    private var isInputFocused = false
+
+    private val globalFocusChangeListener =
+        ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+            updateInputFocus(newFocus)
+        }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (viewTreeObserver.isAlive) {
+            viewTreeObserver.addOnGlobalFocusChangeListener(globalFocusChangeListener)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(dismissRunnable)
+        if (viewTreeObserver.isAlive) {
+            viewTreeObserver.removeOnGlobalFocusChangeListener(globalFocusChangeListener)
+        }
+        isAccessibilityFocused = false
+        isInputFocused = false
+        super.onDetachedFromWindow()
+    }
+
+    override fun onRequestSendAccessibilityEvent(
+        child: View,
+        event: AccessibilityEvent
+    ): Boolean {
+        if (::flashbarView.isInitialized && child === flashbarView) {
+            when (event.eventType) {
+                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> {
+                    isAccessibilityFocused = true
+                    pauseDismissTimer()
+                }
+                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED -> {
+                    val stillFocused = hasAnyAccessibilityFocus(flashbarView)
+                    isAccessibilityFocused = stillFocused
+                    if (!stillFocused) {
+                        resumeDismissTimer()
+                    }
+                }
+            }
+        }
+        return super.onRequestSendAccessibilityEvent(child, event)
+    }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
@@ -196,13 +244,13 @@ internal class FlashbarContainerView(context: Context)
                     onBarShowListener?.onShown(parentFlashbar)
 
                     if (earlyDismissalRequested) {
-                        dismiss()
                         earlyDismissalRequested = false
+                        dismiss()
+                    } else {
+                        handleDismiss()
                     }
                 }
             })
-
-            handleDismiss()
         }
     }
 
@@ -266,36 +314,101 @@ internal class FlashbarContainerView(context: Context)
         this.iconAnimBuilder = builder
     }
 
-    internal fun resolveEffectiveDuration(requestedDuration: Long): Long {
-        if (requestedDuration == DURATION_INDEFINITE || requestedDuration <= 0L) {
-            return requestedDuration
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return requestedDuration
+    internal fun resolveEffectiveDuration(): Long {
+        if (duration == DURATION_INDEFINITE || duration <= 0L) {
+            return DURATION_INDEFINITE
         }
 
         val accessibilityManager =
             context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-                ?: return requestedDuration
-        if (!accessibilityManager.isEnabled) {
-            return requestedDuration
-        }
+                ?: return duration
 
-        var contentFlags =
-            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS
-        if (this::flashbarView.isInitialized && flashbarView.hasInteractiveActions()) {
-            contentFlags = contentFlags or AccessibilityManager.FLAG_CONTENT_CONTROLS
-        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var contentFlags = AccessibilityManager.FLAG_CONTENT_TEXT
+            if (::flashbarView.isInitialized && flashbarView.hasVisibleIcon()) {
+                contentFlags = contentFlags or AccessibilityManager.FLAG_CONTENT_ICONS
+            }
+            if (::flashbarView.isInitialized && flashbarView.hasVisibleActions()) {
+                contentFlags = contentFlags or AccessibilityManager.FLAG_CONTENT_CONTROLS
+            }
 
-        val originalTimeout = requestedDuration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val recommended =
-            accessibilityManager.getRecommendedTimeoutMillis(originalTimeout, contentFlags).toLong()
-        return maxOf(requestedDuration, recommended)
+            val baseTimeout = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val recommended =
+                accessibilityManager.getRecommendedTimeoutMillis(baseTimeout, contentFlags)
+            if (recommended == Int.MAX_VALUE || recommended <= 0) {
+                DURATION_INDEFINITE
+            } else {
+                recommended.toLong()
+            }
+        } else {
+            if (accessibilityManager.isTouchExplorationEnabled || accessibilityManager.isEnabled) {
+                DURATION_INDEFINITE
+            } else {
+                duration
+            }
+        }
+    }
+
+    private fun isDismissTimerPaused(): Boolean {
+        return isAccessibilityFocused ||
+            isInputFocused ||
+            (::flashbarView.isInitialized && flashbarView.hasFocus())
+    }
+
+    private fun pauseDismissTimer() {
+        removeCallbacks(dismissRunnable)
+    }
+
+    private fun resumeDismissTimer() {
+        if (!isBarShown || isBarDismissing || isDismissTimerPaused()) {
+            return
+        }
+        handleDismiss()
+    }
+
+    private fun updateInputFocus(newFocus: View?) {
+        if (!::flashbarView.isInitialized) return
+        val focused =
+            (newFocus != null && isDescendantOrSelf(flashbarView, newFocus)) ||
+                flashbarView.hasFocus()
+        if (focused == isInputFocused) return
+        isInputFocused = focused
+        if (focused) {
+            pauseDismissTimer()
+        } else {
+            resumeDismissTimer()
+        }
+    }
+
+    private fun isDescendantOrSelf(parent: View, target: View): Boolean {
+        var current: View? = target
+        while (current != null) {
+            if (current === parent) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun hasAnyAccessibilityFocus(view: View): Boolean {
+        if (view.isAccessibilityFocused) return true
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                if (hasAnyAccessibilityFocus(view.getChildAt(i))) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun handleDismiss() {
-        if (duration != DURATION_INDEFINITE) {
-            postDelayed(dismissRunnable, resolveEffectiveDuration(duration))
+        removeCallbacks(dismissRunnable)
+        if (!isBarShown || isBarDismissing || isDismissTimerPaused()) {
+            return
+        }
+        val effectiveDuration = resolveEffectiveDuration()
+        if (effectiveDuration != DURATION_INDEFINITE) {
+            postDelayed(dismissRunnable, effectiveDuration)
         }
     }
 

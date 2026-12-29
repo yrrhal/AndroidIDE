@@ -230,6 +230,8 @@ class StatusLiveRegionsTest {
   @Test
   fun `IdeSetupConfigurationFragment updateConnectionStatus only toggles chips whose state changed`() {
     val activity = createThemedActivity()
+    shadowOf(activity.application)
+      .grantPermissions("${activity.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
     val container = FrameLayout(activity).apply { id = View.generateViewId() }
     activity.setContentView(container)
 

@@ -119,8 +119,6 @@ class FlashbarView(context: Context) : LinearLayout(context) {
   private val fbTextContainer: LinearLayout
     get() = this.binding.fbTextContainer
 
-  private var hasBarTapListener: Boolean = false
-
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
 
@@ -198,20 +196,12 @@ class FlashbarView(context: Context) : LinearLayout(context) {
   fun setBarTapListener(listener: OnTapListener?) {
     if (listener == null) return
 
-    this.hasBarTapListener = true
     this.fbRoot.setOnClickListener { listener.onTap(parentFlashbarContainer.parentFlashbar) }
   }
 
   fun setAccessibilityLiveRegion(mode: Int?) {
     if (mode == null) return
     this.fbTextContainer.accessibilityLiveRegion = mode
-  }
-
-  internal fun hasInteractiveActions(): Boolean {
-    return hasBarTapListener ||
-      fbPrimaryAction.visibility == VISIBLE ||
-      fbPositiveAction.visibility == VISIBLE ||
-      fbNegativeAction.visibility == VISIBLE
   }
 
   internal fun notifyLiveRegionContentChanged() {
@@ -359,6 +349,17 @@ class FlashbarView(context: Context) : LinearLayout(context) {
     }
   }
 
+  fun setDismissAction(label: String?) {
+    if (TextUtils.isEmpty(label)) return
+
+    this.fbPrimaryAction.text = label
+    this.fbPrimaryAction.contentDescription = label
+    this.fbPrimaryAction.visibility = VISIBLE
+    this.fbPrimaryAction.setOnClickListener {
+      parentFlashbarContainer.dismiss()
+    }
+  }
+
   fun setPositiveActionText(text: String?) {
     if (TextUtils.isEmpty(text)) return
 
@@ -459,6 +460,16 @@ class FlashbarView(context: Context) : LinearLayout(context) {
 
   internal fun showIcon(showIcon: Boolean) {
     this.fbIcon.visibility = if (showIcon) VISIBLE else GONE
+  }
+
+  internal fun hasVisibleIcon(): Boolean {
+    return this.fbIcon.visibility == VISIBLE
+  }
+
+  internal fun hasVisibleActions(): Boolean {
+    return this.fbPrimaryAction.visibility == VISIBLE ||
+      this.fbPositiveAction.visibility == VISIBLE ||
+      this.fbNegativeAction.visibility == VISIBLE
   }
 
   internal fun showIconScale(scale: Float, scaleType: ImageView.ScaleType?) {

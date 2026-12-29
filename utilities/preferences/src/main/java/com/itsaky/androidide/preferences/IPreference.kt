@@ -41,5 +41,8 @@ abstract class IPreference : Parcelable {
   /** The summary of the preference. */
   open val summary: Int? = null
 
+  /** Optional key of a parent preference that controls this preference's enabled state. */
+  open val dependency: String? = null
+
   abstract fun onCreateView(context: Context): Preference
 }

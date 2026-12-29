@@ -45,7 +45,7 @@ private const val DEFAUT_ICON_SCALE = 1.0f
 @Suppress("UNUSED", "MemberVisibilityCanBePrivate")
 class Flashbar private constructor(private var builder: Builder) {
 
-  private lateinit var flashbarContainerView: FlashbarContainerView
+  internal lateinit var flashbarContainerView: FlashbarContainerView
 
   lateinit var flashbarView: FlashbarView
 
@@ -132,14 +132,24 @@ class Flashbar private constructor(private var builder: Builder) {
       setMessageColor(builder.messageColor)
       setMessageAppearance(builder.messageAppearance)
 
-      setPrimaryActionText(builder.primaryActionText)
-      setPrimaryActionTextSpanned(builder.primaryActionTextSpanned)
-      setPrimaryActionTextTypeface(builder.primaryActionTextTypeface)
-      setPrimaryActionTextSizeInPx(builder.primaryActionTextSizeInPx)
-      setPrimaryActionTextSizeInSp(builder.primaryActionTextSizeInSp)
-      setPrimaryActionTextColor(builder.primaryActionTextColor)
-      setPrimaryActionTextAppearance(builder.primaryActionTextAppearance)
-      setPrimaryActionTapListener(builder.onPrimaryActionTapListener)
+      val hasCustomPrimaryAction =
+        !builder.primaryActionText.isNullOrEmpty() || builder.primaryActionTextSpanned != null
+
+      if (hasCustomPrimaryAction) {
+        setPrimaryActionText(builder.primaryActionText)
+        setPrimaryActionTextSpanned(builder.primaryActionTextSpanned)
+        setPrimaryActionTextTypeface(builder.primaryActionTextTypeface)
+        setPrimaryActionTextSizeInPx(builder.primaryActionTextSizeInPx)
+        setPrimaryActionTextSizeInSp(builder.primaryActionTextSizeInSp)
+        setPrimaryActionTextColor(builder.primaryActionTextColor)
+        setPrimaryActionTextAppearance(builder.primaryActionTextAppearance)
+        setPrimaryActionTapListener(builder.onPrimaryActionTapListener)
+      } else if (builder.showDismissAction && builder.progressPosition != RIGHT) {
+        setDismissAction(
+          builder.activity.getString(com.itsaky.androidide.resources.R.string.btn_close)
+        )
+        setPrimaryActionTextColor(builder.primaryActionTextColor ?: builder.messageColor)
+      }
 
       setPositiveActionText(builder.positiveActionText)
       setPositiveActionTextSpanned(builder.positiveActionTextSpanned)
@@ -211,6 +221,7 @@ class Flashbar private constructor(private var builder: Builder) {
     internal var primaryActionTextColor: Int? = null
     internal var primaryActionTextAppearance: Int? = null
     internal var onPrimaryActionTapListener: OnActionTapListener? = null
+    internal var showDismissAction: Boolean = false
 
     internal var positiveActionText: String? = null
     internal var positiveActionTextSpanned: Spanned? = null
@@ -426,6 +437,13 @@ class Flashbar private constructor(private var builder: Builder) {
     /** Sets listener to receive tap events on the primary action */
     fun primaryActionTapListener(onActionTapListener: OnActionTapListener) = apply {
       this.onPrimaryActionTapListener = onActionTapListener
+    }
+
+    /**
+     * Enables or disables a default dismiss action button when no custom primary action is set.
+     */
+    fun showDismissAction(show: Boolean = true) = apply {
+      this.showDismissAction = show
     }
 
     /** Specifies the positive action text string */

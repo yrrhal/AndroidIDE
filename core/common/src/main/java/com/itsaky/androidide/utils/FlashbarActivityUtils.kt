@@ -57,6 +57,7 @@ fun Activity.flashbarBuilder(
     .duration(duration)
     .backgroundColor(backgroundColor)
     .messageColor(messageColor)
+    .showDismissAction(duration != DURATION_INDEFINITE)
 }
 
 fun Activity.flashMessage(msg: String?, type: FlashType) {

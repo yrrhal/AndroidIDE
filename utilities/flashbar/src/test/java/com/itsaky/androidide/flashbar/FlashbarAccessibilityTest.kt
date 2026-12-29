@@ -134,29 +134,23 @@ class FlashbarAccessibilityTest {
     sdk = [Build.VERSION_CODES.Q],
     shadows = [RecommendedTimeoutShadowAccessibilityManager::class]
   )
-  fun `resolveEffectiveDuration scales transient timeouts on Android 10+ when accessibility is enabled`() {
+  fun `resolveEffectiveDuration scales transient timeouts on Android 10+ and preserves indefinite`() {
     val activity = createThemedActivity()
-    val accessibilityManager =
-      activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-    val shadowAm = shadowOf(accessibilityManager)
     RecommendedTimeoutShadowAccessibilityManager.recommendedTimeoutMs = 10_000
 
     val container = FlashbarContainerView(activity)
     val flashbarView = FlashbarView(activity).apply { init(Flashbar.Gravity.TOP) }
     container.attach(flashbarView)
 
-    // When accessibility is disabled, duration is unchanged
-    shadowAm.setEnabled(false)
-    assertThat(container.resolveEffectiveDuration(2000L)).isEqualTo(2000L)
-    assertThat(container.resolveEffectiveDuration(3500L)).isEqualTo(3500L)
-
-    // When accessibility is enabled on API 29+, transient timeouts scale to recommended timeout
-    shadowAm.setEnabled(true)
-    assertThat(container.resolveEffectiveDuration(2000L)).isEqualTo(10_000L)
-    assertThat(container.resolveEffectiveDuration(3500L)).isEqualTo(10_000L)
+    // On API 29+, transient timeouts scale to recommended timeout
+    container.setDuration(2000L)
+    assertThat(container.resolveEffectiveDuration()).isEqualTo(10_000L)
+    container.setDuration(3500L)
+    assertThat(container.resolveEffectiveDuration()).isEqualTo(10_000L)
 
     // Indefinite duration is never scaled
-    assertThat(container.resolveEffectiveDuration(Flashbar.DURATION_INDEFINITE))
+    container.setDuration(Flashbar.DURATION_INDEFINITE)
+    assertThat(container.resolveEffectiveDuration())
       .isEqualTo(Flashbar.DURATION_INDEFINITE)
   }
 
