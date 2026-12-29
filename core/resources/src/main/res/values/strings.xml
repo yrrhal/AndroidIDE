@@ -561,4 +561,46 @@
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+
+  <!-- Debugger -->
+  <string name="title_debugger">Debugger</string>
+  <string name="title_debug_app">Debug</string>
+  <string name="title_debugger_service_notification_channel">Debugger Service</string>
+  <string name="title_debugger_service_notification">AndroidIDE Debugger</string>
+  <string name="title_debugger_service_notification_ticker">Debugger session active</string>
+  <string name="debugger_status_disconnected">Disconnected</string>
+  <string name="debugger_status_connecting">Connecting…</string>
+  <string name="debugger_status_running">Running (%1$s)</string>
+  <string name="debugger_status_paused">Paused at %1$s:%2$d</string>
+  <string name="debugger_status_paused_generic">Paused</string>
+  <string name="debugger_status_error">Error: %1$s</string>
+  <string name="debugger_action_resume">Resume</string>
+  <string name="debugger_action_pause">Pause</string>
+  <string name="debugger_action_step_over">Step Over</string>
+  <string name="debugger_action_step_into">Step Into</string>
+  <string name="debugger_action_step_out">Step Out</string>
+  <string name="debugger_action_stop">Stop</string>
+  <string name="debugger_action_attach">Attach Process</string>
+  <string name="debugger_action_wireless_adb">Wireless ADB</string>
+  <string name="debugger_section_threads">Threads</string>
+  <string name="debugger_section_frames">Call Stack</string>
+  <string name="debugger_section_variables">Variables</string>
+  <string name="debugger_empty_frames">No stack frames. Pause execution or hit a breakpoint to inspect the call stack.</string>
+  <string name="debugger_empty_variables">No local variables available in this frame.</string>
+  <string name="debugger_pair_title">Wireless ADB Pairing (Android 11+)</string>
+  <string name="debugger_pair_hint_host">Host (default 127.0.0.1)</string>
+  <string name="debugger_pair_hint_pair_port">Pairing port</string>
+  <string name="debugger_pair_hint_pair_code">6-digit pairing code</string>
+  <string name="debugger_pair_hint_connect_port">Connect port</string>
+  <string name="debugger_pair_btn_pair">Pair</string>
+  <string name="debugger_pair_btn_connect">Connect</string>
+  <string name="debugger_pair_discovering">Discovering local Wireless Debugging services…</string>
+  <string name="debugger_attach_title">Attach to Debuggable Process</string>
+  <string name="debugger_attach_empty">No debuggable processes found. Ensure Wireless ADB is connected and a debuggable app is running.</string>
+  <string name="debugger_err_not_debuggable_title">Build variant is not debuggable</string>
+  <string name="debugger_err_not_debuggable">The selected variant \'%1$s\' is not debuggable. Switch to a debug build variant in the Build Variants sidebar before debugging.</string>
+  <string name="debugger_err_wireless_adb_title">Wireless ADB not connected</string>
+  <string name="debugger_err_wireless_adb_not_paired">Wireless Debugging is not paired or connected. Enable Developer Options &gt; Wireless debugging on Android 11+ and pair this device in the Debugger tab.</string>
+  <string name="debugger_err_adb_unavailable">ADB binary or local ADB server is unavailable. Install android-tools in Terminal or start a local ADB server on port 5037.</string>
+  <string name="debugger_btn_open_wireless_adb">Pair Wireless ADB</string>
 </resources>
