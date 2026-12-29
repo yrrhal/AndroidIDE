@@ -170,7 +170,12 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     val dependencies = getCompileModuleProjects().filterIsInstance<AndroidModule>()
 
     for (dependency in dependencies) {
-      dirs.addAll(dependency.getResourceDirectories())
+      val depOwnDirs = dependency.getOwnResourceDirectories()
+      if (dependency.mainSourceSet == null && depOwnDirs.isEmpty()) {
+        log.error("No main source set found in application module: {}", dependency.name)
+        continue
+      }
+      dirs.addAll(depOwnDirs)
     }
 
     return dirs
@@ -214,52 +219,107 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   override fun getCompileClasspaths(): Set<File> {
     val project = IProjectManager.getInstance().getWorkspace() ?: return emptySet()
     val result = mutableSetOf<File>()
-    result.addAll(getModuleClasspaths())
-
-    collectLibraries(project, this.libraries, result)
+    collectCompileClasspaths(project, mutableSetOf(), mutableSetOf(), result)
     return result
   }
 
-  private fun collectLibraries(root: IWorkspace, libraries: Set<String>, result: MutableSet<File>) {
-    for (library in libraries) {
-      val lib = this.libraryMap[library] ?: continue
-      if (lib.type == PROJECT) {
-        val module = root.findProject(lib.projectInfo!!.projectPath) ?: continue
-        if (module !is ModuleProject) {
-          continue
-        }
+  override fun collectCompileClasspaths(
+    workspace: IWorkspace?,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    if (workspace == null || !visitedModules.add(this.path)) {
+      return
+    }
 
-        result.addAll(module.getCompileClasspaths())
+    result.addAll(getModuleClasspaths())
+    collectLibraries(workspace, this.libraries, visitedModules, visitedLibraries, result)
+  }
+
+  private fun collectLibraries(
+    root: IWorkspace,
+    libraries: Set<String>,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    for (library in libraries) {
+      if (library in visitedLibraries) {
+        continue
+      }
+
+      val lib = this.libraryMap[library] ?: continue
+      visitedLibraries.add(library)
+
+      if (lib.type == PROJECT) {
+        val projectPath = lib.projectInfo?.projectPath
+        val module = projectPath?.let { root.findProject(it) }
+        if (module is ModuleProject) {
+          module.collectCompileClasspaths(root, visitedModules, visitedLibraries, result)
+        }
       } else if (lib.type == ANDROID_LIBRARY) {
         result.addAll(lib.androidLibraryData!!.compileJarFiles)
       } else if (lib.type == JAVA_LIBRARY) {
         result.add(lib.artifact!!)
       }
 
-      collectLibraries(root, lib.dependencies, result)
+      if (lib.dependencies.isNotEmpty()) {
+        collectLibraries(root, lib.dependencies, visitedModules, visitedLibraries, result)
+      }
     }
   }
 
   override fun getCompileModuleProjects(): List<ModuleProject> {
     val root = IProjectManager.getInstance().getWorkspace() ?: return emptyList()
     val result = mutableListOf<ModuleProject>()
-
-    for (library in this.libraries) {
-      val lib = this.libraryMap[library] ?: continue
-      if (lib.type != PROJECT) {
-        continue
-      }
-
-      val module = root.findProject(lib.projectInfo!!.projectPath) ?: continue
-      if (module !is ModuleProject) {
-        continue
-      }
-
-      result.add(module)
-      result.addAll(module.getCompileModuleProjects())
-    }
-
+    val visitedModules = mutableSetOf(this.path)
+    collectCompileModuleProjects(root, visitedModules, result)
     return result
+  }
+
+  override fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    visitedModules: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    collectCompileModuleProjects(workspace, this.libraries, visitedModules, mutableSetOf(), result)
+  }
+
+  private fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    libraries: Set<String>,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    for (library in libraries) {
+      if (library in visitedLibraries) {
+        continue
+      }
+
+      val lib = this.libraryMap[library] ?: continue
+      visitedLibraries.add(library)
+
+      if (lib.type == PROJECT) {
+        val projectPath = lib.projectInfo?.projectPath
+        val module = projectPath?.let { workspace.findProject(it) } as? ModuleProject
+        if (module != null && visitedModules.add(module.path)) {
+          result.add(module)
+          module.collectCompileModuleProjects(workspace, visitedModules, result)
+        }
+      }
+
+      if (lib.dependencies.isNotEmpty()) {
+        collectCompileModuleProjects(
+          workspace,
+          lib.dependencies,
+          visitedModules,
+          visitedLibraries,
+          result
+        )
+      }
+    }
   }
 
   /**
