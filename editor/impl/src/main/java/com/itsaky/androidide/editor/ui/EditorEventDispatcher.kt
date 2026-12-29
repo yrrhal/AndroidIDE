@@ -29,13 +29,11 @@ import com.itsaky.androidide.projects.FileManager.onDocumentOpen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CancellationException
-import java.util.concurrent.LinkedBlockingQueue
 
 /**
  * Dispatches events for the editor.
@@ -43,10 +41,10 @@ import java.util.concurrent.LinkedBlockingQueue
  * @author Akash Yadav
  */
 class EditorEventDispatcher(
-  var editor: IDEEditor? = null
+  @Volatile var editor: IDEEditor? = null
 ) {
 
-  private val eventQueue = LinkedBlockingQueue<DocumentEvent>()
+  private val eventChannel = Channel<DocumentEvent>(Channel.UNLIMITED)
   private var eventDispatcherJob: Job? = null
 
   companion object {
@@ -56,8 +54,8 @@ class EditorEventDispatcher(
 
   fun init(scope: CoroutineScope) {
     eventDispatcherJob = scope.launch(Dispatchers.Default) {
-      while (isActive) {
-        dispatchNextEvent()
+      for (event in eventChannel) {
+        dispatchEvent(event)
       }
     }.also {
       it.invokeOnCompletion { error ->
@@ -69,16 +67,17 @@ class EditorEventDispatcher(
   }
 
   fun dispatch(event: DocumentEvent) {
-    check(eventQueue.offer(event)) {
-      "Failed to dispatch event: $event"
+    if (editor?.isReleased != false) {
+      return
+    }
+
+    val result = eventChannel.trySend(event)
+    if (result.isFailure && !result.isClosed) {
+      throw IllegalStateException("Failed to dispatch event: $event", result.exceptionOrNull())
     }
   }
 
-  private suspend fun dispatchNextEvent() {
-    val event = withContext(Dispatchers.IO) {
-      eventQueue.take()
-    }
-
+  private fun dispatchEvent(event: DocumentEvent) {
     if (editor?.isReleased != false) {
       return
     }
@@ -122,6 +121,7 @@ class EditorEventDispatcher(
 
   fun destroy() {
     editor = null
+    eventChannel.cancel()
     eventDispatcherJob?.cancel(CancellationException("Cancellation requested"))
   }
 }
