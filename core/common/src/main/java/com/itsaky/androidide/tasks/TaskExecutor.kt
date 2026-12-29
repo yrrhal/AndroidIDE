@@ -16,10 +16,11 @@
  */
 package com.itsaky.androidide.tasks
 
-import android.app.ProgressDialog
 import android.content.Context
+import androidx.appcompat.app.AlertDialog
 import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.common.R
+import com.itsaky.androidide.utils.DialogUtils
 import org.slf4j.LoggerFactory
 import java.util.concurrent.Callable
 import java.util.concurrent.CompletableFuture
@@ -79,15 +80,15 @@ fun <R : Any?> executeAsync(callable: () -> R?) {
 }
 
 @JvmOverloads
-@Suppress("DEPRECATION")
 inline fun <T> Context.executeWithProgress(
   cancellable: Boolean = false,
-  block: (ProgressDialog) -> T
+  block: (AlertDialog) -> T
 ): T {
-  val dialog = ProgressDialog(this)
-  dialog.setMessage(getString(R.string.please_wait))
-  dialog.setCancelable(cancellable)
-  dialog.show()
+  val dialog = DialogUtils.newProgressDialog(
+    context = this,
+    title = getString(R.string.please_wait),
+    cancelable = cancellable
+  ).show()
   return block(dialog)
 }
 

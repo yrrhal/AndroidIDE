@@ -2,10 +2,16 @@ package com.android.aaptcompiler
 
 import com.android.SdkConstants
 import jaxp.sun.xml.internal.stream.XMLInputFactoryImpl
+import jaxp.xml.XMLConstants
 import jaxp.xml.stream.XMLEventReader
+import jaxp.xml.stream.XMLInputFactory
 import jaxp.xml.stream.events.StartElement
 
-internal val xmlInputFactory = XMLInputFactoryImpl()
+internal val xmlInputFactory: XMLInputFactory = XMLInputFactoryImpl().apply {
+  setProperty(XMLInputFactory.SUPPORT_DTD, false)
+  setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+  setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+}
 
 const val SCHEMA_PUBLIC_PREFIX = SdkConstants.URI_PREFIX
 const val SCHEMA_PRIVATE_PREFIX = "http://schemas.android.com/apk/prv/res/"
