@@ -26,6 +26,7 @@ const val KEY_PASS = "IDE_SIGNING_KEY_PASS"
 const val KEY_STORE_PASS = "IDE_SIGNING_STORE_PASS"
 const val KEY_URL = "IDE_SIGNING_URL"
 const val KEY_BIN = "IDE_SIGNING_KEY_BIN"
+const val KEY_SHA256 = "IDE_SIGNING_KEY_SHA256"
 
 /**
  * The minimum Android Gradle Plugin version which is supported by AndroidIDE.

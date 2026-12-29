@@ -46,7 +46,6 @@ import com.itsaky.androidide.events.LspKotlinEventsIndex
 import com.itsaky.androidide.preferences.internal.DevOpsPreferences
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.preferences.internal.StatPreferences
-import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.resources.localization.LocaleProvider
 import com.itsaky.androidide.stats.AndroidIDEStats
 import com.itsaky.androidide.stats.StatUploadWorker
@@ -54,7 +53,9 @@ import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.treesitter.TreeSitter
 import com.itsaky.androidide.ui.themes.IDETheme
 import com.itsaky.androidide.ui.themes.IThemeManager
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.RecyclableObjectPool
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.VMUtils
 import com.itsaky.androidide.utils.flashError
 import com.termux.app.TermuxApplication
@@ -135,7 +136,9 @@ class IDEApplication : TermuxApplication() {
       startActivity(intent)
     } catch (th: Throwable) {
       log.error("Unable to start activity to show changelog", th)
-      flashError(R.string.msg_unable_to_start_activity)
+      flashError(
+        UserFacingErrorMapper.map(this, th, ErrorContext.OPEN_EXTERNAL_APP).formatCompactMessage()
+      )
     }
   }
 

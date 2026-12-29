@@ -26,6 +26,7 @@ import java.io.File
 internal class WorkspaceViewModel : ViewModel() {
   internal val _drawerOpened = MutableLiveData(false)
   internal val _errText = MutableLiveData("")
+  internal val _errDetails = MutableLiveData<String?>(null)
   internal val _workspaceScreen = MutableLiveData(SCREEN_WORKSPACE)
   internal val _view = MutableLiveData<com.itsaky.androidide.inflater.IView>(null)
   internal val _selectedAttr = MutableLiveData<UiAttribute>(null)
@@ -60,6 +61,12 @@ internal class WorkspaceViewModel : ViewModel() {
     set(value) {
       _errText.value = value
       workspaceScreen = SCREEN_ERROR
+    }
+
+  var errDetails: String?
+    get() = _errDetails.value
+    set(value) {
+      _errDetails.value = value
     }
 
   var workspaceScreen: Int
