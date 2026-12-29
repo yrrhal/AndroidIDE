@@ -32,8 +32,33 @@ internal class FileTreeViewModel : ViewModel() {
 
   val treeState = MutableLiveData<String>(null)
 
+  var isTreeDirty: Boolean = true
+    private set
+
+  var lastListedProjectDir: String? = null
+    private set
+
   val savedState: String
     get() = treeState.value ?: ""
+
+  fun markDirty() {
+    isTreeDirty = true
+  }
+
+  fun markClean(projectDirPath: String) {
+    lastListedProjectDir = projectDirPath
+    isTreeDirty = false
+  }
+
+  fun shouldRefresh(currentProjectDirPath: String?, hasMountedTree: Boolean): Boolean {
+    if (!hasMountedTree) {
+      return true
+    }
+    if (isTreeDirty) {
+      return true
+    }
+    return lastListedProjectDir != currentProjectDirPath
+  }
 
   fun saveState(treeView: AndroidTreeView?) {
     treeView?.let { tree ->
