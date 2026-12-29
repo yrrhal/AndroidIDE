@@ -42,6 +42,7 @@ import com.itsaky.androidide.events.AppEventsIndex
 import com.itsaky.androidide.events.EditorEventsIndex
 import com.itsaky.androidide.events.LspApiEventsIndex
 import com.itsaky.androidide.events.LspJavaEventsIndex
+import com.itsaky.androidide.events.LspKotlinEventsIndex
 import com.itsaky.androidide.preferences.internal.DevOpsPreferences
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.preferences.internal.StatPreferences
@@ -105,6 +106,7 @@ class IDEApplication : TermuxApplication() {
       .addIndex(EditorEventsIndex())
       .addIndex(LspApiEventsIndex())
       .addIndex(LspJavaEventsIndex())
+      .addIndex(LspKotlinEventsIndex())
       .installDefaultEventBus(true)
 
     EventBus.getDefault().register(this)

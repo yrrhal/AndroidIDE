@@ -18,20 +18,15 @@
 package com.itsaky.androidide.lsp.java.actions.generators
 
 import android.content.Context
-import com.blankj.utilcode.util.ThreadUtils
 import com.github.javaparser.StaticJavaParser
 import com.github.javaparser.ast.Modifier
 import com.github.javaparser.ast.body.ConstructorDeclaration
 import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.requireFile
-import com.itsaky.androidide.actions.requirePath
-import com.itsaky.androidide.lsp.java.JavaCompilerProvider
 import com.itsaky.androidide.lsp.java.actions.FieldBasedAction
 import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.utils.EditHelper
 import com.itsaky.androidide.lsp.java.utils.ShortTypePrinter.NO_PACKAGE
 import com.itsaky.androidide.preferences.utils.indentationString
-import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.utils.flashError
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -46,7 +41,6 @@ import openjdk.tools.javac.tree.JCTree
 import openjdk.tools.javac.tree.TreeInfo
 import openjdk.tools.javac.util.ListBuffer
 import org.slf4j.LoggerFactory
-import java.util.concurrent.CompletableFuture
 
 /**
  * Allows the user to select fields and generate a constructor which has parameters same as the
@@ -59,6 +53,7 @@ import java.util.concurrent.CompletableFuture
 class GenerateConstructorAction : FieldBasedAction() {
 
   override val titleTextRes: Int = string.action_generate_constructor
+  override val errorMessageRes: Int = string.msg_cannot_generate_constructor
   override val id: String = "ide.editor.lsp.java.generator.constructor"
   override var label: String = ""
 
@@ -67,42 +62,7 @@ class GenerateConstructorAction : FieldBasedAction() {
     private val log = LoggerFactory.getLogger(GenerateConstructorAction::class.java)
   }
 
-  override fun onGetFields(fields: List<String>, data: ActionData) {
-    showFieldSelector(fields, data) { selected ->
-      CompletableFuture.runAsync { generateConstructor(data, selected) }
-        .whenComplete { _, error ->
-          if (error != null) {
-            log.error("Unable to generate constructor for the selected fields", error)
-            flashError(string.msg_cannot_generate_constructor)
-          }
-        }
-    }
-  }
-
-  private fun generateConstructor(data: ActionData, selected: MutableSet<String>) {
-    val compiler =
-      JavaCompilerProvider.get(
-        IProjectManager.getInstance().getWorkspace()?.findModuleForFile(data.requireFile(), false)
-          ?: return
-      )
-    val range = data[com.itsaky.androidide.models.Range::class.java]!!
-    val file = data.requirePath()
-
-    compiler.compile(file).run { task ->
-      val triple = findFields(task, file, range)
-      val typeFinder = triple.first
-      val type = triple.second
-      val fields = triple.third
-
-      fields.removeIf { !selected.contains("${it.name}: ${it.type}") }
-
-      log.debug("Creating toString() method with fields: {}", fields.map { it.name })
-
-      generateForFields(data, task, type, fields.map { TreePath(typeFinder.path, it) })
-    }
-  }
-
-  private fun generateForFields(
+  override fun generateForFields(
     data: ActionData,
     task: CompileTask,
     type: ClassTree,
@@ -139,9 +99,7 @@ class GenerateConstructorAction : FieldBasedAction() {
     text = text.replace("\n", "\n${indentationString(indent)}")
     text += "\n"
 
-    ThreadUtils.runOnUiThread {
-      editor.text.insert(insertAt.line, insertAt.column, text)
-      editor.formatCodeAsync()
+    insertCode(editor, insertAt, text) {
       stopWatch.log()
     }
   }
