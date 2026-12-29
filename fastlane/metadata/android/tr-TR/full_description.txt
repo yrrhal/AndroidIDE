@@ -1,0 +1,17 @@
+AndroidIDE, doğrudan Android cihazlarda gerçek Android uygulamaları geliştirmek için tasarlanmış açık kaynaklı bir Tümleşik Geliştirme Ortamıdır (IDE).
+Temel amacı, Gradle tabanlı Android projelerinin doğrudan Android cihazlar üzerinde derlenmesini desteklemektir.
+
+Özellikler:
+
+- ☑️ Gradle Desteği
+- ☑️ JDK 17 ve 21 desteği.
+- ☑️ Terminal (Termux tabanlı, sınırlı paketlerle).
+- ☑️ SDK Yöneticisi (terminal üzerinden).
+- ☑️ Günlük okuyucu - Uygulamanızın günlüklerinin gerçek zamanlı görüntülenmesi.
+- ☑️ API Bilgileri - Sınıflar ve üyeleri hakkında eklenme, kaldırılma ve kullanımdan kaldırılma ayrıntıları dahil bilgi sağlar.
+- ☑️ Java dili desteği.
+- ☑️ XML dili desteği.
+- ☑️ Arayüz Tasarımcısı
+- ☑️ Git desteği (terminal üzerinden).
+
+Projelerle çalışmaya başlamadan önce temel bir kurulum (Android SDK, JDK vb.) gereklidir. Daha fazla ayrıntı için docs.androidide.com adresindeki belgelere göz atın.

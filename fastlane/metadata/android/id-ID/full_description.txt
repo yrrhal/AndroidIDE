@@ -1,0 +1,17 @@
+AndroidIDE adalah Lingkungan Pengembangan Terpadu (IDE) sumber terbuka yang dirancang untuk mengembangkan aplikasi Android nyata langsung di perangkat Android.
+Tujuan utamanya adalah menghadirkan dukungan untuk membangun proyek Android berbasis Gradle langsung di perangkat Android itu sendiri.
+
+Fitur:
+
+- ☑️ Dukungan Gradle
+- ☑️ Dukungan JDK 17 & 21.
+- ☑️ Terminal (berbasis Termux, dengan paket terbatas).
+- ☑️ Manajer SDK (melalui terminal).
+- ☑️ Pembaca log - Tampilan waktu nyata dari log aplikasi Anda.
+- ☑️ Informasi API - Menyediakan informasi tentang kelas dan anggotanya, termasuk detail elemen sejak ditambahkan, dihapus, dan tidak digunakan lagi.
+- ☑️ Dukungan bahasa Java.
+- ☑️ Dukungan bahasa XML.
+- ☑️ Desainer UI
+- ☑️ Dukungan Git (melalui terminal).
+
+Instalasi dasar (Android SDK, JDK, dll.) diperlukan sebelum Anda dapat mulai mengerjakan proyek. Baca dokumentasi di docs.androidide.com untuk detail selengkapnya.

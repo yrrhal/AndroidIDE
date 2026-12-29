@@ -15,22 +15,17 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
-plugins {
-  id("com.android.library")
-}
+plugins { id("com.android.library") }
 
-
-
-android {
-  namespace = "${BuildConfig.packageName}.resources"
-}
+android { namespace = "${BuildConfig.packageName}.resources" }
 
 dependencies {
   implementation(libs.androidx.appcompat)
   implementation(libs.androidx.preference)
   implementation(libs.androidx.splashscreen)
   implementation(libs.google.material)
+
+  testImplementation(libs.tests.junit)
 }
