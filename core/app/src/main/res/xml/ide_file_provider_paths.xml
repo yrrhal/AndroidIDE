@@ -16,8 +16,8 @@
   -->
 
 <paths>
-  <root-path name="root" path="." />
   <external-path name="external" path="." />
   <external-files-path name="external_files" path="." />
-  <files-path name="files" path="." />
+  <files-path name="shared_files" path="shared/" />
+  <cache-path name="shared_cache" path="shared/" />
 </paths>
