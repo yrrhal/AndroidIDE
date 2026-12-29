@@ -1,12 +1,15 @@
 package com.itsaky.androidide.fragments
 
+import android.content.DialogInterface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.viewModels
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.itsaky.androidide.activities.MainActivity
@@ -24,19 +27,225 @@ import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.ErrorContext
-import com.itsaky.androidide.utils.GitCloneHelper
 import com.itsaky.androidide.utils.RecentProjectsManager
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
 import java.io.File
-import java.util.concurrent.CancellationException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.errors.InvalidRemoteException
+import org.eclipse.jgit.api.errors.TransportException
 import org.eclipse.jgit.lib.ProgressMonitor
 import org.slf4j.LoggerFactory
+
+internal enum class GitCloneValidationError {
+  EMPTY_URL,
+  INVALID_URL,
+  TARGET_DIR_NOT_EMPTY,
+}
+
+internal sealed class GitCloneValidationResult {
+  data class Valid(val normalizedUrl: String, val repoName: String, val targetDir: File) :
+    GitCloneValidationResult()
+
+  data class Invalid(val reason: GitCloneValidationError, val targetDirName: String? = null) :
+    GitCloneValidationResult()
+}
+
+internal object GitCloneHelper {
+
+  private val ALLOWED_SCHEMES = setOf("http", "https", "git", "ssh")
+  private val SCP_SSH_REGEX = Regex("^[^/@:\\s]+@[^/@:\\s]+:([^:\\s].*)$")
+
+  fun validateCloneRequest(rawUrl: String?, projectsDir: File): GitCloneValidationResult {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isEmpty()) {
+      return GitCloneValidationResult.Invalid(GitCloneValidationError.EMPTY_URL)
+    }
+
+    if (trimmed.any { it.isWhitespace() }) {
+      return GitCloneValidationResult.Invalid(GitCloneValidationError.INVALID_URL)
+    }
+
+    val normalizedUrl = trimmed.trimEnd('/')
+    if (normalizedUrl.isEmpty()) {
+      return GitCloneValidationResult.Invalid(GitCloneValidationError.INVALID_URL)
+    }
+
+    val lastSegment =
+      extractLastPathSegment(normalizedUrl)
+        ?: return GitCloneValidationResult.Invalid(GitCloneValidationError.INVALID_URL)
+
+    val repoName =
+      if (lastSegment.endsWith(".git", ignoreCase = true)) {
+        lastSegment.dropLast(4)
+      } else {
+        lastSegment
+      }
+
+    if (!isSafeFolderName(repoName)) {
+      return GitCloneValidationResult.Invalid(GitCloneValidationError.INVALID_URL)
+    }
+
+    val canonicalProjectsDir = projectsDir.canonicalFile
+    val targetDir = File(canonicalProjectsDir, repoName).canonicalFile
+    if (targetDir == canonicalProjectsDir || targetDir.parentFile != canonicalProjectsDir) {
+      return GitCloneValidationResult.Invalid(GitCloneValidationError.INVALID_URL)
+    }
+
+    if (targetDir.exists()) {
+      val isNonEmptyDir = targetDir.isDirectory && (targetDir.list()?.isNotEmpty() == true)
+      if (!targetDir.isDirectory || isNonEmptyDir) {
+        return GitCloneValidationResult.Invalid(
+          reason = GitCloneValidationError.TARGET_DIR_NOT_EMPTY,
+          targetDirName = repoName,
+        )
+      }
+    }
+
+    return GitCloneValidationResult.Valid(
+      normalizedUrl = normalizedUrl,
+      repoName = repoName,
+      targetDir = targetDir,
+    )
+  }
+
+  private fun extractLastPathSegment(normalizedUrl: String): String? {
+    if (normalizedUrl.contains("://")) {
+      val uri =
+        try {
+          URI(normalizedUrl)
+        } catch (_: URISyntaxException) {
+          return null
+        }
+
+      val scheme = uri.scheme?.lowercase() ?: return null
+      if (scheme !in ALLOWED_SCHEMES) {
+        return null
+      }
+
+      if (uri.host.isNullOrBlank()) {
+        return null
+      }
+
+      if (uri.rawQuery != null || uri.rawFragment != null) {
+        return null
+      }
+
+      val path = uri.path?.trimEnd('/') ?: return null
+      if (path.isEmpty()) {
+        return null
+      }
+
+      val segment = path.substringAfterLast('/')
+      return segment.takeIf { it.isNotEmpty() }
+    }
+
+    val scpMatch = SCP_SSH_REGEX.matchEntire(normalizedUrl) ?: return null
+    val path = scpMatch.groupValues[1].trimEnd('/')
+    if (path.isEmpty()) {
+      return null
+    }
+
+    val segment = path.substringAfterLast('/')
+    return segment.takeIf { it.isNotEmpty() }
+  }
+
+  private fun isSafeFolderName(name: String): Boolean {
+    if (name.isBlank() || name == "." || name == "..") {
+      return false
+    }
+    if (name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
+      return false
+    }
+    return true
+  }
+
+  fun cleanupPartialCloneDir(
+    targetDir: File,
+    projectsDir: File,
+    existedBeforeClone: Boolean,
+  ): Boolean {
+    if (existedBeforeClone || !targetDir.exists()) {
+      return false
+    }
+
+    val canonicalProjectsDir = projectsDir.canonicalFile
+    val canonicalTargetDir = targetDir.canonicalFile
+    if (
+      canonicalTargetDir == canonicalProjectsDir ||
+        canonicalTargetDir.parentFile != canonicalProjectsDir
+    ) {
+      return false
+    }
+
+    return canonicalTargetDir.deleteRecursively()
+  }
+
+  @StringRes
+  fun resolveCloneErrorMessageRes(error: Throwable?): Int? {
+    if (error == null) {
+      return string.git_clone_error_unknown
+    }
+
+    val causes = generateSequence(error) { it.cause }.toList()
+    val combinedMessage = causes.mapNotNull { it.message }.joinToString(" ").lowercase()
+
+    if (causes.any { it is InvalidRemoteException }) {
+      return string.git_clone_error_invalid_remote
+    }
+
+    val isAuthFailure =
+      combinedMessage.contains("not authorized") ||
+        combinedMessage.contains("authentication is required") ||
+        combinedMessage.contains("auth fail") ||
+        combinedMessage.contains("401") ||
+        combinedMessage.contains("403")
+    if (isAuthFailure) {
+      return string.git_clone_error_auth
+    }
+
+    val isNotFound =
+      combinedMessage.contains("not found") ||
+        combinedMessage.contains("404") ||
+        combinedMessage.contains("does not appear to be a git repository") ||
+        combinedMessage.contains("repository not found")
+    if (isNotFound) {
+      return string.git_clone_error_not_found
+    }
+
+    val isNetworkFailure =
+      causes.any {
+        it is UnknownHostException ||
+          it is ConnectException ||
+          it is SocketTimeoutException ||
+          it is NoRouteToHostException
+      } ||
+        combinedMessage.contains("cannot open git-upload-pack") ||
+        combinedMessage.contains("timed out") ||
+        combinedMessage.contains("network is unreachable")
+    if (isNetworkFailure) {
+      return string.git_clone_error_network
+    }
+
+    if (causes.any { it is TransportException } && error.localizedMessage.isNullOrBlank()) {
+      return string.git_clone_error_network
+    }
+
+    return null
+  }
+}
 
 class MainFragment : BaseFragment() {
 
@@ -136,42 +345,54 @@ class MainFragment : BaseFragment() {
     (requireActivity() as MainActivity).openProject(root)
   }
 
-  private fun cloneGitRepo() {
+  private fun cloneGitRepo(initialUrl: String? = null) {
+    if (!isAdded || context == null) {
+      return
+    }
+
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     val binding = LayoutDialogTextInputBinding.inflate(layoutInflater)
     binding.name.setHint(string.git_clone_repo_url)
+    if (!initialUrl.isNullOrBlank()) {
+      binding.name.editText?.setText(initialUrl)
+      binding.name.editText?.setSelection(initialUrl.length)
+    }
+    binding.name.editText?.doAfterTextChanged { binding.name.error = null }
 
     builder.setView(binding.root)
     builder.setTitle(string.git_clone_repo)
     builder.setCancelable(true)
-    builder.setPositiveButton(string.git_clone) { dialog, _ ->
-      dialog.dismiss()
-      val url = binding.name.editText?.text?.toString()
-      doClone(url)
-    }
+    builder.setPositiveButton(string.git_clone, null)
     builder.setNegativeButton(android.R.string.cancel, null)
-    builder.show()
+
+    val dialog = builder.show()
+    dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+      val rawUrl = binding.name.editText?.text?.toString()
+      when (
+        val validation = GitCloneHelper.validateCloneRequest(rawUrl, Environment.PROJECTS_DIR)
+      ) {
+        is GitCloneValidationResult.Valid -> {
+          binding.name.error = null
+          dialog.dismiss()
+          doClone(validation.normalizedUrl, validation.targetDir)
+        }
+        is GitCloneValidationResult.Invalid -> {
+          binding.name.error =
+            when (validation.reason) {
+              GitCloneValidationError.EMPTY_URL -> getString(string.git_clone_error_empty_url)
+              GitCloneValidationError.INVALID_URL -> getString(string.git_clone_error_invalid_url)
+              GitCloneValidationError.TARGET_DIR_NOT_EMPTY ->
+                getString(string.git_clone_error_dir_not_empty, validation.targetDirName.orEmpty())
+            }
+        }
+      }
+    }
   }
 
-  private fun doClone(repo: String?) {
-    val validation = GitCloneHelper.validateCloneTarget(Environment.PROJECTS_DIR, repo)
-    val validTarget =
-      when (validation) {
-        is GitCloneHelper.TargetValidationResult.InvalidUrl -> {
-          log.warn("Unable to clone repo. Invalid repo URL : '{}'", repo)
-          flashError(string.git_clone_invalid_url)
-          return
-        }
-        is GitCloneHelper.TargetValidationResult.TargetAlreadyExists -> {
-          log.warn("Clone target already exists: {}", validation.targetDir.absolutePath)
-          showCloneTargetExistsError(validation.repoName, validation.targetDir)
-          return
-        }
-        is GitCloneHelper.TargetValidationResult.Valid -> validation
-      }
-
-    val url = validTarget.normalizedUrl
-    val targetDir = validTarget.targetDir
+  private fun doClone(url: String, targetDir: File) {
+    if (!isAdded || context == null) {
+      return
+    }
 
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     val binding = LayoutDialogProgressBinding.inflate(layoutInflater)
@@ -183,6 +404,7 @@ class MainFragment : BaseFragment() {
     builder.setView(binding.root)
     builder.setCancelable(false)
 
+    val targetExistedBeforeClone = targetDir.exists()
     val progress = GitCloneProgressMonitor(binding.progress, binding.message)
     val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
 
@@ -190,39 +412,53 @@ class MainFragment : BaseFragment() {
 
     val cloneJob =
       coroutineScope.launch(Dispatchers.IO) {
-        val git =
-          try {
+        var git: Git? = null
+        var cloneError: Throwable? = null
+
+        try {
+          git =
             Git.cloneRepository()
               .setURI(url)
               .setDirectory(targetDir)
               .setProgressMonitor(progress)
               .call()
-          } catch (err: Throwable) {
-            if (!progress.isCancelled) {
-              log.error("Failed to clone repository: {}", url, err)
-              withContext(Dispatchers.Main) {
-                getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
-                if (isAdded) {
-                  showCloneError(err)
-                }
-              }
-            }
-            null
+        } catch (err: CancellationException) {
+          throw err
+        } catch (err: Throwable) {
+          if (!progress.isCancelled) {
+            log.error("Failed to clone repository: {}", url, err)
+            cloneError = err
           }
-
-        try {
-          git?.close()
         } finally {
           val success = git != null
+          try {
+            git?.close()
+          } catch (closeErr: Throwable) {
+            log.warn("Failed to close cloned Git repository", closeErr)
+          }
+
           if (success) {
             RecentProjectsManager.instance.recordProject(targetDir)
+          } else {
+            withContext(NonCancellable + Dispatchers.IO) {
+              GitCloneHelper.cleanupPartialCloneDir(
+                targetDir = targetDir,
+                projectsDir = Environment.PROJECTS_DIR,
+                existedBeforeClone = targetExistedBeforeClone,
+              )
+            }
           }
-          withContext(Dispatchers.Main) {
+
+          withContext(NonCancellable + Dispatchers.Main) {
             getDialog?.invoke()?.also { dialog -> if (dialog.isShowing) dialog.dismiss() }
-            if (success && isAdded) {
-              refreshRecentProjects()
-              flashSuccess(string.git_clone_success)
-              handleClonedProjectHandoff(targetDir)
+            if (isAdded && context != null) {
+              if (success) {
+                refreshRecentProjects()
+                flashSuccess(string.git_clone_success)
+                handleClonedProjectHandoff(targetDir)
+              } else if (cloneError != null) {
+                showCloneError(cloneError, url)
+              }
             }
           }
         }
@@ -239,6 +475,10 @@ class MainFragment : BaseFragment() {
   }
 
   private fun handleClonedProjectHandoff(targetDir: File) {
+    if (!isAdded || context == null) {
+      return
+    }
+
     if (GeneralPreferences.confirmProjectOpen) {
       val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
       builder.setTitle(string.title_open_cloned_project)
@@ -249,7 +489,11 @@ class MainFragment : BaseFragment() {
           RecentProjectsManager.formatReadablePath(targetDir.absolutePath),
         )
       )
-      builder.setPositiveButton(string.open) { _, _ -> openProject(targetDir) }
+      builder.setPositiveButton(string.open) { _, _ ->
+        if (isAdded) {
+          openProject(targetDir)
+        }
+      }
       builder.setNegativeButton(android.R.string.cancel, null)
       builder.show()
     } else {
@@ -257,21 +501,10 @@ class MainFragment : BaseFragment() {
     }
   }
 
-  private fun showCloneTargetExistsError(repoName: String, targetDir: File) {
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_failed)
-    builder.setMessage(
-      getString(
-        string.git_clone_target_exists,
-        repoName,
-        RecentProjectsManager.formatReadablePath(targetDir.absolutePath),
-      )
-    )
-    builder.setPositiveButton(android.R.string.ok, null)
-    builder.show()
-  }
-
-  private fun showCloneError(error: Throwable?) {
+  private fun showCloneError(error: Throwable?, repoUrl: String) {
+    if (!isAdded || context == null) {
+      return
+    }
     if (error == null) {
       flashError(string.git_clone_failed)
       return
@@ -282,39 +515,108 @@ class MainFragment : BaseFragment() {
         throwable = error,
         errorContext = ErrorContext.GIT_CLONE,
       )
+      .setPositiveButton(string.git_clone_retry) { _, _ ->
+        when (
+          val validation = GitCloneHelper.validateCloneRequest(repoUrl, Environment.PROJECTS_DIR)
+        ) {
+          is GitCloneValidationResult.Valid ->
+            doClone(validation.normalizedUrl, validation.targetDir)
+          is GitCloneValidationResult.Invalid -> cloneGitRepo(repoUrl)
+        }
+      }
+      .setNegativeButton(android.R.string.cancel, null)
       .show()
   }
 
-  // TODO(itsaky) : Improve this implementation
-  class GitCloneProgressMonitor(val progress: LinearProgressIndicator, val message: TextView) :
-    ProgressMonitor {
+  class GitCloneProgressMonitor(
+    val progress: LinearProgressIndicator,
+    val message: TextView,
+    private val uiRunner: (() -> Unit) -> Unit = ::runOnUiThread,
+  ) : ProgressMonitor {
 
-    private var cancelled = false
+    @Volatile private var cancelled = false
+    private var currentTotalWork = ProgressMonitor.UNKNOWN
+    private var currentCompletedWork = 0
+
+    init {
+      uiRunner { setIndeterminateMode() }
+    }
 
     fun cancel() {
       cancelled = true
     }
 
     override fun start(totalTasks: Int) {
-      runOnUiThread { progress.max = totalTasks }
+      currentTotalWork = ProgressMonitor.UNKNOWN
+      currentCompletedWork = 0
+      uiRunner { setIndeterminateMode() }
     }
 
     override fun beginTask(title: String?, totalWork: Int) {
-      runOnUiThread { message.text = title }
+      currentTotalWork = totalWork
+      currentCompletedWork = 0
+      val isIndeterminate = totalWork == ProgressMonitor.UNKNOWN || totalWork <= 0
+      val targetMax = totalWork
+      uiRunner {
+        message.text = title
+        if (isIndeterminate) {
+          setIndeterminateMode()
+        } else {
+          progress.max = targetMax
+          progress.setProgressCompat(0, false)
+        }
+      }
     }
 
     override fun update(completed: Int) {
-      runOnUiThread { progress.progress = completed }
+      if (completed <= 0 || currentTotalWork == ProgressMonitor.UNKNOWN || currentTotalWork <= 0) {
+        return
+      }
+      val nextCompleted =
+        (currentCompletedWork.toLong() + completed.toLong())
+          .coerceIn(0L, currentTotalWork.toLong())
+          .toInt()
+      currentCompletedWork = nextCompleted
+      val targetProgress = nextCompleted
+      val targetMax = currentTotalWork
+      uiRunner {
+        if (progress.max != targetMax) {
+          progress.max = targetMax
+        }
+        progress.setProgressCompat(targetProgress, false)
+      }
     }
 
     override fun showDuration(enabled: Boolean) {
       // no-op
     }
 
-    override fun endTask() {}
+    override fun endTask() {
+      if (currentTotalWork == ProgressMonitor.UNKNOWN || currentTotalWork <= 0) {
+        return
+      }
+      currentCompletedWork = currentTotalWork
+      val targetMax = currentTotalWork
+      uiRunner {
+        if (progress.max != targetMax) {
+          progress.max = targetMax
+        }
+        progress.setProgressCompat(targetMax, false)
+      }
+    }
 
     override fun isCancelled(): Boolean {
       return cancelled || Thread.currentThread().isInterrupted
+    }
+
+    private fun setIndeterminateMode() {
+      if (progress.isIndeterminate) {
+        return
+      }
+      val previousVisibility = progress.visibility
+      progress.visibility = View.INVISIBLE
+      progress.isIndeterminate = true
+      progress.visibility = previousVisibility
     }
   }
 }
