@@ -20,9 +20,7 @@
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
-  includeBuild("composite-builds/build-logic") {
-    name = "build-logic"
-  }
+  includeBuild("composite-builds/build-logic") { name = "build-logic" }
 
   repositories {
     gradlePluginPortal()
@@ -32,34 +30,32 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-  val dependencySubstitutions = mapOf(
-    "build-deps" to arrayOf(
-      "appintro",
-      "fuzzysearch",
-      "google-java-format",
-      "java-compiler",
-      "javac",
-      "javapoet",
-      "jaxp",
-      "jdk-compiler",
-      "jdk-jdeps",
-      "jdt",
-      "layoutlib-api",
-      "logback-core"
-    ),
-
-    "build-deps-common" to arrayOf(
-      "desugaring-core"
+  val dependencySubstitutions =
+    mapOf(
+      "build-deps" to
+        arrayOf(
+          "appintro",
+          "fuzzysearch",
+          "google-java-format",
+          "java-compiler",
+          "javac",
+          "javapoet",
+          "jaxp",
+          "jdk-compiler",
+          "jdk-jdeps",
+          "jdt",
+          "layoutlib-api",
+          "logback-core",
+        ),
+      "build-deps-common" to arrayOf("desugaring-core"),
     )
-  )
 
   for ((build, modules) in dependencySubstitutions) {
     includeBuild("composite-builds/${build}") {
       this.name = build
       dependencySubstitution {
         for (module in modules) {
-          substitute(module("com.itsaky.androidide.build:${module}"))
-            .using(project(":${module}"))
+          substitute(module("com.itsaky.androidide.build:${module}")).using(project(":${module}"))
         }
       }
     }
@@ -76,20 +72,17 @@ dependencyResolutionManagement {
 }
 
 buildscript {
-  repositories {
-    mavenCentral()
-  }
+  repositories { mavenCentral() }
   dependencies {
     classpath("com.mooltiverse.oss.nyx:gradle:2.5.2")
-    // Align with AGP's bcpkix-jdk18on:1.77 so Nyx's transitive bcprov-jdk18on:1.75
-    // does not shadow 1.77 in the parent settings classloader during debug keystore generation.
+    // Nyx 2.5.2 pulls in bcprov-jdk18on:1.75 on the settings classloader, which shadows
+    // AGP 8.5.0's bcprov-jdk18on:1.77 and causes NoSuchFieldError (xmss_SHAKE128_512ph)
+    // during APK signing/keystore validation.
     classpath("org.bouncycastle:bcprov-jdk18on:1.77")
   }
 }
 
-val isGitRepo by lazy {
-  cmdOutput("git", "rev-parse", "--is-inside-work-tree").trim() == "true"
-}
+val isGitRepo by lazy { cmdOutput("git", "rev-parse", "--is-inside-work-tree").trim() == "true" }
 
 private fun cmdOutput(vararg args: String): String {
   return ProcessBuilder(*args)
@@ -108,15 +101,16 @@ if (FDroidConfig.hasRead && FDroidConfig.isFDroidBuild) {
   gradle.rootProject {
     val regex = Regex("^v\\d+\\.?\\d+\\.?\\d+-\\w+")
 
-    val simpleVersion = regex.find(FDroidConfig.fDroidVersionName!!)?.value
-      ?: throw IllegalArgumentException("Invalid version '${FDroidConfig.fDroidVersionName}. Version name must have semantic version format.'")
+    val simpleVersion =
+      regex.find(FDroidConfig.fDroidVersionName!!)?.value
+        ?: throw IllegalArgumentException(
+          "Invalid version '${FDroidConfig.fDroidVersionName}. Version name must have semantic version format.'"
+        )
 
     project.setProperty("version", simpleVersion)
   }
-} else if(isGitRepo) {
-  apply {
-    plugin("com.mooltiverse.oss.nyx")
-  }
+} else if (isGitRepo) {
+  apply { plugin("com.mooltiverse.oss.nyx") }
 }
 
 rootProject.name = "AndroidIDE"
@@ -144,6 +138,7 @@ include(
   ":event:eventbus-events",
   ":java:javac-services",
   ":java:lsp",
+  ":kotlin:lsp",
   ":logging:idestats",
   ":logging:logger",
   ":logging:logsender",
@@ -209,16 +204,13 @@ object FDroidConfig {
       return
     }
 
-    val properties = propsFile.let { props ->
-      java.util.Properties().also {
-        it.load(props.reader())
-      }
-    }
+    val properties =
+      propsFile.let { props -> java.util.Properties().also { it.load(props.reader()) } }
 
     hasRead = true
     isFDroidBuild = properties.getProperty(PROP_FDROID_BUILD, null).toBoolean()
 
     fDroidVersionName = properties.getProperty(PROP_FDROID_BUILD_VERSION, null)
-    fDroidVersionCode =  properties.getProperty(PROP_FDROID_BUILD_VERCODE, null)?.toInt()
+    fDroidVersionCode = properties.getProperty(PROP_FDROID_BUILD_VERCODE, null)?.toInt()
   }
 }

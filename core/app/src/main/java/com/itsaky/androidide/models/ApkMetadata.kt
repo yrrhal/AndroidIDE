@@ -17,6 +17,8 @@
  */
 package com.itsaky.androidide.models
 
+import android.os.Build
+import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
 import com.itsaky.androidide.utils.JSONUtility.gson
 import com.itsaky.androidide.utils.ListingFileRedirect.getListingFile
@@ -24,6 +26,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileReader
+import java.io.IOException
 
 class ApkMetadata {
 
@@ -49,7 +52,11 @@ class ApkMetadata {
 
     private val log = LoggerFactory.getLogger(ApkMetadata::class.java)
 
-    fun findApkFile(listingFIle: File): File? {
+    @JvmOverloads
+    fun findApkFile(
+      listingFIle: File,
+      supportedAbis: Array<String> = Build.SUPPORTED_ABIS ?: emptyArray()
+    ): File? {
       return try {
         // This sometimes might be a redirect to the listing file
         // So we have to handle this case too.
@@ -63,25 +70,66 @@ class ApkMetadata {
             return@use null
           }
 
+          var bestAbiPriority = Int.MAX_VALUE
+          var bestAbiApk: File? = null
+          var universalApk: File? = null
+
           for (element in metadata.elements!!) {
-            if (element.outputFile == null) {
+            val outputFile = element.outputFile
+            if (outputFile == null) {
               log.warn("No output file specified in APK metadata element: {}", element)
               continue
             }
 
-            if (element.outputFile!!.endsWith(".apk")) {
-              val apk = element.outputFile?.let { File(dir, it) } ?: continue
-              if (apk.exists() && apk.isFile) {
-                log.info("Found apk in metadata: {}", apk)
-                return@use apk
+            if (!outputFile.endsWith(".apk")) {
+              continue
+            }
+
+            val apk = File(dir, outputFile)
+            if (!apk.exists() || !apk.isFile) {
+              continue
+            }
+
+            val abiFilters = element.filters.orEmpty().filter { filter ->
+              filter.filterType.equals(MetadataFilter.TYPE_ABI, ignoreCase = true)
+            }
+
+            if (abiFilters.isEmpty()) {
+              if (universalApk == null) {
+                universalApk = apk
+              }
+            } else {
+              for (filter in abiFilters) {
+                val abi = filter.identifier ?: continue
+                val priority = supportedAbis.indexOf(abi)
+                if (priority in 0 until bestAbiPriority) {
+                  bestAbiPriority = priority
+                  bestAbiApk = apk
+                }
               }
             }
           }
 
-          return@use null
+          val selectedApk = bestAbiApk ?: universalApk
+          if (selectedApk != null) {
+            log.info("Found apk in metadata: {}", selectedApk)
+          } else {
+            log.warn(
+              "No compatible APK found in metadata for supported ABIs: {}",
+              supportedAbis.contentToString()
+            )
+          }
+
+          return@use selectedApk
         }
       } catch (e: FileNotFoundException) {
         log.error("Metadata file not found...", e)
+        null
+      } catch (e: JsonParseException) {
+        log.error("Failed to parse APK metadata...", e)
+        null
+      } catch (e: IOException) {
+        log.error("Failed to read APK metadata...", e)
         null
       }
     }
@@ -105,7 +153,7 @@ class ApkMetadata {
       }
       var atLeastOneApk = false
       for (element in elements) {
-        if (element.outputFile?.endsWith(".apk") == false) {
+        if (element.outputFile?.endsWith(".apk") != true) {
           log.warn("Skipping output element because file is not APK: {}", element)
           continue
         }
