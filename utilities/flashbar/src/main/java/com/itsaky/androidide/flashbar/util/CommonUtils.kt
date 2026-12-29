@@ -2,9 +2,7 @@ package com.itsaky.androidide.flashbar.util
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Point
 import android.graphics.Rect
-import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Surface.ROTATION_0
 import android.view.Surface.ROTATION_180
@@ -14,7 +12,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.Window
-import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.itsaky.androidide.flashbar.util.NavigationBarPosition.BOTTOM
 import com.itsaky.androidide.flashbar.util.NavigationBarPosition.LEFT
 import com.itsaky.androidide.flashbar.util.NavigationBarPosition.RIGHT
@@ -36,13 +36,8 @@ internal fun Activity.getStatusBarHeightInPx(): Int {
 }
 
 internal fun Activity.getNavigationBarPosition(): NavigationBarPosition {
-  val display =
-    if (Build.VERSION.SDK_INT >= 30) {
-      display
-    } else {
-      @Suppress("DEPRECATION") windowManager.defaultDisplay
-    }
-  return when (display?.rotation) {
+  val display = ContextCompat.getDisplayOrDefault(this)
+  return when (display.rotation) {
     ROTATION_0 -> BOTTOM
     ROTATION_90 -> RIGHT
     ROTATION_180 -> TOP
@@ -51,15 +46,19 @@ internal fun Activity.getNavigationBarPosition(): NavigationBarPosition {
   }
 }
 
-internal fun Activity.getNavigationBarSizeInPx(): Int {
-  val realScreenSize = getRealScreenSize()
-  val appUsableScreenSize = getAppUsableScreenSize()
-  val navigationBarPosition = getNavigationBarPosition()
+internal fun Activity.getNavigationBarSizeInPx(
+  windowInsets: WindowInsetsCompat? = null
+): Int {
+  val resolvedInsets = windowInsets
+    ?: window?.decorView?.let(ViewCompat::getRootWindowInsets)
+    ?: return 0
+  val navBarInsets = resolvedInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
 
-  return if (navigationBarPosition == LEFT || navigationBarPosition == RIGHT) {
-    realScreenSize.x - appUsableScreenSize.x
-  } else {
-    realScreenSize.y - appUsableScreenSize.y
+  return when (getNavigationBarPosition()) {
+    LEFT -> navBarInsets.left
+    RIGHT -> navBarInsets.right
+    TOP -> navBarInsets.top
+    BOTTOM -> navBarInsets.bottom
   }
 }
 
@@ -76,28 +75,6 @@ internal fun Context.convertDpToPx(dp: Int): Int {
 
 internal fun Context.convertPxToDp(px: Int): Int {
   return (px / (resources.displayMetrics.xdpi / DisplayMetrics.DENSITY_DEFAULT)).roundToInt()
-}
-
-private fun Activity.getRealScreenSize(): Point {
-  val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-  val defaultDisplay =
-    if (Build.VERSION.SDK_INT >= 30) {
-      display
-    } else {
-      @Suppress("DEPRECATION") windowManager.defaultDisplay
-    }
-
-  val size = Point()
-  defaultDisplay?.getRealSize(size)
-  return size
-}
-
-private fun Activity.getAppUsableScreenSize(): Point {
-  val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-  val defaultDisplay = windowManager.defaultDisplay
-  val size = Point()
-  defaultDisplay.getSize(size)
-  return size
 }
 
 inline fun <T : View> T.afterMeasured(crossinline f: T.() -> Unit) {

@@ -18,10 +18,8 @@
 package com.itsaky.androidide.fragments
 
 import android.app.Dialog
-import android.os.Build
 import android.os.Bundle
 import android.text.Editable
-import android.util.DisplayMetrics
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +31,7 @@ import androidx.core.view.updateMargins
 import androidx.core.view.updatePadding
 import androidx.fragment.app.viewModels
 import androidx.transition.TransitionManager
+import androidx.window.layout.WindowMetricsCalculator
 import com.blankj.utilcode.util.ThreadUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -203,13 +202,9 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
   }
 
   private fun getWindowHeight(): Int {
-    val height = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      activity?.windowManager?.currentWindowMetrics?.bounds?.height()!!
-    } else {
-      val displayMetrics = DisplayMetrics()
-      activity?.windowManager?.defaultDisplay?.getMetrics(displayMetrics)
-      displayMetrics.heightPixels
-    }
-    return height
+    return WindowMetricsCalculator.getOrCreate()
+      .computeCurrentWindowMetrics(requireActivity())
+      .bounds
+      .height()
   }
 }

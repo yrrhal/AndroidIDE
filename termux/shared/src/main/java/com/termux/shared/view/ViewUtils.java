@@ -15,9 +15,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.window.layout.WindowMetrics;
+import androidx.window.layout.WindowMetricsCalculator;
 
-import com.itsaky.androidide.window.WindowManager;
-import com.itsaky.androidide.window.WindowMetrics;
 import com.termux.shared.logger.Logger;
 
 public class ViewUtils {
@@ -185,14 +185,18 @@ public class ViewUtils {
      * @return Returns the display size as {@link Point}.
      */
     public static Point getDisplaySize( @NonNull Context context, boolean activitySize) {
-        // android.view.WindowManager.getDefaultDisplay() and Display.getSize() are deprecated in
-        // API 30 and give wrong values in API 30 for activitySize=false in multi-window
-        WindowManager windowManager = new WindowManager(context);
+        Activity activity = getActivity(context);
+        if (activity == null) {
+            throw new IllegalArgumentException(
+                "Used non-visual Context to obtain an instance of WindowManager. Please use an " +
+                    "Activity or a ContextWrapper around one instead.");
+        }
+        WindowMetricsCalculator calculator = WindowMetricsCalculator.getOrCreate();
         WindowMetrics windowMetrics;
         if (activitySize)
-            windowMetrics = windowManager.getCurrentWindowMetrics();
+            windowMetrics = calculator.computeCurrentWindowMetrics(activity);
         else
-            windowMetrics = windowManager.getMaximumWindowMetrics();
+            windowMetrics = calculator.computeMaximumWindowMetrics(activity);
         return new Point(windowMetrics.getBounds().width(), windowMetrics.getBounds().height());
     }
 
