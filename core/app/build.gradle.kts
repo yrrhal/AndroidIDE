@@ -65,6 +65,17 @@ android {
     enable.add("ContentDescription")
     disable.addAll(arrayOf("VectorPath", "NestedWeights", "SmallSp"))
   }
+
+  packaging {
+    resources {
+      pickFirsts.addAll(
+        arrayOf(
+          "kotlin/*.kotlin_builtins",
+          "kotlin/**/*.kotlin_builtins",
+        )
+      )
+    }
+  }
 }
 
 kapt {
