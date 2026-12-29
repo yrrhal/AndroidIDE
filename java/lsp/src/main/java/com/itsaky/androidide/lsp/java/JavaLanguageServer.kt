@@ -167,7 +167,8 @@ class JavaLanguageServer : ILanguageServer {
       return CompletionResult.EMPTY
     }
 
-    if (diagnosticProvider!!.isAnalyzing()) {
+    val cancelledAnalysis = diagnosticProvider!!.isAnalyzing()
+    if (cancelledAnalysis) {
       log.warn("Cancelling source code analysis due to completion request")
       diagnosticProvider.cancel()
     }
@@ -178,7 +179,13 @@ class JavaLanguageServer : ILanguageServer {
       updateCachedCompletion(cachedCompletion)
     }
 
-    return completionProvider.complete(params)
+    return try {
+      completionProvider.complete(params)
+    } finally {
+      if (cancelledAnalysis) {
+        startOrRestartAnalyzeTimer()
+      }
+    }
   }
 
   override suspend fun findReferences(params: ReferenceParams): ReferenceResult {
