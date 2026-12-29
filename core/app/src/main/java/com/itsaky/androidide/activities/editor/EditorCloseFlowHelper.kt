@@ -25,27 +25,25 @@ import java.io.File
  */
 object EditorCloseFlowHelper {
 
-  /**
-   * User selection in the three-button unsaved-files close dialog.
-   */
+  /** User selection in the three-button unsaved-files close dialog. */
   enum class CloseDecision {
     SAVE_AND_CLOSE,
     DISCARD_CHANGES,
-    CANCEL
+    CANCEL,
   }
 
-  /**
-   * Result of executing a close-flow decision.
-   */
+  /** Result of executing a close-flow decision. */
   sealed class CloseOutcome {
     object ProceedClose : CloseOutcome()
+
     object Cancelled : CloseOutcome()
+
     data class HaltedOnSaveFailure(val saveResult: SaveResult) : CloseOutcome()
   }
 
   /**
-   * Formats [file] relative to [projectDir] when the file resides inside [projectDir],
-   * otherwise falls back to the file's path.
+   * Formats [file] relative to [projectDir] when the file resides inside [projectDir], otherwise
+   * falls back to the file's path.
    */
   @JvmStatic
   fun toProjectRelativePath(file: File, projectDir: File?): String {
@@ -65,15 +63,9 @@ object EditorCloseFlowHelper {
     }
   }
 
-  /**
-   * Formats a list of files as project-relative paths joined by [separator].
-   */
+  /** Formats a list of files as project-relative paths joined by [separator]. */
   @JvmStatic
-  fun formatFileList(
-    files: List<File>,
-    projectDir: File?,
-    separator: String = "\n"
-  ): String {
+  fun formatFileList(files: List<File>, projectDir: File?, separator: String = "\n"): String {
     return files.joinToString(separator = separator) { file ->
       toProjectRelativePath(file, projectDir)
     }
@@ -82,14 +74,16 @@ object EditorCloseFlowHelper {
   /**
    * Executes a close-flow [decision]:
    * - [CloseDecision.CANCEL] aborts immediately and returns [CloseOutcome.Cancelled].
-   * - [CloseDecision.DISCARD_CHANGES] invokes [discardAction] and returns [CloseOutcome.ProceedClose].
+   * - [CloseDecision.DISCARD_CHANGES] invokes [discardAction] and returns
+   *   [CloseOutcome.ProceedClose].
    * - [CloseDecision.SAVE_AND_CLOSE] invokes [saveAction]; if [SaveResult.hasFailures] is true,
-   *   halts closing with [CloseOutcome.HaltedOnSaveFailure], otherwise returns [CloseOutcome.ProceedClose].
+   *   halts closing with [CloseOutcome.HaltedOnSaveFailure], otherwise returns
+   *   [CloseOutcome.ProceedClose].
    */
   suspend fun executeCloseDecision(
     decision: CloseDecision,
     saveAction: suspend () -> SaveResult,
-    discardAction: () -> Unit
+    discardAction: () -> Unit,
   ): CloseOutcome {
     return when (decision) {
       CloseDecision.CANCEL -> CloseOutcome.Cancelled

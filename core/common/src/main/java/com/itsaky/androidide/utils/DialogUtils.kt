@@ -24,8 +24,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.itsaky.androidide.common.databinding.LayoutDialogProgressBinding
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.resources.R.style
-import org.jetbrains.annotations.Contract
 import java.util.concurrent.atomic.AtomicInteger
+import org.jetbrains.annotations.Contract
 
 /**
  * Utility class for creating dialogs.
@@ -41,7 +41,7 @@ object DialogUtils {
     title: String,
     message: String? = null,
     cancelable: Boolean = false,
-    onCancelClick: OnClickListener? = null
+    onCancelClick: OnClickListener? = null,
   ): MaterialAlertDialogBuilder {
     val binding = LayoutDialogProgressBinding.inflate(LayoutInflater.from(context))
     binding.progress.isIndeterminate = true
@@ -71,9 +71,9 @@ object DialogUtils {
    *
    * @param context The context for the dialog.
    * @param positiveClickListener A listener that will be invoked on the <span>Yes</span> button
-   * click.
+   *   click.
    * @param negativeClickListener A listener that will be invoked on the <span>No</span> button
-   * click.
+   *   click.
    * @return The newly created dialog.
    */
   @JvmStatic
@@ -81,14 +81,14 @@ object DialogUtils {
   fun newYesNoDialog(
     context: Context,
     positiveClickListener: OnClickListener? = null,
-    negativeClickListener: OnClickListener? = null
+    negativeClickListener: OnClickListener? = null,
   ): MaterialAlertDialogBuilder {
     return newYesNoDialog(
       context,
       context.getString(string.msg_yesno_def_title),
       context.getString(string.msg_yesno_def_message),
       positiveClickListener,
-      negativeClickListener
+      negativeClickListener,
     )
   }
 
@@ -99,9 +99,9 @@ object DialogUtils {
    * @param title The title of the dialog.
    * @param message The message of the dialog.
    * @param positiveClickListener A listener that will be invoked on the <span>Yes</span> button
-   * click.
+   *   click.
    * @param negativeClickListener A listener that will be invoked on the <span>No</span> button
-   * click.
+   *   click.
    * @return The newly created dialog instance.
    */
   @JvmStatic
@@ -111,7 +111,7 @@ object DialogUtils {
     title: String,
     message: String? = null,
     positiveClickListener: OnClickListener? = null,
-    negativeClickListener: OnClickListener? = null
+    negativeClickListener: OnClickListener? = null,
   ): MaterialAlertDialogBuilder {
     val builder = newMaterialDialogBuilder(context)
     builder.setTitle(title)
@@ -121,9 +121,7 @@ object DialogUtils {
     return builder
   }
 
-  /**
-   * Create a new alert dialog with three buttons: positive, negative, and neutral.
-   */
+  /** Create a new alert dialog with three buttons: positive, negative, and neutral. */
   @JvmStatic
   @JvmOverloads
   fun newThreeButtonDialog(
@@ -135,7 +133,7 @@ object DialogUtils {
     neutralText: CharSequence = context.getString(android.R.string.cancel),
     positiveClickListener: OnClickListener? = null,
     negativeClickListener: OnClickListener? = null,
-    neutralClickListener: OnClickListener? = null
+    neutralClickListener: OnClickListener? = null,
   ): MaterialAlertDialogBuilder {
     val builder = newMaterialDialogBuilder(context)
     builder.setTitle(title)
@@ -175,14 +173,12 @@ object DialogUtils {
     choices: Array<CharSequence>,
     checkedChoice: Int,
     cancelable: Boolean = false,
-    onSelected: (Int) -> Unit
+    onSelected: (Int) -> Unit,
   ): MaterialAlertDialogBuilder {
     val selection = AtomicInteger(checkedChoice)
     return newMaterialDialogBuilder(context)
       .setTitle(title)
-      .setSingleChoiceItems(choices, checkedChoice) { _, which ->
-        selection.set(which)
-      }
+      .setSingleChoiceItems(choices, checkedChoice) { _, which -> selection.set(which) }
       .setPositiveButton(android.R.string.ok) { dialog, _ ->
         dialog.dismiss()
         onSelected(selection.get())

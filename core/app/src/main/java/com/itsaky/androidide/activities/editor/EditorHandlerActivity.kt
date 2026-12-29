@@ -36,6 +36,9 @@ import com.itsaky.androidide.actions.ActionsRegistry.Companion.getInstance
 import com.itsaky.androidide.actions.FillMenuParams
 import com.itsaky.androidide.activities.editor.EditorCloseFlowHelper.CloseDecision
 import com.itsaky.androidide.activities.editor.EditorCloseFlowHelper.CloseOutcome
+import com.itsaky.androidide.debugger.BreakpointManager
+import com.itsaky.androidide.debugger.model.Breakpoint
+import com.itsaky.androidide.debugger.model.DebugSessionState
 import com.itsaky.androidide.editor.language.treesitter.JavaLanguage
 import com.itsaky.androidide.editor.language.treesitter.JsonLanguage
 import com.itsaky.androidide.editor.language.treesitter.KotlinLanguage
@@ -46,12 +49,6 @@ import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
 import com.itsaky.androidide.editor.ui.BreakpointState
 import com.itsaky.androidide.editor.ui.IDEEditor
 import com.itsaky.androidide.editor.ui.OnBreakpointToggleListener
-import com.itsaky.androidide.debugger.BreakpointManager
-import com.itsaky.androidide.debugger.model.Breakpoint
-import com.itsaky.androidide.debugger.model.DebugSessionState
-import com.itsaky.androidide.models.Position
-import com.itsaky.androidide.services.debugger.DebuggerService
-import com.itsaky.androidide.services.debugger.IDebuggerService
 import com.itsaky.androidide.eventbus.events.editor.DocumentChangeEvent
 import com.itsaky.androidide.eventbus.events.file.FileCreationEvent
 import com.itsaky.androidide.eventbus.events.file.FileDeletionEvent
@@ -62,10 +59,13 @@ import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.models.FileExtension
 import com.itsaky.androidide.models.OpenedFile
 import com.itsaky.androidide.models.OpenedFilesCache
+import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.models.SaveResult
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
+import com.itsaky.androidide.services.debugger.DebuggerService
+import com.itsaky.androidide.services.debugger.IDebuggerService
 import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.ui.CodeEditorView
 import com.itsaky.androidide.ui.QuickOpenDialog
@@ -78,14 +78,14 @@ import com.itsaky.androidide.utils.errorIcon
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.utils.flashbarBuilder
 import com.itsaky.androidide.utils.showOnUiThread
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.collections.set
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
-import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.collections.set
 
 /**
  * Base class for EditorActivity. Handles logic for working with file editors.
@@ -98,23 +98,26 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   private var saveErrorFlashbar: Flashbar? = null
 
   private var debuggerSnapshotJob: kotlinx.coroutines.Job? = null
-  private val breakpointObserver = object : BreakpointManager.BreakpointObserver {
-    override fun onBreakpointsChanged(filePath: String, breakpoints: List<Breakpoint>) {
-      runOnUiThread {
-        val targetFile = File(filePath)
-        val editorView = getEditorForFile(targetFile) ?: return@runOnUiThread
-        val markerMap = breakpoints.associate { bp ->
-          val state = when {
-            !bp.enabled -> BreakpointState.DISABLED
-            bp.verified -> BreakpointState.VERIFIED
-            else -> BreakpointState.UNVERIFIED
-          }
-          (bp.lineNumber - 1).coerceAtLeast(0) to state
+  private val breakpointObserver =
+    object : BreakpointManager.BreakpointObserver {
+      override fun onBreakpointsChanged(filePath: String, breakpoints: List<Breakpoint>) {
+        runOnUiThread {
+          val targetFile = File(filePath)
+          val editorView = getEditorForFile(targetFile) ?: return@runOnUiThread
+          val markerMap =
+            breakpoints.associate { bp ->
+              val state =
+                when {
+                  !bp.enabled -> BreakpointState.DISABLED
+                  bp.verified -> BreakpointState.VERIFIED
+                  else -> BreakpointState.UNVERIFIED
+                }
+              (bp.lineNumber - 1).coerceAtLeast(0) to state
+            }
+          editorView.editor?.setBreakpoints(markerMap)
         }
-        editorView.editor?.setBreakpoints(markerMap)
       }
     }
-  }
 
   override fun doOpenFile(file: File, selection: Range?) {
     openFileAndSelect(file, selection)
@@ -129,11 +132,12 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   fun showQuickOpenDialog() {
-    val projectDir = try {
-      IProjectManager.getInstance().projectDir
-    } catch (_: Throwable) {
-      null
-    } ?: return
+    val projectDir =
+      try {
+        IProjectManager.getInstance().projectDir
+      } catch (_: Throwable) {
+        null
+      } ?: return
 
     if (!projectDir.exists() || !projectDir.isDirectory) {
       return
@@ -165,7 +169,8 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     saveErrorFlashbar = null
     debuggerSnapshotJob?.cancel()
     debuggerSnapshotJob = null
-    Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+    Lookup.getDefault()
+      .lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
       ?.breakpointManager
       ?.removeObserver(breakpointObserver)
     super.preDestroy()
@@ -179,29 +184,31 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     syncAllOpenEditorBreakpoints(service.breakpointManager)
 
     debuggerSnapshotJob?.cancel()
-    debuggerSnapshotJob = editorActivityScope.launch {
-      service.sessionSnapshot.collect { snapshot ->
-        withContext(Dispatchers.Main) {
-          if (snapshot.state == DebugSessionState.PAUSED &&
-            !snapshot.pausedFilePath.isNullOrBlank() &&
-            snapshot.pausedLineNumber != null &&
-            snapshot.pausedLineNumber > 0
-          ) {
-            val pausedFile = File(snapshot.pausedFilePath)
-            val zeroLine = (snapshot.pausedLineNumber - 1).coerceAtLeast(0)
-            clearPausedLineInAllEditors()
-            if (pausedFile.exists()) {
-              val pos = Position(zeroLine, 0)
-              openFileAndSelect(pausedFile, Range(pos, pos))
-              getEditorForFile(pausedFile)?.editor?.setPausedLine(zeroLine)
+    debuggerSnapshotJob =
+      editorActivityScope.launch {
+        service.sessionSnapshot.collect { snapshot ->
+          withContext(Dispatchers.Main) {
+            if (
+              snapshot.state == DebugSessionState.PAUSED &&
+                !snapshot.pausedFilePath.isNullOrBlank() &&
+                snapshot.pausedLineNumber != null &&
+                snapshot.pausedLineNumber > 0
+            ) {
+              val pausedFile = File(snapshot.pausedFilePath)
+              val zeroLine = (snapshot.pausedLineNumber - 1).coerceAtLeast(0)
+              clearPausedLineInAllEditors()
+              if (pausedFile.exists()) {
+                val pos = Position(zeroLine, 0)
+                openFileAndSelect(pausedFile, Range(pos, pos))
+                getEditorForFile(pausedFile)?.editor?.setPausedLine(zeroLine)
+              }
+              content.bottomSheet.showDebuggerTab()
+            } else {
+              clearPausedLineInAllEditors()
             }
-            content.bottomSheet.showDebuggerTab()
-          } else {
-            clearPausedLineInAllEditors()
           }
         }
       }
-    }
   }
 
   private fun clearPausedLineInAllEditors() {
@@ -222,8 +229,9 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     mBuildEventListener.setActivity(this)
     super.onCreate(savedInstanceState)
 
-    editorViewModel._displayedFile.observe(
-      this) { this.content.editorContainer.displayedChild = it }
+    editorViewModel._displayedFile.observe(this) {
+      this.content.editorContainer.displayedChild = it
+    }
     editorViewModel._startDrawerOpened.observe(this) { opened ->
       this.binding.editorDrawerLayout.apply {
         if (opened) openDrawer(GravityCompat.START) else closeDrawer(GravityCompat.START)
@@ -312,9 +320,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       openStartupEntryFileIfNeeded()
       return
     }
-    cache.allFiles.forEach { file ->
-      openFile(File(file.filePath), file.selection)
-    }
+    cache.allFiles.forEach { file -> openFile(File(file.filePath), file.selection) }
     openFile(File(cache.selectedFile))
   }
 
@@ -323,11 +329,12 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       return
     }
 
-    val projectDir = try {
-      IProjectManager.getInstance().projectDir
-    } catch (_: Throwable) {
-      null
-    } ?: return
+    val projectDir =
+      try {
+        IProjectManager.getInstance().projectDir
+      } catch (_: Throwable) {
+        null
+      } ?: return
 
     if (!projectDir.exists() || !projectDir.isDirectory) {
       return
@@ -342,7 +349,9 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     editorActivityScope.launch(Dispatchers.IO) {
       val entryFile = ProjectFileIndex.findEntryFile(projectDir) ?: return@launch
       withContext(Dispatchers.Main) {
-        if (!isFinishing && !isDestroyed && !isDestroying && editorViewModel.getOpenedFileCount() == 0) {
+        if (
+          !isFinishing && !isDestroyed && !isDestroying && editorViewModel.getOpenedFileCount() == 0
+        ) {
           openFile(entryFile)
         }
       }
@@ -376,18 +385,20 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
         item.isEnabled = action.enabled
         item.title = action.label
 
-        item.icon = action.icon?.apply {
-          colorFilter = action.createColorFilter(data)
-          alpha = if (action.enabled) 255 else 76
-        }
+        item.icon =
+          action.icon?.apply {
+            colorFilter = action.createColorFilter(data)
+            alpha = if (action.enabled) 255 else 76
+          }
 
         var showAsAction = action.getShowAsActionFlags(data)
         if (showAsAction == -1) {
-          showAsAction = if (action.icon != null) {
-            MenuItem.SHOW_AS_ACTION_IF_ROOM
-          } else {
-            MenuItem.SHOW_AS_ACTION_NEVER
-          }
+          showAsAction =
+            if (action.icon != null) {
+              MenuItem.SHOW_AS_ACTION_IF_ROOM
+            } else {
+              MenuItem.SHOW_AS_ACTION_NEVER
+            }
         }
 
         if (!action.enabled) {
@@ -495,7 +506,8 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
           toggleBreakpoint(zeroBasedLine)
         }
       }
-      Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+      Lookup.getDefault()
+        .lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
         ?.breakpointManager
         ?.getEditorBreakpointMap(file)
         ?.let { setBreakpoints(it) }
@@ -541,7 +553,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     requestSync: Boolean,
     processResources: Boolean,
     progressConsumer: ((Int, Int) -> Unit)?,
-    runAfter: (() -> Unit)?
+    runAfter: (() -> Unit)?,
   ) {
     editorActivityScope.launch {
       saveAll(notify, requestSync, processResources, progressConsumer)
@@ -553,7 +565,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     notify: Boolean,
     requestSync: Boolean,
     processResources: Boolean,
-    progressConsumer: ((Int, Int) -> Unit)?
+    progressConsumer: ((Int, Int) -> Unit)?,
   ): Boolean {
     val result = saveAllResult(progressConsumer)
 
@@ -582,10 +594,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     return result.gradleSaved
   }
 
-  internal fun showSaveFailureBanner(
-    result: SaveResult,
-    onRetry: (() -> Unit)? = null
-  ) {
+  internal fun showSaveFailureBanner(result: SaveResult, onRetry: (() -> Unit)? = null) {
     if (!result.hasFailures()) {
       return
     }
@@ -593,27 +602,29 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     dismissSaveFailureBanner()
 
     val failedFiles = result.failedFiles.map { it.file }
-    val failedList = EditorCloseFlowHelper.formatFileList(
-      files = failedFiles,
-      projectDir = currentProjectDirOrNull(),
-      separator = ", "
-    )
+    val failedList =
+      EditorCloseFlowHelper.formatFileList(
+        files = failedFiles,
+        projectDir = currentProjectDirOrNull(),
+        separator = ", ",
+      )
 
-    saveErrorFlashbar = flashbarBuilder(duration = DURATION_INDEFINITE)
-      .errorIcon()
-      .message(getString(string.msg_save_failed_files, failedList))
-      .positiveActionText(string.retry)
-      .positiveActionTapListener { bar ->
-        bar.dismiss()
-        if (onRetry != null) {
-          onRetry()
-        } else {
-          saveAllAsync(notify = true)
+    saveErrorFlashbar =
+      flashbarBuilder(duration = DURATION_INDEFINITE)
+        .errorIcon()
+        .message(getString(string.msg_save_failed_files, failedList))
+        .positiveActionText(string.retry)
+        .positiveActionTapListener { bar ->
+          bar.dismiss()
+          if (onRetry != null) {
+            onRetry()
+          } else {
+            saveAllAsync(notify = true)
+          }
         }
-      }
-      .negativeActionText(string.btn_close)
-      .negativeActionTapListener(Flashbar::dismiss)
-      .build()
+        .negativeActionText(string.btn_close)
+        .negativeActionTapListener(Flashbar::dismiss)
+        .build()
 
     saveErrorFlashbar?.showOnUiThread()
   }
@@ -644,9 +655,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override suspend fun saveResult(index: Int, result: SaveResult) {
-    performFileSave {
-      saveResultInternal(index, result)
-    }
+    performFileSave { saveResultInternal(index, result) }
   }
 
   private suspend fun saveEditorsResult(editors: List<CodeEditorView?>): SaveResult {
@@ -663,10 +672,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     }
   }
 
-  private suspend fun saveResultInternal(
-    index: Int,
-    result: SaveResult
-  ) : Boolean {
+  private suspend fun saveResultInternal(index: Int, result: SaveResult): Boolean {
     if (index < 0 || index >= editorViewModel.getOpenedFileCount()) {
       return false
     }
@@ -704,7 +710,6 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     val hasUnsaved = hasUnsavedFiles()
 
     withContext(Dispatchers.Main) {
-
       editorViewModel.areFilesModified = hasUnsaved
 
       // set tab as unmodified
@@ -717,11 +722,10 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     return true
   }
 
-  private fun hasUnsavedFiles() = editorViewModel.getOpenedFiles().any { file ->
-    getEditorForFile(file)?.isModified == true
-  }
+  private fun hasUnsavedFiles() =
+    editorViewModel.getOpenedFiles().any { file -> getEditorForFile(file)?.isModified == true }
 
-  private suspend inline fun <T : Any?> performFileSave(crossinline action: suspend () -> T) : T {
+  private suspend inline fun <T : Any?> performFileSave(crossinline action: suspend () -> T): T {
     setFilesSaving(true)
     try {
       return action()
@@ -731,9 +735,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   private suspend fun setFilesSaving(saving: Boolean) {
-    withContext(Dispatchers.Main.immediate) {
-      editorViewModel.areFilesSaving = saving
-    }
+    withContext(Dispatchers.Main.immediate) { editorViewModel.areFilesSaving = saving }
   }
 
   override fun areFilesModified(): Boolean {
@@ -756,15 +758,11 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     val editor = getEditorAtIndex(index)
     if (editor?.isModified == true) {
       log.info("File has been modified: {}", opened)
-      notifyFilesUnsaved(listOf(editor)) {
-        closeFile(index, runAfter)
-      }
+      notifyFilesUnsaved(listOf(editor)) { closeFile(index, runAfter) }
       return
     }
 
-    editor?.close() ?: run {
-      log.error("Cannot save file before close. Editor instance is null")
-    }
+    editor?.close() ?: run { log.error("Cannot save file before close. Editor instance is null") }
 
     editorViewModel.removeFile(index)
     content.apply {
@@ -784,8 +782,9 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     }
 
     val unsavedFiles =
-      editorViewModel.getOpenedFiles().map(::getEditorForFile)
-        .filter { it != null && it.isModified }
+      editorViewModel.getOpenedFiles().map(::getEditorForFile).filter {
+        it != null && it.isModified
+      }
 
     if (unsavedFiles.isNotEmpty()) {
       notifyFilesUnsaved(unsavedFiles) { closeOthers() }
@@ -816,24 +815,25 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override fun getUnsavedEditors(): List<CodeEditorView> {
-    return editorViewModel.getOpenedFiles()
-      .mapNotNull(this::getEditorForFile)
-      .filter { it.isModified }
+    return editorViewModel.getOpenedFiles().mapNotNull(this::getEditorForFile).filter {
+      it.isModified
+    }
   }
 
   override fun confirmUnsavedProjectClose(
     unsavedEditors: List<CodeEditorView>,
-    onConfirmClose: () -> Unit
+    onConfirmClose: () -> Unit,
   ) {
-    val relativePaths = EditorCloseFlowHelper.formatFileList(
-      files = unsavedEditors.mapNotNull { it.file },
-      projectDir = currentProjectDirOrNull()
-    )
+    val relativePaths =
+      EditorCloseFlowHelper.formatFileList(
+        files = unsavedEditors.mapNotNull { it.file },
+        projectDir = currentProjectDirOrNull(),
+      )
     notifyFilesUnsaved(
       unsavedEditors = unsavedEditors,
       title = getString(string.title_confirm_project_close),
       message = getString(string.msg_confirm_project_close_unsaved, relativePaths),
-      invokeAfter = onConfirmClose
+      invokeAfter = onConfirmClose,
     )
   }
 
@@ -855,9 +855,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
     // Files were already saved or flushed, close all files one by one
     for (i in 0 until count) {
-      getEditorAtIndex(i)?.close() ?: run {
-        log.error("Unable to close file at index {}", i)
-      }
+      getEditorAtIndex(i)?.close() ?: run { log.error("Unable to close file at index {}", i) }
     }
 
     editorViewModel.removeAllFiles()
@@ -878,7 +876,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
         log.error(
           "Failed to flush dirty file during destroy: {}",
           outcome.file?.absolutePath ?: editor.file?.absolutePath,
-          outcome.error
+          outcome.error,
         )
       }
     }
@@ -895,7 +893,7 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     unsavedEditors: List<CodeEditorView?>,
     title: String = getString(string.title_files_unsaved),
     message: String? = null,
-    invokeAfter: () -> Unit
+    invokeAfter: () -> Unit,
   ) {
     if (isDestroying) {
       flushDirtyEditorsOnDestroy(unsavedEditors)
@@ -903,60 +901,63 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       return
     }
 
-    val dialogMessage = message ?: run {
-      val relativePaths = EditorCloseFlowHelper.formatFileList(
-        files = unsavedEditors.mapNotNull { it?.file },
-        projectDir = currentProjectDirOrNull()
-      )
-      getString(string.msg_files_unsaved, relativePaths)
-    }
+    val dialogMessage =
+      message
+        ?: run {
+          val relativePaths =
+            EditorCloseFlowHelper.formatFileList(
+              files = unsavedEditors.mapNotNull { it?.file },
+              projectDir = currentProjectDirOrNull(),
+            )
+          getString(string.msg_files_unsaved, relativePaths)
+        }
 
-    val builder = newThreeButtonDialog(
-      context = this,
-      title = title,
-      message = dialogMessage,
-      positiveText = getString(string.save_and_close),
-      negativeText = getString(string.discard_changes),
-      neutralText = getString(android.R.string.cancel),
-      positiveClickListener = { dialog, _ ->
-        dialog.dismiss()
-        editorActivityScope.launch {
-          val outcome = EditorCloseFlowHelper.executeCloseDecision(
-            decision = CloseDecision.SAVE_AND_CLOSE,
-            saveAction = { saveEditorsResult(unsavedEditors) },
-            discardAction = {}
-          )
+    val builder =
+      newThreeButtonDialog(
+        context = this,
+        title = title,
+        message = dialogMessage,
+        positiveText = getString(string.save_and_close),
+        negativeText = getString(string.discard_changes),
+        neutralText = getString(android.R.string.cancel),
+        positiveClickListener = { dialog, _ ->
+          dialog.dismiss()
+          editorActivityScope.launch {
+            val outcome =
+              EditorCloseFlowHelper.executeCloseDecision(
+                decision = CloseDecision.SAVE_AND_CLOSE,
+                saveAction = { saveEditorsResult(unsavedEditors) },
+                discardAction = {},
+              )
 
-          withContext(Dispatchers.Main) {
-            when (outcome) {
-              is CloseOutcome.ProceedClose -> {
-                dismissSaveFailureBanner()
-                flashSuccess(string.all_saved)
-                invokeAfter()
-              }
-              is CloseOutcome.HaltedOnSaveFailure -> {
-                showSaveFailureBanner(outcome.saveResult) {
-                  notifyFilesUnsaved(unsavedEditors, title, dialogMessage, invokeAfter)
+            withContext(Dispatchers.Main) {
+              when (outcome) {
+                is CloseOutcome.ProceedClose -> {
+                  dismissSaveFailureBanner()
+                  flashSuccess(string.all_saved)
+                  invokeAfter()
                 }
+                is CloseOutcome.HaltedOnSaveFailure -> {
+                  showSaveFailureBanner(outcome.saveResult) {
+                    notifyFilesUnsaved(unsavedEditors, title, dialogMessage, invokeAfter)
+                  }
+                }
+                is CloseOutcome.Cancelled -> Unit
               }
-              is CloseOutcome.Cancelled -> Unit
             }
           }
-        }
-      },
-      negativeClickListener = { dialog, _ ->
-        dialog.dismiss()
-        // Mark all the files as unmodified, then proceed with closing
-        for (editor in unsavedEditors) {
-          editor?.markAsSaved()
-        }
-        editorViewModel.areFilesModified = hasUnsavedFiles()
-        invokeAfter()
-      },
-      neutralClickListener = { dialog, _ ->
-        dialog.dismiss()
-      }
-    )
+        },
+        negativeClickListener = { dialog, _ ->
+          dialog.dismiss()
+          // Mark all the files as unmodified, then proceed with closing
+          for (editor in unsavedEditors) {
+            editor?.markAsSaved()
+          }
+          editorViewModel.areFilesModified = hasUnsavedFiles()
+          invokeAfter()
+        },
+        neutralClickListener = { dialog, _ -> dialog.dismiss() },
+      )
     builder.show()
   }
 

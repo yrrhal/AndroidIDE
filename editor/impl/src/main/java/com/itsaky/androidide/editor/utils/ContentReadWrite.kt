@@ -48,8 +48,9 @@ object ContentReadWrite {
   @Throws(IOException::class)
   fun Content.writeTo(file: File, progressConsumer: ((Int) -> Unit)? = null) {
     val consumer = discreteProgressConsumer(progressConsumer = progressConsumer)
-    val parentDir = file.absoluteFile.parentFile
-      ?: throw IOException("Cannot determine parent directory for file: ${file.absolutePath}")
+    val parentDir =
+      file.absoluteFile.parentFile
+        ?: throw IOException("Cannot determine parent directory for file: ${file.absolutePath}")
     val tempPrefix = ".ide_${file.name.ifEmpty { "editor" }}."
     val tempFile = File.createTempFile(tempPrefix, ".tmp", parentDir)
     var replaced = false
@@ -102,7 +103,12 @@ object ContentReadWrite {
     val source = tempFile.toPath()
     val target = targetFile.toPath()
     try {
-      Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+      Files.move(
+        source,
+        target,
+        StandardCopyOption.ATOMIC_MOVE,
+        StandardCopyOption.REPLACE_EXISTING,
+      )
     } catch (_: AtomicMoveNotSupportedException) {
       Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
@@ -151,7 +157,6 @@ object ContentReadWrite {
                 insert(line, getColumnCount(line), "\r\n")
                 consumer(progress)
                 continue
-
               } else if (peek != -1) {
                 wrapper.setDataCount(count)
                 var line = lineCount - 1
@@ -179,15 +184,16 @@ object ContentReadWrite {
   @JvmStatic
   private fun discreteProgressConsumer(
     stepSize: Int = 5,
-    progressConsumer: ((Int) -> Unit)?
-  ) : (Int) -> Unit {
+    progressConsumer: ((Int) -> Unit)?,
+  ): (Int) -> Unit {
     var lastProgress = -1
-    val consumer = fun (progress: Int) {
-      if (lastProgress == -1 || progress >= 100 || progress - lastProgress >= stepSize) {
-        progressConsumer?.invoke(progress)
-        lastProgress = progress
+    val consumer =
+      fun(progress: Int) {
+        if (lastProgress == -1 || progress >= 100 || progress - lastProgress >= stepSize) {
+          progressConsumer?.invoke(progress)
+          lastProgress = progress
+        }
       }
-    }
 
     return consumer
   }

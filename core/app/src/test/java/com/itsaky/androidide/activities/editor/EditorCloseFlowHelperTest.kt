@@ -21,10 +21,10 @@ import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.activities.editor.EditorCloseFlowHelper.CloseDecision
 import com.itsaky.androidide.activities.editor.EditorCloseFlowHelper.CloseOutcome
 import com.itsaky.androidide.models.SaveResult
-import kotlinx.coroutines.runBlocking
-import org.junit.Test
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
 
 class EditorCloseFlowHelperTest {
 
@@ -52,54 +52,52 @@ class EditorCloseFlowHelperTest {
   @Test
   fun `formatFileList joins project-relative paths`() {
     val projectDir = File("/workspace/MyApp")
-    val files = listOf(
-      File(projectDir, "app/build.gradle"),
-      File(projectDir, "app/src/main/res/layout/activity_main.xml")
-    )
+    val files =
+      listOf(
+        File(projectDir, "app/build.gradle"),
+        File(projectDir, "app/src/main/res/layout/activity_main.xml"),
+      )
 
     val formatted = EditorCloseFlowHelper.formatFileList(files, projectDir)
 
-    assertThat(formatted).isEqualTo(
-      "app/build.gradle\napp/src/main/res/layout/activity_main.xml"
-    )
+    assertThat(formatted).isEqualTo("app/build.gradle\napp/src/main/res/layout/activity_main.xml")
   }
 
   @Test
-  fun `executeCloseDecision aborts immediately on CANCEL without saving or discarding`() = runBlocking {
-    var saveCalled = false
-    var discardCalled = false
+  fun `executeCloseDecision aborts immediately on CANCEL without saving or discarding`() =
+    runBlocking {
+      var saveCalled = false
+      var discardCalled = false
 
-    val outcome = EditorCloseFlowHelper.executeCloseDecision(
-      decision = CloseDecision.CANCEL,
-      saveAction = {
-        saveCalled = true
-        SaveResult()
-      },
-      discardAction = {
-        discardCalled = true
-      }
-    )
+      val outcome =
+        EditorCloseFlowHelper.executeCloseDecision(
+          decision = CloseDecision.CANCEL,
+          saveAction = {
+            saveCalled = true
+            SaveResult()
+          },
+          discardAction = { discardCalled = true },
+        )
 
-    assertThat(outcome).isEqualTo(CloseOutcome.Cancelled)
-    assertThat(saveCalled).isFalse()
-    assertThat(discardCalled).isFalse()
-  }
+      assertThat(outcome).isEqualTo(CloseOutcome.Cancelled)
+      assertThat(saveCalled).isFalse()
+      assertThat(discardCalled).isFalse()
+    }
 
   @Test
   fun `executeCloseDecision invokes discardAction and proceeds on DISCARD_CHANGES`() = runBlocking {
     var saveCalled = false
     var discardCalled = false
 
-    val outcome = EditorCloseFlowHelper.executeCloseDecision(
-      decision = CloseDecision.DISCARD_CHANGES,
-      saveAction = {
-        saveCalled = true
-        SaveResult()
-      },
-      discardAction = {
-        discardCalled = true
-      }
-    )
+    val outcome =
+      EditorCloseFlowHelper.executeCloseDecision(
+        decision = CloseDecision.DISCARD_CHANGES,
+        saveAction = {
+          saveCalled = true
+          SaveResult()
+        },
+        discardAction = { discardCalled = true },
+      )
 
     assertThat(outcome).isEqualTo(CloseOutcome.ProceedClose)
     assertThat(saveCalled).isFalse()
@@ -108,32 +106,34 @@ class EditorCloseFlowHelperTest {
 
   @Test
   fun `executeCloseDecision proceeds on SAVE_AND_CLOSE when zero files fail`() = runBlocking {
-    val outcome = EditorCloseFlowHelper.executeCloseDecision(
-      decision = CloseDecision.SAVE_AND_CLOSE,
-      saveAction = { SaveResult(true, false) },
-      discardAction = {}
-    )
+    val outcome =
+      EditorCloseFlowHelper.executeCloseDecision(
+        decision = CloseDecision.SAVE_AND_CLOSE,
+        saveAction = { SaveResult(true, false) },
+        discardAction = {},
+      )
 
     assertThat(outcome).isEqualTo(CloseOutcome.ProceedClose)
   }
 
   @Test
-  fun `executeCloseDecision halts close on SAVE_AND_CLOSE when any file fails to save`() = runBlocking {
-    val failedFile = File("/workspace/MyApp/app/src/main/Main.java")
-    val saveResult = SaveResult().apply {
-      addFailedFile(failedFile, IOException("Read-only file system"))
+  fun `executeCloseDecision halts close on SAVE_AND_CLOSE when any file fails to save`() =
+    runBlocking {
+      val failedFile = File("/workspace/MyApp/app/src/main/Main.java")
+      val saveResult =
+        SaveResult().apply { addFailedFile(failedFile, IOException("Read-only file system")) }
+
+      val outcome =
+        EditorCloseFlowHelper.executeCloseDecision(
+          decision = CloseDecision.SAVE_AND_CLOSE,
+          saveAction = { saveResult },
+          discardAction = {},
+        )
+
+      assertThat(outcome).isInstanceOf(CloseOutcome.HaltedOnSaveFailure::class.java)
+      val halted = outcome as CloseOutcome.HaltedOnSaveFailure
+      assertThat(halted.saveResult.hasFailures()).isTrue()
+      assertThat(halted.saveResult.failedFiles).hasSize(1)
+      assertThat(halted.saveResult.failedFiles[0].file).isEqualTo(failedFile)
     }
-
-    val outcome = EditorCloseFlowHelper.executeCloseDecision(
-      decision = CloseDecision.SAVE_AND_CLOSE,
-      saveAction = { saveResult },
-      discardAction = {}
-    )
-
-    assertThat(outcome).isInstanceOf(CloseOutcome.HaltedOnSaveFailure::class.java)
-    val halted = outcome as CloseOutcome.HaltedOnSaveFailure
-    assertThat(halted.saveResult.hasFailures()).isTrue()
-    assertThat(halted.saveResult.failedFiles).hasSize(1)
-    assertThat(halted.saveResult.failedFiles[0].file).isEqualTo(failedFile)
-  }
 }

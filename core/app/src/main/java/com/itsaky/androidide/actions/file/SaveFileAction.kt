@@ -45,11 +45,13 @@ class SaveFileAction(context: Context, override val order: Int) : EditorRelatedA
 
   override fun prepare(data: ActionData) {
     super.prepare(data)
-    val context = data.getActivity() ?: run {
-      visible = false
-      enabled = false
-      return
-    }
+    val context =
+      data.getActivity()
+        ?: run {
+          visible = false
+          enabled = false
+          return
+        }
 
     visible = context.editorViewModel.getOpenedFiles().isNotEmpty()
     enabled = context.areFilesModified() && !context.areFilesSaving()
@@ -86,7 +88,8 @@ class SaveFileAction(context: Context, override val order: Int) : EditorRelatedA
         context.showSaveFailureBanner(saveResult)
       } else {
         context.dismissSaveFailureBanner()
-        // show save notification before calling 'notifySyncNeeded' so that the file save notification
+        // show save notification before calling 'notifySyncNeeded' so that the file save
+        // notification
         // does not overlap the sync notification
         context.flashSuccess(R.string.all_saved)
       }

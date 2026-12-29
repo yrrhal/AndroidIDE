@@ -18,10 +18,10 @@
 package com.itsaky.androidide.models
 
 import com.google.common.truth.Truth.assertThat
-import org.junit.Assert.assertThrows
-import org.junit.Test
 import java.io.File
 import java.io.IOException
+import org.junit.Assert.assertThrows
+import org.junit.Test
 
 class SaveResultTest {
 
@@ -61,8 +61,6 @@ class SaveResultTest {
     val result = SaveResult()
     result.addFailedFile(File("a.java"), IOException("disk full"))
 
-    assertThrows(UnsupportedOperationException::class.java) {
-      result.failedFiles.clear()
-    }
+    assertThrows(UnsupportedOperationException::class.java) { result.failedFiles.clear() }
   }
 }

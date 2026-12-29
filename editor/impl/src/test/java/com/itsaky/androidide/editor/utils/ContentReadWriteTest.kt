@@ -21,31 +21,26 @@ import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.editor.utils.ContentReadWrite.readContent
 import com.itsaky.androidide.editor.utils.ContentReadWrite.writeTo
 import io.github.rosemoe.sora.text.Content
+import java.io.File
+import java.io.IOException
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
 
 class ContentReadWriteTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   @Test
   fun `writeTo atomically replaces target file and leaves no temp files`() {
     val dir = tempFolder.newFolder("project")
-    val target = File(dir, "Main.java").apply {
-      writeText("class Old {}")
-    }
+    val target = File(dir, "Main.java").apply { writeText("class Old {}") }
 
     val updatedContent = Content("class New {\n  void run() {}\n}\n")
     val progressValues = mutableListOf<Int>()
 
-    updatedContent.writeTo(target) { progress ->
-      progressValues.add(progress)
-    }
+    updatedContent.writeTo(target) { progress -> progressValues.add(progress) }
 
     assertThat(target.readText()).isEqualTo("class New {\n  void run() {}\n}\n")
     assertThat(progressValues).isNotEmpty()
@@ -56,9 +51,7 @@ class ContentReadWriteTest {
   @Test
   fun `writeTo handles empty content without divide by zero`() {
     val dir = tempFolder.newFolder("empty")
-    val target = File(dir, "Empty.txt").apply {
-      writeText("previous")
-    }
+    val target = File(dir, "Empty.txt").apply { writeText("previous") }
 
     val emptyContent = Content("")
     emptyContent.writeTo(target)
@@ -71,15 +64,14 @@ class ContentReadWriteTest {
   fun `writeTo throws IOException directly and cleans up temp file when replacement fails`() {
     val dir = tempFolder.newFolder("dirTarget")
     // Replacing a non-empty directory with a file always fails with IOException
-    val targetDir = File(dir, "NotAFile").apply {
-      mkdirs()
-      File(this, "keep.txt").writeText("preserved")
-    }
+    val targetDir =
+      File(dir, "NotAFile").apply {
+        mkdirs()
+        File(this, "keep.txt").writeText("preserved")
+      }
 
     val content = Content("should not overwrite directory")
-    val thrown = assertThrows(IOException::class.java) {
-      content.writeTo(targetDir)
-    }
+    val thrown = assertThrows(IOException::class.java) { content.writeTo(targetDir) }
 
     assertThat(thrown).isInstanceOf(IOException::class.java)
     assertThat(File(targetDir, "keep.txt").readText()).isEqualTo("preserved")
@@ -93,9 +85,7 @@ class ContentReadWriteTest {
     val missingDir = File(tempFolder.root, "does-not-exist")
     val target = File(missingDir, "Main.java")
 
-    val thrown = assertThrows(IOException::class.java) {
-      Content("hello").writeTo(target)
-    }
+    val thrown = assertThrows(IOException::class.java) { Content("hello").writeTo(target) }
 
     assertThat(thrown).isInstanceOf(IOException::class.java)
     assertThat(target.exists()).isFalse()
@@ -105,9 +95,7 @@ class ContentReadWriteTest {
   fun `readContent throws IOException for missing file`() {
     val missing = File(tempFolder.root, "missing.java")
 
-    val thrown = assertThrows(IOException::class.java) {
-      missing.readContent()
-    }
+    val thrown = assertThrows(IOException::class.java) { missing.readContent() }
 
     assertThat(thrown).isInstanceOf(IOException::class.java)
   }
