@@ -27,6 +27,7 @@ import com.blankj.utilcode.util.FileUtils
 import com.google.gson.GsonBuilder
 import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.utils.EditorDraftStore
 import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.ILogger
 import kotlinx.coroutines.Dispatchers
@@ -292,5 +293,13 @@ class EditorViewModel : ViewModel() {
     file.createNewFile()
 
     return file
+  }
+
+  fun getDraftsDir(projectDir: File = IProjectManager.getInstance().projectDir): File {
+    return File(Environment.getProjectCacheDir(projectDir), "editor/drafts")
+  }
+
+  fun getDraftStore(projectDir: File = IProjectManager.getInstance().projectDir): EditorDraftStore {
+    return EditorDraftStore(getDraftsDir(projectDir))
   }
 }
