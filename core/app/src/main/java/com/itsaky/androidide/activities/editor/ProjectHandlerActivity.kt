@@ -146,6 +146,22 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       notifySyncNeeded()
     }
 
+    editorViewModel._lastFailedTasks.observe(this) { failedTasks ->
+      content.bottomSheet.setRetryBuildVisible(
+        failedTasks.isNotEmpty() && !editorViewModel.isBuildInProgress
+      )
+    }
+
+    editorViewModel._isBuildInProgress.observe(this) { building ->
+      content.bottomSheet.setRetryBuildVisible(
+        !building && editorViewModel.lastFailedTasks.isNotEmpty()
+      )
+    }
+
+    content.bottomSheet.onRetryBuildClick = {
+      retryFailedBuild()
+    }
+
     startServices()
   }
 
@@ -227,6 +243,36 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   fun appendBuildOutput(str: String) {
     content.bottomSheet.appendBuildOut(str)
+  }
+
+  fun retryFailedBuild(tasks: List<String> = editorViewModel.lastFailedTasks): Boolean {
+    val toRun = tasks.filter { it.isNotBlank() }
+    if (toRun.isEmpty()) {
+      log.warn("Cannot retry build: no failed tasks recorded")
+      return false
+    }
+
+    val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
+    if (buildService == null) {
+      log.error("Cannot retry build: BuildService not found")
+      return false
+    }
+
+    if (!buildService.isToolingServerStarted()) {
+      flashError(string.msg_tooling_server_unavailable)
+      return false
+    }
+
+    if (buildService.isBuildInProgress || editorViewModel.isBuildInProgress) {
+      log.warn("Cannot retry build while another build is already in progress")
+      return false
+    }
+
+    editorActivityScope.launch(Dispatchers.Default) {
+      (this@ProjectHandlerActivity as? EditorHandlerActivity)?.saveAllResult()
+      buildService.executeTasks(*toRun.toTypedArray())
+    }
+    return true
   }
 
   fun notifySyncNeeded() {

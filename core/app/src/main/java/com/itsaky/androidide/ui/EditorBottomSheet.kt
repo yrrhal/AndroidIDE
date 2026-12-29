@@ -50,6 +50,8 @@ import com.itsaky.androidide.adapters.DiagnosticsAdapter
 import com.itsaky.androidide.adapters.EditorBottomSheetTabAdapter
 import com.itsaky.androidide.adapters.SearchListAdapter
 import com.itsaky.androidide.databinding.LayoutEditorBottomSheetBinding
+import com.itsaky.androidide.fragments.DiagnosticsListFragment
+import com.itsaky.androidide.fragments.output.BuildOutputFragment
 import com.itsaky.androidide.fragments.output.ShareableOutputFragment
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.resources.R.string
@@ -101,6 +103,9 @@ constructor(
   private var anchorOffset = 0
   private var isImeVisible = false
   private var windowInsets: Insets? = null
+  private var isRetryBuildVisible = false
+
+  var onRetryBuildClick: (() -> Unit)? = null
 
   private val insetBottom: Int
     get() = if (isImeVisible) 0 else windowInsets?.bottom ?: 0
@@ -137,12 +142,18 @@ constructor(
             binding.clearFab.hide()
             binding.shareOutputFab.hide()
           }
+          updateRetryBuildFabVisibility(fragment)
         }
 
         override fun onTabUnselected(tab: Tab) {}
         override fun onTabReselected(tab: Tab) {}
       }
     )
+
+    TooltipCompat.setTooltipText(binding.retryBuildFab, context.getString(string.title_retry_build))
+    binding.retryBuildFab.setOnClickListener {
+      onRetryBuildClick?.invoke()
+    }
 
     binding.shareOutputFab.setOnClickListener {
       val fragment = pagerAdapter.getFragmentAtIndex(binding.tabs.selectedTabPosition)
@@ -279,6 +290,30 @@ constructor(
 
   fun clearBuildOutput() {
     pagerAdapter.buildOutputFragment?.clearOutput()
+  }
+
+  fun setRetryBuildVisible(visible: Boolean) {
+    runOnUiThread {
+      isRetryBuildVisible = visible
+      val selectedPosition = binding.tabs.selectedTabPosition
+      val fragment = if (selectedPosition >= 0) {
+        pagerAdapter.getFragmentAtIndex(selectedPosition)
+      } else {
+        null
+      }
+      updateRetryBuildFabVisibility(fragment)
+    }
+  }
+
+  private fun updateRetryBuildFabVisibility(fragment: Fragment?) {
+    val showForTab = fragment == null ||
+      fragment is BuildOutputFragment ||
+      fragment is DiagnosticsListFragment
+    if (isRetryBuildVisible && showForTab) {
+      binding.retryBuildFab.show()
+    } else {
+      binding.retryBuildFab.hide()
+    }
   }
 
   fun handleDiagnosticsResultVisibility(errorVisible: Boolean) {

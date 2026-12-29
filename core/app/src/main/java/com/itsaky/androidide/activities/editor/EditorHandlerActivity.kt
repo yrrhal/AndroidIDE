@@ -273,6 +273,10 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override fun openFileAndSelect(file: File, selection: Range?) {
+    if (!file.exists() || !file.isFile) {
+      return
+    }
+
     openFile(file, selection)
 
     getEditorForFile(file)?.editor?.also { editor ->
@@ -282,8 +286,9 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
           return@postInLifecycle
         }
 
-        editor.validateRange(selection)
-        editor.setSelection(selection)
+        val range = Range(selection)
+        editor.validateRange(range)
+        editor.setSelection(range)
       }
     }
   }

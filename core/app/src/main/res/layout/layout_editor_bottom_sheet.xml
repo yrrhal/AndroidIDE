@@ -77,25 +77,44 @@
     android:clickable="true"
     android:focusable="false" />
 
-  <com.google.android.material.floatingactionbutton.FloatingActionButton
-    android:id="@+id/clear_fab"
+  <LinearLayout
+    android:id="@+id/fab_container"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_above="@id/space_bottom"
     android:layout_alignParentEnd="true"
-    android:layout_margin="16dp"
-    android:src="@drawable/ic_sweep_delete" />
+    android:gravity="end"
+    android:orientation="vertical">
 
-  <com.google.android.material.floatingactionbutton.FloatingActionButton
-    android:id="@+id/share_output_fab"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_above="@id/clear_fab"
-    android:layout_alignParentEnd="true"
-    android:layout_marginStart="16dp"
-    android:layout_marginTop="16dp"
-    android:layout_marginEnd="16dp"
-    android:layout_marginBottom="16dp"
-    android:src="@drawable/ic_share" />
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/retry_build_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginTop="16dp"
+      android:layout_marginEnd="16dp"
+      android:layout_marginBottom="0dp"
+      android:contentDescription="@string/title_retry_build"
+      android:src="@drawable/ic_sync"
+      android:visibility="gone" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/share_output_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginTop="16dp"
+      android:layout_marginEnd="16dp"
+      android:layout_marginBottom="0dp"
+      android:src="@drawable/ic_share" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+      android:id="@+id/clear_fab"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_margin="16dp"
+      android:src="@drawable/ic_sweep_delete" />
+
+  </LinearLayout>
 
 </RelativeLayout>
