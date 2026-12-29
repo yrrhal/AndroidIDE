@@ -81,6 +81,9 @@ buildscript {
   }
   dependencies {
     classpath("com.mooltiverse.oss.nyx:gradle:2.5.2")
+    // Align with AGP's bcpkix-jdk18on:1.77 so Nyx's transitive bcprov-jdk18on:1.75
+    // does not shadow 1.77 in the parent settings classloader during debug keystore generation.
+    classpath("org.bouncycastle:bcprov-jdk18on:1.77")
   }
 }
 
