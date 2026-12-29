@@ -68,12 +68,13 @@ class ApkInstallationSessionCallback(private var activity: BaseEditorActivity?) 
       bottomSheet.setActionProgress(0)
     }
 
-    val packageInstaller = try {
-      currentActivity?.packageManager?.packageInstaller
-    } catch (ex: Exception) {
-      log.warn("Failed to access PackageInstaller while destroying callback", ex)
-      null
-    }
+    val packageInstaller =
+      try {
+        currentActivity?.packageManager?.packageInstaller
+      } catch (ex: Exception) {
+        log.warn("Failed to access PackageInstaller while destroying callback", ex)
+        null
+      }
 
     packageInstaller?.let { installer ->
       try {
@@ -84,15 +85,14 @@ class ApkInstallationSessionCallback(private var activity: BaseEditorActivity?) 
 
       if (currentSessionId != -1) {
         try {
-          installer.mySessions.find { session -> session.sessionId == currentSessionId }
-            ?.also { info ->
-              installer.abandonSession(info.sessionId)
-            }
+          installer.mySessions
+            .find { session -> session.sessionId == currentSessionId }
+            ?.also { info -> installer.abandonSession(info.sessionId) }
         } catch (ex: Exception) {
           log.error(
             "Failed to abandon session {} : {}",
             currentSessionId,
-            ex.cause?.message ?: ex.message
+            ex.cause?.message ?: ex.message,
           )
         }
       }

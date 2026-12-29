@@ -28,6 +28,11 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -36,18 +41,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
 class ApkInstallerTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var context: Context
   private lateinit var packageManager: PackageManager
@@ -84,9 +83,7 @@ class ApkInstallerTest {
 
   @Test
   fun `installApk abandons session and unregisters callback when addToSession fails on write`() {
-    val apkFile = tempFolder.newFile("broken.apk").apply {
-      writeBytes(byteArrayOf(1, 2, 3, 4))
-    }
+    val apkFile = tempFolder.newFile("broken.apk").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
     every { session.openWrite(any(), any(), any()) } throws IOException("Disk full")
 
     val latch = CountDownLatch(1)
@@ -122,9 +119,8 @@ class ApkInstallerTest {
 
   @Test
   fun `installApk abandons session and unregisters callback when commit throws`() {
-    val apkFile = tempFolder.newFile("commit-fail.apk").apply {
-      writeBytes(byteArrayOf(5, 6, 7, 8))
-    }
+    val apkFile =
+      tempFolder.newFile("commit-fail.apk").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
     val outStream = ByteArrayOutputStream()
     every { session.openWrite(any(), any(), any()) } returns outStream
     every { session.commit(intentSender) } throws SecurityException("Commit denied")
@@ -145,9 +141,7 @@ class ApkInstallerTest {
 
   @Test
   fun `installApk unregisters callback and abandons sessionId when openSession throws`() {
-    val apkFile = tempFolder.newFile("open-fail.apk").apply {
-      writeBytes(byteArrayOf(1, 2, 3))
-    }
+    val apkFile = tempFolder.newFile("open-fail.apk").apply { writeBytes(byteArrayOf(1, 2, 3)) }
     every { packageInstaller.openSession(101) } throws IOException("Cannot open session")
 
     val callback = TrackingSessionCallback()
@@ -161,9 +155,7 @@ class ApkInstallerTest {
   @Test
   fun `installApk writes APK and commits session on success`() {
     val payload = byteArrayOf(10, 20, 30, 40)
-    val apkFile = tempFolder.newFile("valid.apk").apply {
-      writeBytes(payload)
-    }
+    val apkFile = tempFolder.newFile("valid.apk").apply { writeBytes(payload) }
     val outStream = ByteArrayOutputStream()
     every { session.openWrite(apkFile.name, 0L, payload.size.toLong()) } returns outStream
 

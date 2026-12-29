@@ -149,7 +149,8 @@ class ApkInstallationSessionCallbackTest {
     val sessionInfo = mockk<PackageInstaller.SessionInfo>()
     every { sessionInfo.sessionId } returns 55
     every { packageInstaller.mySessions } returns listOf(sessionInfo)
-    every { packageInstaller.unregisterSessionCallback(any()) } throws IllegalStateException("already unregistered")
+    every { packageInstaller.unregisterSessionCallback(any()) } throws
+      IllegalStateException("already unregistered")
     every { packageInstaller.abandonSession(55) } throws SecurityException("already finalized")
 
     val callback = ApkInstallationSessionCallback(activity)

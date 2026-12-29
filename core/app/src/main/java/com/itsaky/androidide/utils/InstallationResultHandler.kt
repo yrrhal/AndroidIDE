@@ -28,20 +28,15 @@ import com.itsaky.androidide.R.string
 import com.itsaky.androidide.services.InstallationResultReceiver
 import org.slf4j.LoggerFactory
 
-/**
- * Structured result returned by [InstallationResultHandler.onResult].
- */
+/** Structured result returned by [InstallationResultHandler.onResult]. */
 sealed class InstallationResult {
 
   data class Success(val packageName: String?) : InstallationResult()
 
   object PendingUserAction : InstallationResult()
 
-  data class Failure(
-    val status: Int,
-    val message: String?,
-    val packageName: String? = null
-  ) : InstallationResult() {
+  data class Failure(val status: Int, val message: String?, val packageName: String? = null) :
+    InstallationResult() {
 
     val isAborted: Boolean
       get() = status == PackageInstaller.STATUS_FAILURE_ABORTED
@@ -75,13 +70,7 @@ object InstallationResultHandler {
       } else {
         PendingIntent.FLAG_UPDATE_CURRENT
       }
-    return PendingIntent.getBroadcast(
-      context,
-      INSTALL_PACKAGE_REQ_CODE,
-      intent,
-      flags
-    )
-      .intentSender
+    return PendingIntent.getBroadcast(context, INSTALL_PACKAGE_REQ_CODE, intent, flags).intentSender
   }
 
   @JvmStatic
@@ -107,8 +96,7 @@ object InstallationResultHandler {
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             extras.getParcelable(Intent.EXTRA_INTENT, Intent::class.java)
           } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelable(Intent.EXTRA_INTENT)
+            @Suppress("DEPRECATION") extras.getParcelable(Intent.EXTRA_INTENT)
           }
 
         if (confirmIntent != null) {
@@ -119,12 +107,10 @@ object InstallationResultHandler {
         }
         InstallationResult.PendingUserAction
       }
-
       PackageInstaller.STATUS_SUCCESS -> {
         log.info("Package installed successfully!")
         InstallationResult.Success(packageName)
       }
-
       PackageInstaller.STATUS_FAILURE,
       PackageInstaller.STATUS_FAILURE_ABORTED,
       PackageInstaller.STATUS_FAILURE_BLOCKED,
@@ -133,13 +119,8 @@ object InstallationResultHandler {
       PackageInstaller.STATUS_FAILURE_INVALID,
       PackageInstaller.STATUS_FAILURE_STORAGE -> {
         log.error("Package installation failed with status code {} and message {}", status, message)
-        InstallationResult.Failure(
-          status = status,
-          message = message,
-          packageName = packageName
-        )
+        InstallationResult.Failure(status = status, message = message, packageName = packageName)
       }
-
       else -> {
         log.warn("Invalid status code received in broadcast: {}", status)
         null
@@ -150,35 +131,37 @@ object InstallationResultHandler {
   @JvmStatic
   fun formatFailureMessage(context: Context, failure: InstallationResult.Failure): String {
     val title = context.getString(string.title_installation_failed)
-    val detail = failure.message?.trim()?.takeIf { it.isNotEmpty() }
-      ?: when (failure.status) {
-        PackageInstaller.STATUS_FAILURE_ABORTED -> "Installation cancelled"
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Installation blocked"
-        PackageInstaller.STATUS_FAILURE_CONFLICT -> "Package conflicts with an existing installation"
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Package is incompatible with this device"
-        PackageInstaller.STATUS_FAILURE_INVALID -> "Invalid APK file"
-        PackageInstaller.STATUS_FAILURE_STORAGE -> "Insufficient storage"
-        else -> null
-      }
+    val detail =
+      failure.message?.trim()?.takeIf { it.isNotEmpty() }
+        ?: when (failure.status) {
+          PackageInstaller.STATUS_FAILURE_ABORTED -> "Installation cancelled"
+          PackageInstaller.STATUS_FAILURE_BLOCKED -> "Installation blocked"
+          PackageInstaller.STATUS_FAILURE_CONFLICT ->
+            "Package conflicts with an existing installation"
+          PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Package is incompatible with this device"
+          PackageInstaller.STATUS_FAILURE_INVALID -> "Invalid APK file"
+          PackageInstaller.STATUS_FAILURE_STORAGE -> "Insufficient storage"
+          else -> null
+        }
 
     return if (detail != null) "$title: $detail" else title
   }
 
   private fun sanitizeConfirmationIntent(context: Context, confirmIntent: Intent): Intent? {
-    val sanitizedIntent = Intent(confirmIntent).apply {
-      selector = null
-      flags = (flags and URI_GRANT_FLAGS.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
-    }
+    val sanitizedIntent =
+      Intent(confirmIntent).apply {
+        selector = null
+        flags = (flags and URI_GRANT_FLAGS.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
+      }
 
     val resolveInfo =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         context.packageManager.resolveActivity(
           sanitizedIntent,
-          PackageManager.ResolveInfoFlags.of(0)
+          PackageManager.ResolveInfoFlags.of(0),
         )
       } else {
-        @Suppress("DEPRECATION")
-        context.packageManager.resolveActivity(sanitizedIntent, 0)
+        @Suppress("DEPRECATION") context.packageManager.resolveActivity(sanitizedIntent, 0)
       }
 
     val activityInfo = resolveInfo?.activityInfo
@@ -187,10 +170,12 @@ object InstallationResultHandler {
       return null
     }
 
-    if (activityInfo.packageName.isNullOrEmpty() || activityInfo.packageName == context.packageName) {
+    if (
+      activityInfo.packageName.isNullOrEmpty() || activityInfo.packageName == context.packageName
+    ) {
       log.warn(
         "Rejected installation confirmation intent targeting own or invalid package: {}",
-        activityInfo.packageName
+        activityInfo.packageName,
       )
       return null
     }
@@ -199,7 +184,7 @@ object InstallationResultHandler {
       log.warn(
         "Rejected installation confirmation intent targeting non-exported activity: {}/{}",
         activityInfo.packageName,
-        activityInfo.name
+        activityInfo.name,
       )
       return null
     }

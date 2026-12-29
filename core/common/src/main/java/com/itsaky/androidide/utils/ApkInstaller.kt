@@ -30,10 +30,10 @@ import androidx.core.content.FileProvider
 import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.tasks.executeAsyncProvideError
 import com.itsaky.androidide.tasks.runOnUiThread
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletionException
+import org.slf4j.LoggerFactory
 
 /**
  * Utility class for installing APKs.
@@ -126,7 +126,7 @@ object ApkInstaller {
         installer = if (callbackRegistered) installer else null,
         callback = callback,
         session = session,
-        sessionId = sessionId
+        sessionId = sessionId,
       )
       showInstallError(context, io.message)
     } catch (runtime: RuntimeException) {
@@ -135,7 +135,7 @@ object ApkInstaller {
         installer = if (callbackRegistered) installer else null,
         callback = callback,
         session = session,
-        sessionId = sessionId
+        sessionId = sessionId,
       )
       showInstallError(context, runtime.message)
     }
@@ -145,7 +145,7 @@ object ApkInstaller {
     installer: PackageInstaller?,
     callback: SessionCallback,
     session: Session?,
-    sessionId: Int?
+    sessionId: Int?,
   ) {
     if (session != null) {
       try {
@@ -181,16 +181,18 @@ object ApkInstaller {
   }
 
   private fun showInstallError(context: Context, detail: String? = null) {
-    val baseTitle = try {
-      context.getString(R.string.title_installation_failed)
-    } catch (_: Exception) {
-      "Installation failed"
-    }
-    val message = if (!detail.isNullOrBlank()) {
-      "$baseTitle: ${detail.trim()}"
-    } else {
-      baseTitle
-    }
+    val baseTitle =
+      try {
+        context.getString(R.string.title_installation_failed)
+      } catch (_: Exception) {
+        "Installation failed"
+      }
+    val message =
+      if (!detail.isNullOrBlank()) {
+        "$baseTitle: ${detail.trim()}"
+      } else {
+        baseTitle
+      }
 
     runOnUiThread {
       if (context is Activity) {
