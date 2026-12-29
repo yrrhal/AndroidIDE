@@ -59,31 +59,52 @@ import com.itsaky.androidide.projects.IWorkspace
 import com.itsaky.androidide.projects.ModuleProject
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.VMUtils
+import java.nio.file.Path
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.nio.file.Path
-import java.util.concurrent.CancellationException
 
-/**
- * On-device [ILanguageServer] implementation for Kotlin (`.kt` and `.kts`) files.
- */
-class KotlinLanguageServer : ILanguageServer {
+/** On-device [ILanguageServer] implementation for Kotlin (`.kt` and `.kts`) files. */
+class KotlinLanguageServer
+internal constructor(
+  private val mainDispatcher: CoroutineDispatcher,
+  private val analyzeRunner: (suspend (Path) -> DiagnosticResult)?,
+) : ILanguageServer {
+
+  constructor() : this(Dispatchers.Main, null)
 
   private val completionProvider = KotlinCompletionProvider()
   private val diagnosticProvider = KotlinDiagnosticProvider()
+  private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val analysisJob = AtomicReference<Job?>(null)
 
   override var client: ILanguageClient? = null
     private set
 
   private var _settings: IServerSettings? = null
-  private var selectedFile: Path? = null
-  private val timer = AnalyzeTimer { analyzeSelected() }
+
+  @Volatile private var selectedFile: Path? = null
+
+  private val timer = AnalyzeTimer(serverScope) { analyzeSelected() }
+
+  internal val currentAnalysisJob: Job?
+    get() = analysisJob.get()
+
+  internal val isServerScopeActive: Boolean
+    get() = serverScope.isActive
 
   val settings: IServerSettings
     get() = _settings ?: KotlinServerSettings.getInstance().also { _settings = it }
@@ -103,13 +124,14 @@ class KotlinLanguageServer : ILanguageServer {
   }
 
   override fun shutdown() {
-    diagnosticProvider.cancel()
+    cancelActiveAnalysis()
+    timer.cancel()
+    serverScope.cancel()
     diagnosticProvider.clearAllTimestamps()
     KotlinCompilerProvider.getInstance().destroy()
     if (EventBus.getDefault().isRegistered(this)) {
       EventBus.getDefault().unregister(this)
     }
-    timer.cancel()
     selectedFile = null
   }
 
@@ -140,7 +162,11 @@ class KotlinLanguageServer : ILanguageServer {
   }
 
   override fun complete(params: CompletionParams?): CompletionResult {
-    if (params == null || !settings.completionsEnabled() || !completionProvider.canComplete(params.file)) {
+    if (
+      params == null ||
+        !settings.completionsEnabled() ||
+        !completionProvider.canComplete(params.file)
+    ) {
       return CompletionResult.EMPTY
     }
 
@@ -186,7 +212,11 @@ class KotlinLanguageServer : ILanguageServer {
   }
 
   override suspend fun analyze(file: Path): DiagnosticResult {
-    if (!settings.diagnosticsEnabled() || !settings.codeAnalysisEnabled() || !DocumentUtils.isKotlinFile(file)) {
+    if (
+      !settings.diagnosticsEnabled() ||
+        !settings.codeAnalysisEnabled() ||
+        !DocumentUtils.isKotlinFile(file)
+    ) {
       return DiagnosticResult.NO_UPDATE
     }
     val compiler = getCompiler(file)
@@ -203,7 +233,9 @@ class KotlinLanguageServer : ILanguageServer {
     }
     return when (failure.type) {
       FailureType.COMPLETION -> {
-        if (failure.error is CancellationException || failure.error?.cause is CancellationException) {
+        if (
+          failure.error is CancellationException || failure.error?.cause is CancellationException
+        ) {
           return true
         }
         KotlinCompilerProvider.getInstance().destroy()
@@ -217,10 +249,11 @@ class KotlinLanguageServer : ILanguageServer {
     if (!DocumentUtils.isKotlinFile(file)) {
       return KotlinCompilerService.NO_MODULE_COMPILER
     }
-    val workspace = IProjectManager.getInstance().getWorkspace()
-      ?: return KotlinCompilerService.NO_MODULE_COMPILER
-    val module = workspace.findModuleForFile(file!!, false)
-      ?: return KotlinCompilerService.NO_MODULE_COMPILER
+    val workspace =
+      IProjectManager.getInstance().getWorkspace()
+        ?: return KotlinCompilerService.NO_MODULE_COMPILER
+    val module =
+      workspace.findModuleForFile(file!!, false) ?: return KotlinCompilerService.NO_MODULE_COMPILER
     return KotlinCompilerProvider.get(module)
   }
 
@@ -242,10 +275,11 @@ class KotlinLanguageServer : ILanguageServer {
       return
     }
 
+    cancelActiveAnalysis()
     diagnosticProvider.clearTimestamp(event.changedFile)
     KotlinCompilerService.NO_MODULE_COMPILER.onDocumentChange(event)
-    val module = IProjectManager.getInstance()
-      .getWorkspace()?.findModuleForFile(event.changedFile, false)
+    val module =
+      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(event.changedFile, false)
     if (module != null) {
       KotlinCompilerProvider.get(module).onDocumentChange(event)
     }
@@ -277,21 +311,39 @@ class KotlinLanguageServer : ILanguageServer {
 
     if (FileManager.getActiveDocumentCount() == 0) {
       selectedFile = null
+      cancelActiveAnalysis()
       timer.cancel()
     }
   }
 
-  private fun analyzeSelected() {
+  private fun cancelActiveAnalysis() {
+    analysisJob.getAndSet(null)?.cancel()
+    diagnosticProvider.cancel()
+  }
+
+  internal fun analyzeSelected() {
     val file = selectedFile ?: return
     val currentClient = client ?: return
+    if (!serverScope.isActive) {
+      return
+    }
 
-    CoroutineScope(Dispatchers.Default).launch {
-      val result = analyze(file)
-      if (result !== DiagnosticResult.NO_UPDATE) {
-        withContext(Dispatchers.Main) {
-          currentClient.publishDiagnostics(result)
+    var launchedJob: Job? = null
+    launchedJob =
+      serverScope.launch(start = CoroutineStart.LAZY) {
+        val result = analyzeRunner?.invoke(file) ?: analyze(file)
+        if (isActive && result !== DiagnosticResult.NO_UPDATE) {
+          withContext(mainDispatcher) {
+            if (isActive) {
+              currentClient.publishDiagnostics(result)
+            }
+          }
         }
       }
-    }
+    val previous = analysisJob.getAndSet(launchedJob)
+    previous?.cancel()
+    diagnosticProvider.cancel()
+    launchedJob.invokeOnCompletion { analysisJob.compareAndSet(launchedJob, null) }
+    launchedJob.start()
   }
 }

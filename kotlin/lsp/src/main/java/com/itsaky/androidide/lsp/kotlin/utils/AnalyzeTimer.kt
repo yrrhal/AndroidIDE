@@ -17,19 +17,22 @@
 
 package com.itsaky.androidide.lsp.kotlin.utils
 
-import java.util.Timer
-import java.util.TimerTask
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
-/**
- * Debounced timer for triggering periodic Kotlin file analysis after edits.
- */
+/** Debounced timer for triggering periodic Kotlin file analysis after edits. */
 class AnalyzeTimer(
+  private val scope: CoroutineScope,
   private val delayMs: Long = DEFAULT_DELAY_MS,
-  private val onAnalyze: () -> Unit
+  private val onAnalyze: () -> Unit,
 ) {
 
-  private var timer: Timer? = null
+  private var job: Job? = null
   private val started = AtomicBoolean(false)
 
   val isStarted: Boolean
@@ -38,18 +41,38 @@ class AnalyzeTimer(
   @Synchronized
   fun start() {
     cancel()
-    val newTimer = Timer("KotlinAnalyzeTimer", true)
-    newTimer.schedule(
-      object : TimerTask() {
-        override fun run() {
-          started.set(false)
+    if (!scope.isActive) {
+      return
+    }
+    var launchedJob: Job? = null
+    launchedJob =
+      scope.launch(start = CoroutineStart.LAZY) {
+        delay(delayMs)
+        val shouldRun =
+          synchronized(this@AnalyzeTimer) {
+            if (job === launchedJob && isActive) {
+              job = null
+              started.set(false)
+              true
+            } else {
+              false
+            }
+          }
+        if (shouldRun) {
           onAnalyze()
         }
-      },
-      delayMs
-    )
-    timer = newTimer
+      }
+    launchedJob.invokeOnCompletion {
+      synchronized(this@AnalyzeTimer) {
+        if (job === launchedJob) {
+          job = null
+          started.set(false)
+        }
+      }
+    }
+    job = launchedJob
     started.set(true)
+    launchedJob.start()
   }
 
   @Synchronized
@@ -59,8 +82,8 @@ class AnalyzeTimer(
 
   @Synchronized
   fun cancel() {
-    timer?.cancel()
-    timer = null
+    job?.cancel()
+    job = null
     started.set(false)
   }
 
