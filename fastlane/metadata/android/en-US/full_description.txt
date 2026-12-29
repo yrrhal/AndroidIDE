@@ -14,4 +14,4 @@ Features :
 - ☑️ UI Designer
 - ☑️ Git support (via terminal).
 
-A basic installation (Android SDK, JDK, etc) is needed before you can start working with projects. Read the documentation at docs.androidide.com for more details.
+A basic installation (Android SDK, JDK, etc) is needed before you can start working with projects. Read the documentation at https://github.com/yrrhal/AndroidIDE for more details.

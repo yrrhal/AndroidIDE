@@ -62,6 +62,7 @@ public class BuildInfo {
 
   // ------- Misc ------------------------
   public static final String PROJECT_SITE = "@@PROJECT_SITE@@";
+  public static final String DOCS_URL = "@@DOCS_URL@@";
   public static final String SNAPSHOTS_REPOSITORY = "@@SNAPSHOTS_REPOSITORY@@";
   public static final String PUBLIC_REPOSITORY = "@@PUBLIC_REPOSITORY@@";
 }

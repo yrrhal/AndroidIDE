@@ -1,66 +1,113 @@
 # Contributing
 
 This document outlines how to propose a change to AndroidIDE. By contributing to this project, you
-agree to abide the terms specified in the [CODE OF CONDUCT](./CODE_OF_CONDUCT.md).
+agree to abide by the terms specified in the [CODE OF CONDUCT](./CODE_OF_CONDUCT.md).
+
+See also [AGENTS.md](./AGENTS.md) for the complete local development, formatting, and CI parity
+command reference.
 
 ## Requirements
 
-- Android Studio.
-- JDK 17 (prefer the one bundled with Android Studio).
+- **JDK 17** (`adopt` distribution, matching CI).
+- **Gradle 8.8** via the repository wrapper (`./gradlew`, configured in
+  `gradle/wrapper/gradle-wrapper.properties`).
+- Android Studio (recommended for IDE development; optional for command-line builds).
 
-> NOTE:
->
-> At the time of this writing, the stable version of Android Studio (Electric Eel) is bundled with
-> JDK 11. Only Android Studio Flamingo and newer are bundled with JDK 17.
+No extra runtimes (such as Node.js or Python) are required for formatting or verification.
 
-## Build the project
+## Build and test the project
 
-Open the project in Android Studio. No extra steps are needed for this.
+Open the project in Android Studio or build from the command line using the Gradle wrapper:
 
-It is possible to build AndroidIDE in AndroidIDE itself. But, as it might be a too heavy task for an
-Android device to be able to build the project, Android Studio is always recommended.
+- Build the debug APK:
 
-You can refer the [AndroidIDE Developer Guide](https://docs.androidide.com/developer/index.html) to
-get started with the development or to learn more about the various components in the IDE. 
+  ```bash
+  ./gradlew :core:app:assembleDebug
+  ```
 
-## Source code format
+- Run all unit tests (root subprojects and the `composite-builds/build-logic` desugaring plugin,
+  matching CI):
 
-- Indents : 2-space
-- Java : `GoogleStyle`. Either use `google-java-format` or
-  import [this](https://raw.githubusercontent.com/google/styleguide/gh-pages/intellij-java-google-style.xml)
-  code style.
-- Kotlin: Use [`ktfmt`](https://plugins.jetbrains.com/plugin/14912-ktfmt) IntelliJ Plugin and set
-  the code style to `Google (internal)`
-  . [`Learn more`](https://github.com/facebook/ktfmt#intellij-android-studio-and-other-jetbrains-ides)
-  .
-- XML : Default Android Studio formatter with 2-space indentations.
+  ```bash
+  ./gradlew runTestsInCI --continue
+  ```
+
+  Or with the CI environment flag:
+
+  ```bash
+  ANDROIDIDE_TEST=true ./gradlew runTestsInCI --continue
+  ```
+
+- Run targeted desugaring plugin unit tests:
+
+  ```bash
+  ./gradlew -p composite-builds/build-logic :desugaring:test
+  ```
+
+- Run Tooling API tests:
+
+  ```bash
+  ANDROIDIDE_TEST=true TEST_TOOLING_API_IMPL=true ./gradlew :tooling:impl:build --continue
+  ```
+
+It is possible to build AndroidIDE in AndroidIDE itself, though Android Studio or a desktop
+environment is recommended for full builds and test suites.
+
+## Code formatting and Git hooks
+
+Formatting is enforced automatically with Gradle Spotless (configured in `build.gradle.kts`) and
+`.editorconfig`:
+
+- **Indentation**: 2 spaces, UTF-8 encoding, trimmed trailing whitespace, final newline.
+- **Java (`*.java`)**: `google-java-format` (`GoogleStyle`).
+- **Kotlin & Gradle Kotlin DSL (`*.kt`, `*.kts`)**: `ktfmt` (`Google (internal)` style).
+- **XML (`*.xml`)**: 2-space indentation, trimmed trailing whitespace, final newline.
+
+Install the tracked Git pre-commit hook once after cloning:
+
+```bash
+./gradlew installGitHooks
+```
+
+This configures `core.hooksPath` to `scripts/git-hooks` so `git commit` runs
+`./gradlew spotlessCheck` automatically.
+
+Check formatting locally (matches the `check_formatting` CI job):
+
+```bash
+./gradlew spotlessCheck
+```
+
+Auto-format modified files:
+
+```bash
+./gradlew spotlessApply
+```
 
 ## Propose a change
 
-Before proposing a change, it is always recommended to open an issue and discuss it with the
-maintainers.
+Active development happens on the `dev` branch. Before proposing a large change, please open an
+issue to discuss it with the maintainers.
 
-**The `main` branch is protected and requires all the commits to be signed with your GPG key and the
-commit history to be linear.**
-See [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/defining-the-mergeability-of-pull-requests/about-protected-branches)
-.
+To contribute to this project:
 
-To contribute to this project,
-
-- Fork the repo.
-- Clone the forked repo to your local machine.
-- Open the project.
-- Make your changes.
-- Create a pull request. Give a proper title and description to your PR.
+1. Fork the repository and clone your fork locally.
+2. Create a new branch from `dev`.
+3. Install the Git pre-commit hook with `./gradlew installGitHooks`.
+4. Make your changes and add or update tests as appropriate.
+5. Verify formatting and unit tests locally:
+   - `./gradlew spotlessCheck`
+   - `./gradlew runTestsInCI --continue`
+6. Push your branch and open a pull request targeting `dev` with a clear title and description.
 
 ## Issues & Pull requests
 
-Use the issue/PR templates whenever possible. Provide a proper title and a clear description of the
-issue/PR. For bug reports, provide a step-by-step procedure to reproduce the issue. Always put
-things like crash
-logs, and build outputs in `code blocks`.
+Use the issue templates whenever possible. Provide a proper title and a clear description of the
+issue or pull request. For bug reports, provide a step-by-step procedure to reproduce the issue.
+Always put crash logs and build outputs in `code blocks`.
 
 ## Contact us
 
-If you want to discuss anything about the project, you can discuss it in
-the [Telegram group](https://t.me/androidide_discussions).
+If you want to discuss anything about the project, open an issue on
+[GitHub](https://github.com/yrrhal/AndroidIDE/issues) or join the
+[Telegram group](https://t.me/androidide_discussions).

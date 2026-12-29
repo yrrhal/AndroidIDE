@@ -23,7 +23,7 @@ import org.gradle.api.Project
 object ProjectConfig {
 
   const val REPO_HOST = "github.com"
-  const val REPO_OWNER = "AndroidIDEOfficial"
+  const val REPO_OWNER = "yrrhal"
   const val REPO_NAME = "AndroidIDE"
   const val REPO_URL = "https://$REPO_HOST/$REPO_OWNER/$REPO_NAME"
   const val SCM_GIT =
@@ -31,7 +31,8 @@ object ProjectConfig {
   const val SCM_SSH =
     "scm:git:ssh://git@$REPO_HOST/$REPO_OWNER/$REPO_NAME.git"
 
-  const val PROJECT_SITE = "https://m.androidide.com"
+  const val PROJECT_SITE = REPO_URL
+  const val DOCS_URL = "$REPO_URL/blob/dev/README.md"
 }
 
 private var shouldPrintNotAGitRepoWarning = true
