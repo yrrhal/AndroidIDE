@@ -86,7 +86,7 @@ private class GradleCommands(
   override val icon: Int? = drawable.ic_bash_commands,
 ) : PropertyBasedMultiChoicePreference() {
 
-  override fun getProperties(): Map<String, KMutableProperty0<Boolean>> {
+  override fun getProperties(context: Context): Map<String, KMutableProperty0<Boolean>> {
     return linkedMapOf(
       "--stacktrace" to ::isStacktraceEnabled,
       "--info" to ::isInfoEnabled,

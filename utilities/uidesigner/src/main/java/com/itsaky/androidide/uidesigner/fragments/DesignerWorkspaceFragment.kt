@@ -23,13 +23,16 @@ import android.view.View
 import android.view.ViewConfiguration.get
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.fragments.BaseFragment
 import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.internal.LayoutFile
 import com.itsaky.androidide.inflater.utils.endParse
 import com.itsaky.androidide.inflater.utils.startParse
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.uidesigner.UIDesignerActivity
 import com.itsaky.androidide.uidesigner.databinding.FragmentDesignerWorkspaceBinding
@@ -45,6 +48,9 @@ import com.itsaky.androidide.uidesigner.utils.UiLayoutInflater
 import com.itsaky.androidide.uidesigner.utils.bgDesignerView
 import com.itsaky.androidide.uidesigner.utils.layeredForeground
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
+import com.itsaky.androidide.utils.ErrorContext
+import com.itsaky.androidide.utils.UserFacingErrorMapper
+import com.itsaky.androidide.utils.flashSuccess
 import org.slf4j.LoggerFactory
 import java.io.File
 
@@ -119,6 +125,31 @@ class DesignerWorkspaceFragment : BaseFragment() {
 
     viewModel._workspaceScreen.observe(viewLifecycleOwner) { binding?.flipper?.displayedChild = it }
     viewModel._errText.observe(viewLifecycleOwner) { binding?.errText?.text = it }
+    viewModel._errDetails.observe(viewLifecycleOwner) { details ->
+      val currentBinding = binding ?: return@observe
+      val hasDetails = !details.isNullOrBlank()
+      currentBinding.errDetailsActions.isVisible = hasDetails
+      currentBinding.errDetailsContainer.isVisible = false
+      currentBinding.btnToggleErrDetails.setText(string.action_show_technical_details)
+      currentBinding.errDetailsText.text = details.orEmpty()
+    }
+
+    binding?.btnToggleErrDetails?.setOnClickListener {
+      val currentBinding = binding ?: return@setOnClickListener
+      val show = !currentBinding.errDetailsContainer.isVisible
+      currentBinding.errDetailsContainer.isVisible = show
+      currentBinding.btnToggleErrDetails.setText(
+        if (show) string.action_hide_technical_details else string.action_show_technical_details
+      )
+    }
+
+    binding?.btnCopyErrDetails?.setOnClickListener {
+      val details = viewModel.errDetails
+      if (!details.isNullOrBlank()) {
+        ClipboardUtils.copyText(details)
+        flashSuccess(string.copied)
+      }
+    }
 
     val inflationHandler = WorkspaceLayoutInflationHandler()
     inflationHandler.init(this)
@@ -134,7 +165,9 @@ class DesignerWorkspaceFragment : BaseFragment() {
         }
       } catch (e: Throwable) {
         log.error("Failed to inflate layout", e)
-        viewModel.errText = "${e.message}${e.cause?.message?.let { "\n$it" } ?: ""}"
+        val mapped = UserFacingErrorMapper.map(requireContext(), e, ErrorContext.LAYOUT_INFLATION)
+        viewModel.errDetails = mapped.technicalDetails
+        viewModel.errText = mapped.formatMessage()
         viewModel.layoutHasError = true
         emptyList()
       } finally {
@@ -143,6 +176,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
       }
 
     if (inflated.isEmpty() && !viewModel.layoutHasError) {
+      viewModel.errDetails = null
       viewModel.errText = getString(R.string.msg_empty_ui_layout)
     }
 

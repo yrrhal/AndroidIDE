@@ -20,7 +20,10 @@ import android.content.Context
 import android.content.DialogInterface.OnClickListener
 import android.view.LayoutInflater
 import android.view.View
+import androidx.core.view.isVisible
+import com.blankj.utilcode.util.ClipboardUtils
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.itsaky.androidide.common.databinding.LayoutDialogErrorBinding
 import com.itsaky.androidide.common.databinding.LayoutDialogProgressBinding
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.resources.R.style
@@ -33,6 +36,63 @@ import java.util.concurrent.atomic.AtomicInteger
  * @author Akash Yadav
  */
 object DialogUtils {
+
+  /**
+   * Creates a Material alert dialog displaying a plain localized [UserFacingError] message
+   * with an optional expandable and copyable technical details section (collapsed by default).
+   */
+  @JvmStatic
+  @JvmOverloads
+  fun newErrorDialog(
+    context: Context,
+    error: UserFacingError,
+    titleOverride: String? = null
+  ): MaterialAlertDialogBuilder {
+    val binding = LayoutDialogErrorBinding.inflate(LayoutInflater.from(context))
+    binding.errorSummary.text = error.formatMessage()
+
+    val details = error.technicalDetails
+    if (!details.isNullOrBlank()) {
+      binding.detailsActions.isVisible = true
+      binding.technicalDetails.text = details
+      binding.technicalDetailsContainer.isVisible = false
+      binding.btnToggleDetails.setText(string.action_show_technical_details)
+
+      binding.btnToggleDetails.setOnClickListener {
+        val show = !binding.technicalDetailsContainer.isVisible
+        binding.technicalDetailsContainer.isVisible = show
+        binding.btnToggleDetails.setText(
+          if (show) string.action_hide_technical_details else string.action_show_technical_details
+        )
+      }
+
+      binding.btnCopyDetails.setOnClickListener {
+        ClipboardUtils.copyText(details)
+        flashSuccess(string.copied)
+      }
+    }
+
+    return newMaterialDialogBuilder(context)
+      .setTitle(titleOverride ?: error.title)
+      .setView(binding.root)
+      .setPositiveButton(android.R.string.ok, null)
+  }
+
+  /**
+   * Maps [throwable] using [UserFacingErrorMapper] and builds an error dialog with
+   * plain localized copy and optional expandable/copyable technical details.
+   */
+  @JvmStatic
+  @JvmOverloads
+  fun newErrorDialog(
+    context: Context,
+    throwable: Throwable?,
+    errorContext: ErrorContext = ErrorContext.GENERIC,
+    titleOverride: String? = null
+  ): MaterialAlertDialogBuilder {
+    val mapped = UserFacingErrorMapper.map(context, throwable, errorContext)
+    return newErrorDialog(context, mapped, titleOverride)
+  }
 
   @JvmStatic
   @JvmOverloads

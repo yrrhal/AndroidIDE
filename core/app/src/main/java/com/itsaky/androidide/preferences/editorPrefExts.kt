@@ -17,6 +17,7 @@
 
 package com.itsaky.androidide.preferences
 
+import android.content.Context
 import android.view.LayoutInflater
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -223,13 +224,13 @@ private class NonPrintablePaintingFlags(
   override val icon: Int? = drawable.ic_drawing,
 ) : PropertyBasedMultiChoicePreference() {
 
-  override fun getProperties(): Map<String, KMutableProperty0<Boolean>> {
+  override fun getProperties(context: Context): Map<String, KMutableProperty0<Boolean>> {
     return linkedMapOf(
-      "Leading" to EditorPreferences::drawLeadingWs,
-      "Trailing" to EditorPreferences::drawTrailingWs,
-      "Inner" to EditorPreferences::drawInnerWs,
-      "Empty lines" to EditorPreferences::drawEmptyLineWs,
-      "Line breaks" to EditorPreferences::drawLineBreak
+      context.getString(string.idepref_editor_ws_leading) to EditorPreferences::drawLeadingWs,
+      context.getString(string.idepref_editor_ws_trailing) to EditorPreferences::drawTrailingWs,
+      context.getString(string.idepref_editor_ws_inner) to EditorPreferences::drawInnerWs,
+      context.getString(string.idepref_editor_ws_empty_lines) to EditorPreferences::drawEmptyLineWs,
+      context.getString(string.idepref_editor_ws_line_breaks) to EditorPreferences::drawLineBreak
     )
   }
 }

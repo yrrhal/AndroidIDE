@@ -23,6 +23,7 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -163,7 +164,7 @@ class MainFragment : BaseFragment() {
           .call()
       } catch (err: Throwable) {
         if (!progress.isCancelled) {
-          err.printStackTrace()
+          log.error("Failed to clone repository: {}", url, err)
           withContext(Dispatchers.Main) {
             getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
             showCloneError(err)
@@ -201,11 +202,11 @@ class MainFragment : BaseFragment() {
       return
     }
 
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_failed)
-    builder.setMessage(error.localizedMessage)
-    builder.setPositiveButton(android.R.string.ok, null)
-    builder.show()
+    DialogUtils.newErrorDialog(
+      context = requireContext(),
+      throwable = error,
+      errorContext = ErrorContext.GIT_CLONE
+    ).show()
   }
 
   private fun gotoPreferences() {

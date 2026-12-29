@@ -27,7 +27,10 @@ import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.uidesigner.ShowXmlActivity
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
+import com.itsaky.androidide.utils.ErrorContext
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
+import org.slf4j.LoggerFactory
 
 /**
  * Navigates the user to [ShowXmlActivity].
@@ -37,6 +40,10 @@ import com.itsaky.androidide.utils.flashError
 class ShowXmlAction(context: Context) : UiDesignerAction() {
 
   override val id: String = "ide.uidesigner.showXml"
+
+  companion object {
+    private val log = LoggerFactory.getLogger(ShowXmlAction::class.java)
+  }
 
   init {
     label = context.getString(R.string.xml)
@@ -65,10 +72,9 @@ class ShowXmlAction(context: Context) : UiDesignerAction() {
         startActivity(intent)
       }) { result, error ->
         if (result == null || error != null) {
-          val message = "${
-            getString(R.string.msg_generate_xml_failed)
-          }: ${error?.cause?.message ?: error?.message ?: "Unknown error"}"
-          flashError(message)
+          log.error("Failed to generate XML code", error)
+          val mapped = UserFacingErrorMapper.map(this, error, ErrorContext.XML_GENERATION)
+          flashError(mapped.formatCompactMessage())
         }
       }
     }

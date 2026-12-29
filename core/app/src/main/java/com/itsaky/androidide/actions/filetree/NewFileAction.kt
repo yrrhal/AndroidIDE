@@ -31,8 +31,10 @@ import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.ProjectWriter
 import com.itsaky.androidide.utils.SingleTextWatcher
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.unnamed.b.atv.model.TreeNode
@@ -76,7 +78,9 @@ class NewFileAction(context: Context, override val order: Int) :
       createNewFile(context, node, file, false)
     } catch (e: Exception) {
       log.error("Failed to create new file", e)
-      flashError(e.cause?.message ?: e.message)
+      flashError(
+        UserFacingErrorMapper.map(context, e, ErrorContext.FILE_OPERATION).formatCompactMessage()
+      )
     }
   }
 
@@ -165,7 +169,9 @@ class NewFileAction(context: Context, override val order: Int) :
         doCreateJavaFile(binding, file, context, node)
       } catch (e: Exception) {
         log.error("Failed to create Java file", e)
-        flashError(e.cause?.message ?: e.message)
+        flashError(
+          UserFacingErrorMapper.map(context, e, ErrorContext.FILE_OPERATION).formatCompactMessage()
+        )
       }
     }
     builder.setNegativeButton(android.R.string.cancel, null)
@@ -372,7 +378,9 @@ class NewFileAction(context: Context, override val order: Int) :
         createFile(context, node, folder, name, content)
       } catch (e: Exception) {
         log.error("Failed to create file", e)
-        flashError(e.cause?.message ?: e.message)
+        flashError(
+          UserFacingErrorMapper.map(context, e, ErrorContext.FILE_OPERATION).formatCompactMessage()
+        )
       }
     }
     builder.setNegativeButton(android.R.string.cancel, null)

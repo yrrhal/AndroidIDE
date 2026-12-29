@@ -33,7 +33,9 @@ import com.itsaky.androidide.templates.ProjectTemplateRecipeResult
 import com.itsaky.androidide.templates.StringParameter
 import com.itsaky.androidide.templates.Template
 import com.itsaky.androidide.templates.impl.ConstraintVerifier
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.TemplateRecipeExecutor
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -102,10 +104,12 @@ class TemplateDetailsFragment :
 
         viewModel.creatingProject.value = false
         if (result == null || err != null || result !is ProjectTemplateRecipeResult) {
-          err?.printStackTrace()
-          log.error("Failed to create project. result={}, err={}", result, err?.message)
+          log.error("Failed to create project. result={}", result, err)
           if (err != null) {
-            flashError(err.cause?.message ?: err.message)
+            flashError(
+              UserFacingErrorMapper.map(requireContext(), err, ErrorContext.TEMPLATE_CREATION)
+                .formatCompactMessage()
+            )
           } else {
             flashError(string.project_creation_failed)
           }
