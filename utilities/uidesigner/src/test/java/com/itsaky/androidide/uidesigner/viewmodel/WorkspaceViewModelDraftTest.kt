@@ -23,10 +23,10 @@ import com.itsaky.androidide.uidesigner.createLayout
 import com.itsaky.androidide.uidesigner.createView
 import com.itsaky.androidide.uidesigner.requiresActivity
 import com.itsaky.androidide.uidesigner.undo.ViewAddedAction
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class WorkspaceViewModelDraftTest {
@@ -44,7 +44,8 @@ class WorkspaceViewModelDraftTest {
       assertThat(vm.readDraftXml()).isEqualTo(xml)
 
       // Simulate process recreation by constructing a new ViewModel from the saved state map
-      val restoredState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
+      val restoredState =
+        SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
       val restoredVm = WorkspaceViewModel(restoredState)
       assertThat(restoredVm.hasDraft()).isTrue()
       assertThat(restoredVm.readDraftXml()).isEqualTo(xml)
@@ -60,7 +61,10 @@ class WorkspaceViewModelDraftTest {
     requiresActivity {
       val savedState = SavedStateHandle()
       val vm = WorkspaceViewModel(savedState)
-      val largeXml = "<LinearLayout>" + "a".repeat(WorkspaceViewModel.MAX_INLINE_DRAFT_BYTES + 1024) + "</LinearLayout>"
+      val largeXml =
+        "<LinearLayout>" +
+          "a".repeat(WorkspaceViewModel.MAX_INLINE_DRAFT_BYTES + 1024) +
+          "</LinearLayout>"
 
       vm.saveDraftXml(this, largeXml)
 
@@ -69,7 +73,8 @@ class WorkspaceViewModelDraftTest {
       assertThat(cacheFiles).isNotEmpty()
 
       // Simulate process recreation from SavedStateHandle
-      val restoredState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
+      val restoredState =
+        SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
       val restoredVm = WorkspaceViewModel(restoredState)
       assertThat(restoredVm.hasDraft()).isTrue()
       assertThat(restoredVm.readDraftXml()).isEqualTo(largeXml)
@@ -87,7 +92,10 @@ class WorkspaceViewModelDraftTest {
     requiresActivity {
       val savedState = SavedStateHandle()
       val vm = WorkspaceViewModel(savedState)
-      val largeXml = "<LinearLayout>" + "b".repeat(WorkspaceViewModel.MAX_INLINE_DRAFT_BYTES + 512) + "</LinearLayout>"
+      val largeXml =
+        "<LinearLayout>" +
+          "b".repeat(WorkspaceViewModel.MAX_INLINE_DRAFT_BYTES + 512) +
+          "</LinearLayout>"
       vm.saveDraftXml(this, largeXml)
 
       val draftDir = File(cacheDir, WorkspaceViewModel.DRAFT_CACHE_DIR_NAME)

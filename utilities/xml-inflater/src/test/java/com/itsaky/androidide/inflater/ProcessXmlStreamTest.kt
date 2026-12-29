@@ -20,41 +20,38 @@ package com.itsaky.androidide.inflater
 import com.android.aaptcompiler.AaptResourceType
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.inflater.utils.processXmlFile
+import java.io.File
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class ProcessXmlStreamTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   @Test
   fun `processXmlFile with xml string validates layout resource path metadata from file`() {
     val nonLayoutDir = File(tempFolder.root, "res/values").apply { mkdirs() }
-    val valuesFile = File(nonLayoutDir, "strings.xml").apply {
-      writeText("<resources />")
-    }
+    val valuesFile = File(nonLayoutDir, "strings.xml").apply { writeText("<resources />") }
 
-    val error = assertThrows(InflateException::class.java) {
-      processXmlFile(valuesFile, "<LinearLayout />", AaptResourceType.LAYOUT)
-    }
+    val error =
+      assertThrows(InflateException::class.java) {
+        processXmlFile(valuesFile, "<LinearLayout />", AaptResourceType.LAYOUT)
+      }
     assertThat(error.message).contains("not a layout file")
   }
 
   @Test
   fun `processXmlFile with input stream checks workspace initialization after validating layout path`() {
     val layoutDir = File(tempFolder.root, "res/layout").apply { mkdirs() }
-    val layoutFile = File(layoutDir, "activity_main.xml").apply {
-      writeText("<FrameLayout />")
-    }
+    val layoutFile = File(layoutDir, "activity_main.xml").apply { writeText("<FrameLayout />") }
     val draftStream = "<LinearLayout />".byteInputStream(Charsets.UTF_8)
 
-    val error = assertThrows(InflateException::class.java) {
-      processXmlFile(layoutFile, draftStream, AaptResourceType.LAYOUT)
-    }
+    val error =
+      assertThrows(InflateException::class.java) {
+        processXmlFile(layoutFile, draftStream, AaptResourceType.LAYOUT)
+      }
     assertThat(error.message).contains("GradleProject is not initialized")
   }
 }

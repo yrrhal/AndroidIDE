@@ -52,13 +52,13 @@ fun newAttribute(
   attribute: IAttribute,
   namespace: INamespace? = null,
   name: String? = null,
-  value: String? = null
+  value: String? = null,
 ): IAttribute {
   return newAttribute(
     view = view,
     namespace = namespace ?: attribute.namespace,
     name = name ?: attribute.name,
-    value = value ?: attribute.value
+    value = value ?: attribute.value,
   )
 }
 
@@ -67,7 +67,7 @@ fun newAttribute(
   view: IView? = null,
   namespace: INamespace? = INamespace.ANDROID,
   name: String,
-  value: String
+  value: String,
 ): IAttribute {
   val componentFactory = lookupComponentFactory()
   if (componentFactory != null && view != null) {
@@ -84,10 +84,7 @@ fun newAttribute(
  * @return The pair of [XmlProcessor] (processed) instance and the [AndroidModule] instance for the
  *   given file.
  */
-fun processXmlFile(
-  file: File,
-  expectedType: AaptResourceType
-): Pair<XmlProcessor, AndroidModule> {
+fun processXmlFile(file: File, expectedType: AaptResourceType): Pair<XmlProcessor, AndroidModule> {
   return processXmlFile(file, file.inputStream(), expectedType)
 }
 
@@ -104,7 +101,7 @@ fun processXmlFile(
 fun processXmlFile(
   file: File,
   xml: String,
-  expectedType: AaptResourceType
+  expectedType: AaptResourceType,
 ): Pair<XmlProcessor, AndroidModule> {
   return processXmlFile(file, xml.byteInputStream(Charsets.UTF_8), expectedType)
 }
@@ -122,7 +119,7 @@ fun processXmlFile(
 fun processXmlFile(
   file: File,
   inputStream: InputStream,
-  expectedType: AaptResourceType
+  expectedType: AaptResourceType,
 ): Pair<XmlProcessor, AndroidModule> {
   val pathData = extractPathData(file)
   if (pathData.type != expectedType) {
@@ -141,12 +138,10 @@ fun processXmlFile(
       com.android.aaptcompiler.ResourceName(module.namespace, pathData.type!!, pathData.name),
       pathData.config,
       pathData.source,
-      ProtoXml
+      ProtoXml,
     )
 
   val processor = XmlProcessor(pathData.source, com.android.aaptcompiler.BlameLogger(IDELogger))
-  inputStream.use { stream ->
-    processor.process(resFile, stream)
-  }
+  inputStream.use { stream -> processor.process(resFile, stream) }
   return processor to module
 }

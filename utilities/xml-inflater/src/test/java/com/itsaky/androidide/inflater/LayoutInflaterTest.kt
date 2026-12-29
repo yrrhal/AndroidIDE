@@ -31,11 +31,11 @@ import com.itsaky.androidide.inflater.internal.utils.IDTable
 import com.itsaky.androidide.inflater.utils.newAttribute
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.projects.util.findAppModule
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 /** @author Akash Yadav */
 @RunWith(RobolectricTestRunner::class)
@@ -201,7 +201,7 @@ class LayoutInflaterTest {
       }
     }
   }
-  
+
   @Test
   fun `test order of included view with sibling views`() {
     inflaterTest {
@@ -210,9 +210,9 @@ class LayoutInflaterTest {
         val inflater = ILayoutInflater.newInflater(it)
         val inflated = inflater.inflate(layoutFile("include_order"), parent)
         assertThat(inflated).hasSize(1)
-      
+
         val view = inflated[0] as ViewGroupImpl
-        
+
         // verify the hierarchy
         assertThat(view.printHierarchy())
           .isEqualTo(
@@ -245,7 +245,8 @@ class LayoutInflaterTest {
                   android:layout_height="wrap_content"
                   android:text="Draft Preview" />
           </LinearLayout>
-          """.trimIndent()
+          """
+            .trimIndent()
 
         val parent = LinearLayout(this)
         val inflater = ILayoutInflater.newInflater()
@@ -276,7 +277,8 @@ class LayoutInflaterTest {
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content" />
           </FrameLayout>
-          """.trimIndent()
+          """
+            .trimIndent()
 
         val parent = LinearLayout(this)
         val inflater = ILayoutInflater.newInflater()

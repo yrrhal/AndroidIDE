@@ -104,7 +104,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
     return RootWorkspaceView(
       LayoutFile(File(""), ""),
       LinearLayout::class.qualifiedName!!,
-      binding!!.workspace
+      binding!!.workspace,
     )
   }
 
@@ -115,7 +115,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
         layoutParams =
           ViewGroup.LayoutParams(
             SizeUtils.dp2px(PLACEHOLDER_WIDTH_DP),
-            SizeUtils.dp2px(PLACEHOLDER_HEIGHT_DP)
+            SizeUtils.dp2px(PLACEHOLDER_HEIGHT_DP),
           )
       }
     return PlaceholderView(view)
@@ -168,13 +168,9 @@ class DesignerWorkspaceFragment : BaseFragment() {
       }
     }
 
-    b.btnRetry.setOnClickListener {
-      inflateWorkspace(useDraft = false)
-    }
+    b.btnRetry.setOnClickListener { inflateWorkspace(useDraft = false) }
 
-    b.btnEditXml.setOnClickListener {
-      (activity as? UIDesignerActivity)?.exitToEditXml()
-    }
+    b.btnEditXml.setOnClickListener { (activity as? UIDesignerActivity)?.exitToEditXml() }
 
     b.btnToggleDetails.setOnClickListener {
       detailsExpanded = !detailsExpanded
@@ -247,9 +243,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
           } else {
             inflater.inflate(viewModel.file, workspaceView)
           }
-        result.also {
-          viewModel.layoutHasError = false
-        }
+        result.also { viewModel.layoutHasError = false }
       } catch (e: Throwable) {
         log.error("Failed to inflate layout", e)
         val mapped = UserFacingErrorMapper.map(requireContext(), e, ErrorContext.LAYOUT_INFLATION)
@@ -257,10 +251,13 @@ class DesignerWorkspaceFragment : BaseFragment() {
           mapped.technicalDetails?.takeIf { it.isNotBlank() }
             ?: buildString {
               e.message?.takeIf { it.isNotBlank() }?.let { append(it) }
-              e.cause?.message?.takeIf { it.isNotBlank() }?.let { causeMsg ->
-                if (isNotEmpty()) append('\n')
-                append(causeMsg)
-              }
+              e.cause
+                ?.message
+                ?.takeIf { it.isNotBlank() }
+                ?.let { causeMsg ->
+                  if (isNotEmpty()) append('\n')
+                  append(causeMsg)
+                }
               if (isEmpty()) {
                 append(e::class.java.simpleName)
               }
@@ -269,7 +266,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
           title = getString(R.string.uidesigner_err_inflation_title),
           message = getString(R.string.uidesigner_err_inflation_message),
           details = details,
-          hasError = true
+          hasError = true,
         )
         emptyList()
       } finally {
@@ -289,13 +286,20 @@ class DesignerWorkspaceFragment : BaseFragment() {
       title = getString(R.string.uidesigner_empty_layout_title),
       message = getString(R.string.msg_empty_ui_layout),
       details = null,
-      hasError = false
+      hasError = false,
     )
   }
 
   internal fun captureDraftSnapshot() {
     val ctx = context ?: return
-    if (binding == null || _workspaceView == null || isInflating || viewModel.layoutHasError || !viewModel.hasFile || viewModel.isExitingCleanly) {
+    if (
+      binding == null ||
+        _workspaceView == null ||
+        isInflating ||
+        viewModel.layoutHasError ||
+        !viewModel.hasFile ||
+        viewModel.isExitingCleanly
+    ) {
       return
     }
 
@@ -307,7 +311,6 @@ class DesignerWorkspaceFragment : BaseFragment() {
           val xml = ViewToXml.generateXml(rootView)
           viewModel.saveDraftXml(ctx, xml)
         }
-
         0 -> {
           viewModel.saveDraftXml(ctx, "")
         }

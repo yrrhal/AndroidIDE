@@ -43,8 +43,8 @@ import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The UI Designer activity allows the user to design XML layouts with a drag-n-drop interface.
@@ -58,14 +58,16 @@ class UIDesignerActivity : BaseIDEActivity() {
 
   private var isExportingXml = false
 
-  internal var xmlExporter: (
-    context: Context,
-    workspace: ViewGroupImpl,
-    onGenerated: (String) -> Unit,
-    onFailure: (String?, Throwable?) -> Unit
-  ) -> Unit = { context, workspace, onGenerated, onFailure ->
-    ViewToXml.generateXml(context, workspace, onGenerated, onFailure)
-  }
+  internal var xmlExporter:
+    (
+      context: Context,
+      workspace: ViewGroupImpl,
+      onGenerated: (String) -> Unit,
+      onFailure: (String?, Throwable?) -> Unit,
+    ) -> Unit =
+    { context, workspace, onGenerated, onFailure ->
+      ViewToXml.generateXml(context, workspace, onGenerated, onFailure)
+    }
 
   private val workspace: DesignerWorkspaceFragment?
     get() = this.binding?.workspace?.getFragment<DesignerWorkspaceFragment>()
@@ -131,7 +133,7 @@ class UIDesignerActivity : BaseIDEActivity() {
       { xml ->
         isExportingXml = false
         onXmlGenerated(xml)
-      }
+      },
     ) { result, error ->
       if (result != null && error == null) {
         isExportingXml = false
@@ -163,9 +165,7 @@ class UIDesignerActivity : BaseIDEActivity() {
         dialog.dismiss()
         onEmptyLayoutConfirmed()
       }
-      .setNeutralButton(R.string.uidesigner_action_keep_editing) { dialog, _ ->
-        dialog.dismiss()
-      }
+      .setNeutralButton(R.string.uidesigner_action_keep_editing) { dialog, _ -> dialog.dismiss() }
       .setNegativeButton(R.string.uidesigner_action_discard_exit) { dialog, _ ->
         dialog.dismiss()
         onDiscardAndExit()
@@ -209,7 +209,7 @@ class UIDesignerActivity : BaseIDEActivity() {
       Intent().apply {
         putExtra(RESULT_GENERATED_XML, "")
         putExtra(RESULT_ALLOW_EMPTY_XML, true)
-      }
+      },
     )
   }
 
@@ -278,12 +278,12 @@ class UIDesignerActivity : BaseIDEActivity() {
     supportActionBar?.title = viewModel.file.nameWithoutExtension
 
     ActionBarDrawerToggle(
-      this,
-      binding!!.root,
-      binding!!.toolbar,
-      R.string.app_name,
-      R.string.app_name
-    )
+        this,
+        binding!!.root,
+        binding!!.toolbar,
+        R.string.app_name,
+        R.string.app_name,
+      )
       .apply {
         binding!!.root.addDrawerListener(this)
         syncState()

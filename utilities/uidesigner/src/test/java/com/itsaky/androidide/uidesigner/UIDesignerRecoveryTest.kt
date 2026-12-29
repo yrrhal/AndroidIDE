@@ -37,6 +37,9 @@ import com.itsaky.androidide.inflater.events.InflationStartEvent
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -47,21 +50,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
-import java.io.InputStream
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = BaseApplication::class)
 class UIDesignerRecoveryTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private fun createLayoutFile(content: String = "<LinearLayout />"): File {
-    return tempFolder.newFile("activity_main.xml").apply {
-      writeText(content)
-    }
+    return tempFolder.newFile("activity_main.xml").apply { writeText(content) }
   }
 
   @Test
@@ -156,8 +153,12 @@ class UIDesignerRecoveryTest {
     assertThat(shadowActivity.resultIntent.getStringExtra(UIDesignerActivity.RESULT_GENERATED_XML))
       .isEqualTo("")
     assertThat(
-      shadowActivity.resultIntent.getBooleanExtra(UIDesignerActivity.RESULT_ALLOW_EMPTY_XML, false)
-    ).isTrue()
+        shadowActivity.resultIntent.getBooleanExtra(
+          UIDesignerActivity.RESULT_ALLOW_EMPTY_XML,
+          false,
+        )
+      )
+      .isTrue()
   }
 
   @Test
@@ -198,7 +199,9 @@ class UIDesignerRecoveryTest {
     assertThat(exportAttempts).isEqualTo(2)
     assertThat(activity.isFinishing).isTrue()
     assertThat(shadowOf(activity).resultCode).isEqualTo(Activity.RESULT_OK)
-    assertThat(shadowOf(activity).resultIntent.getStringExtra(UIDesignerActivity.RESULT_GENERATED_XML))
+    assertThat(
+        shadowOf(activity).resultIntent.getStringExtra(UIDesignerActivity.RESULT_GENERATED_XML)
+      )
       .isEqualTo("<LinearLayout />")
   }
 
@@ -268,7 +271,9 @@ class UIDesignerRecoveryTest {
     val childView = activity.createView(parent = rootLayout)
     rootLayout.addChild(childView)
     frag.workspaceView.addChild(rootLayout)
-    frag.undoManager.push(com.itsaky.androidide.uidesigner.undo.ViewAddedAction(childView, rootLayout))
+    frag.undoManager.push(
+      com.itsaky.androidide.uidesigner.undo.ViewAddedAction(childView, rootLayout)
+    )
     assertThat(frag.undoManager.canUndo()).isTrue()
 
     // Capture draft snapshot (as invoked in onSaveInstanceState / onDestroyView)
@@ -312,7 +317,8 @@ class UIDesignerRecoveryTest {
       }
     }
 
-    override fun inflate(file: File, xml: String, parent: android.view.ViewGroup): List<IView> = emptyList()
+    override fun inflate(file: File, xml: String, parent: android.view.ViewGroup): List<IView> =
+      emptyList()
 
     override fun inflate(file: File, xml: String, parent: IViewGroup): List<IView> {
       inflationEventListener?.onEvent(InflationStartEvent())
@@ -321,7 +327,11 @@ class UIDesignerRecoveryTest {
       }
     }
 
-    override fun inflate(file: File, inputStream: InputStream, parent: android.view.ViewGroup): List<IView> = emptyList()
+    override fun inflate(
+      file: File,
+      inputStream: InputStream,
+      parent: android.view.ViewGroup,
+    ): List<IView> = emptyList()
 
     override fun inflate(file: File, inputStream: InputStream, parent: IViewGroup): List<IView> {
       return inflate(file, inputStream.bufferedReader().readText(), parent)

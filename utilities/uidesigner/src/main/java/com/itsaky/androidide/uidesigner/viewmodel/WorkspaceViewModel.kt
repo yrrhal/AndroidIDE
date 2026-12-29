@@ -23,13 +23,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.itsaky.androidide.uidesigner.models.UiAttribute
 import com.itsaky.androidide.uidesigner.undo.UndoManager
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
-internal class WorkspaceViewModel @JvmOverloads constructor(
-  private val savedStateHandle: SavedStateHandle = SavedStateHandle()
-) : ViewModel() {
+internal class WorkspaceViewModel
+@JvmOverloads
+constructor(private val savedStateHandle: SavedStateHandle = SavedStateHandle()) : ViewModel() {
   internal val _drawerOpened = MutableLiveData(false)
   internal val _errTitle = MutableLiveData("")
   internal val _errText = MutableLiveData("")
@@ -41,9 +41,10 @@ internal class WorkspaceViewModel @JvmOverloads constructor(
   internal val _undoManager = MutableLiveData(UndoManager())
   internal val _currentDestination = MutableLiveData(0)
   internal val _layoutHasError = MutableLiveData(false)
-  private val _file = MutableLiveData<File?>().apply {
-    savedStateHandle.get<String>(KEY_FILE_PATH)?.let { value = File(it) }
-  }
+  private val _file =
+    MutableLiveData<File?>().apply {
+      savedStateHandle.get<String>(KEY_FILE_PATH)?.let { value = File(it) }
+    }
 
   internal var isExitingCleanly: Boolean = false
 
@@ -143,7 +144,7 @@ internal class WorkspaceViewModel @JvmOverloads constructor(
     title: String,
     message: String,
     details: String? = null,
-    hasError: Boolean = true
+    hasError: Boolean = true,
   ) {
     _layoutHasError.value = hasError
     _errTitle.value = title
@@ -189,11 +190,12 @@ internal class WorkspaceViewModel @JvmOverloads constructor(
         return
       }
       val existingPath = savedStateHandle.get<String>(KEY_DRAFT_CACHE_PATH)
-      val cacheFile = if (!existingPath.isNullOrBlank()) {
-        File(existingPath)
-      } else {
-        File(draftDir, "draft_${UUID.randomUUID()}.xml")
-      }
+      val cacheFile =
+        if (!existingPath.isNullOrBlank()) {
+          File(existingPath)
+        } else {
+          File(draftDir, "draft_${UUID.randomUUID()}.xml")
+        }
       cacheFile.writeBytes(bytes)
       savedStateHandle[KEY_DRAFT_CACHE_PATH] = cacheFile.absolutePath
       savedStateHandle[KEY_DRAFT_XML] = null
@@ -207,7 +209,9 @@ internal class WorkspaceViewModel @JvmOverloads constructor(
       return null
     }
 
-    savedStateHandle.get<String>(KEY_DRAFT_XML)?.let { return it }
+    savedStateHandle.get<String>(KEY_DRAFT_XML)?.let {
+      return it
+    }
 
     val cachePath = savedStateHandle.get<String>(KEY_DRAFT_CACHE_PATH) ?: return null
     val cacheFile = File(cachePath)
