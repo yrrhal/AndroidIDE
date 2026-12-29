@@ -24,8 +24,8 @@ import androidx.annotation.NonNull;
 import com.blankj.utilcode.util.CloseUtils;
 import com.itsaky.androidide.javac.config.JavacConfigProvider;
 import com.itsaky.androidide.javac.services.fs.AndroidFsProviderImpl;
-import com.itsaky.androidide.projects.android.AndroidModule;
 import com.itsaky.androidide.projects.ModuleProject;
+import com.itsaky.androidide.projects.android.AndroidModule;
 import com.itsaky.androidide.projects.util.StringSearch;
 import com.itsaky.androidide.utils.ClassTrie;
 import com.itsaky.androidide.utils.Environment;
@@ -34,6 +34,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -78,8 +79,8 @@ public class SourceFileManager extends ForwardingJavaFileManager<JavacFileManage
     }
 
     // Must be set before setting classpaths
-    System.setProperty(JavacConfigProvider.PROP_ANDROIDIDE_JAVA_HOME,
-        Environment.JAVA_HOME.getAbsolutePath());
+    System.setProperty(
+        JavacConfigProvider.PROP_ANDROIDIDE_JAVA_HOME, Environment.JAVA_HOME.getAbsolutePath());
 
     setLocationLogError(StandardLocation.SOURCE_PATH, module.getCompileSourceDirectories());
     setLocationLogError(StandardLocation.CLASS_PATH, configureClasspaths(module));
@@ -102,8 +103,8 @@ public class SourceFileManager extends ForwardingJavaFileManager<JavacFileManage
 
   private static JavacFileManager createDelegateFileManager() {
     return JavacTool.create()
-        .getStandardFileManager(msg -> LOG.debug(String.valueOf(msg)), Locale.getDefault(),
-            StandardCharsets.UTF_8);
+        .getStandardFileManager(
+            msg -> LOG.debug(String.valueOf(msg)), Locale.getDefault(), StandardCharsets.UTF_8);
   }
 
   public void setLocationLogError(Location location, Iterable<File> searchPath) {
@@ -245,6 +246,21 @@ public class SourceFileManager extends ForwardingJavaFileManager<JavacFileManage
     }
 
     cachedFileManagers.clear();
+  }
+
+  public static void clearCacheExcluding(@NonNull Collection<ModuleProject> activeModules) {
+    if (activeModules.isEmpty()) {
+      clearCache();
+      return;
+    }
+
+    for (final Map.Entry<ModuleProject, SourceFileManager> entry : cachedFileManagers.entrySet()) {
+      if (!activeModules.contains(entry.getKey())) {
+        if (cachedFileManagers.remove(entry.getKey(), entry.getValue())) {
+          CloseUtils.closeIO(entry.getValue());
+        }
+      }
+    }
   }
 
   public void setContext(final Context context) {

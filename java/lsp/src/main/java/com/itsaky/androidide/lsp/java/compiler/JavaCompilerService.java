@@ -19,6 +19,7 @@ package com.itsaky.androidide.lsp.java.compiler;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.util.Pair;
 import com.itsaky.androidide.eventbus.events.editor.DocumentChangeEvent;
 import com.itsaky.androidide.javac.services.compiler.ReusableCompiler;
@@ -34,8 +35,8 @@ import com.itsaky.androidide.lsp.java.visitors.FindTypeDeclarations;
 import com.itsaky.androidide.models.Position;
 import com.itsaky.androidide.models.Range;
 import com.itsaky.androidide.projects.FileManager;
-import com.itsaky.androidide.projects.android.AndroidModule;
 import com.itsaky.androidide.projects.ModuleProject;
+import com.itsaky.androidide.projects.android.AndroidModule;
 import com.itsaky.androidide.projects.util.BootClasspathProvider;
 import com.itsaky.androidide.projects.util.StringSearch;
 import com.itsaky.androidide.utils.Cache;
@@ -139,10 +140,14 @@ public class JavaCompilerService implements CompilerProvider {
             classes =
                 Collections.unmodifiableSet(BootClasspathProvider.getTopLevelClasses(classpaths));
           } else {
+            final String androidJarPath = Environment.ANDROID_JAR.getAbsolutePath();
+            if (Environment.ANDROID_JAR.exists()) {
+              BootClasspathProvider.update(Collections.singleton(androidJarPath));
+            }
             classes =
                 Collections.unmodifiableSet(
                     BootClasspathProvider.getTopLevelClasses(
-                        Collections.singleton(Environment.ANDROID_JAR.getAbsolutePath())));
+                        Collections.singleton(androidJarPath)));
           }
           this.bootClasspathClasses = classes;
         }
@@ -316,28 +321,28 @@ public class JavaCompilerService implements CompilerProvider {
   }
 
   private synchronized void reparseOrRecompile(CompilationRequest request) {
-//    if (needsRecompilation(request)) {
-//      LOG.warn("Cannot reparse. Recompilation is required");
+    //    if (needsRecompilation(request)) {
+    //      LOG.warn("Cannot reparse. Recompilation is required");
     recompile(request);
-//    } else {
-//      LOG.debug("Trying to perform a reparse...");
-//      tryReparse(request);
-//    }
+    //    } else {
+    //      LOG.debug("Trying to perform a reparse...");
+    //      tryReparse(request);
+    //    }
   }
 
   private boolean needsRecompilation(final CompilationRequest request) {
-    return this.cachedCompile == null
-        || this.cachedCompile.closed;
-//        || request.partialRequest == null
-//        || request.partialRequest.cursor < 0
-//        || !isChangeValidForReparse()
-//        || request.sources.size() != 1; // Cannot perform a reparse if there are multiple files
+    return this.cachedCompile == null || this.cachedCompile.closed;
+    //        || request.partialRequest == null
+    //        || request.partialRequest.cursor < 0
+    //        || !isChangeValidForReparse()
+    //        || request.sources.size() != 1; // Cannot perform a reparse if there are multiple
+    // files
   }
 
   private boolean isChangeValidForReparse() {
     return this.lastReparsePosition == Position.NONE
         || (this.newCursorPosition != Position.NONE
-        && this.lastReparsePosition.getLine() == this.newCursorPosition.getLine());
+            && this.lastReparsePosition.getLine() == this.newCursorPosition.getLine());
   }
 
   private void tryReparse(@NonNull final CompilationRequest request) {
@@ -383,8 +388,7 @@ public class JavaCompilerService implements CompilerProvider {
           "Cannot reparse. Invalid change delta. end: {} changeDelta: {} content.length: {}",
           end,
           this.changeDelta,
-          partialRequest.contents.length()
-      );
+          partialRequest.contents.length());
       recompile(request);
       return;
     }
@@ -479,11 +483,23 @@ public class JavaCompilerService implements CompilerProvider {
     return new CompileBatch(this, moreSources, request);
   }
 
+  public static void clearCaches() {
+    cacheContainsWord.clear();
+    cacheContainsType.clear();
+  }
+
+  @VisibleForTesting
+  public static int getStaticCacheSize() {
+    return cacheContainsWord.size() + cacheContainsType.size();
+  }
+
+  @VisibleForTesting
+  public static void putCachedWordForTesting(Path file, String word, boolean value) {
+    cacheContainsWord.load(file, word, value);
+  }
+
   private boolean containsWord(Path file, String word) {
-    if (cacheContainsWord.needs(file, word)) {
-      cacheContainsWord.load(file, word, StringSearch.containsWord(file, word));
-    }
-    return cacheContainsWord.get(file, word);
+    return cacheContainsWord.getOrLoad(file, word, () -> StringSearch.containsWord(file, word));
   }
 
   private boolean containsImport(Path file, String className) {
@@ -501,13 +517,10 @@ public class JavaCompilerService implements CompilerProvider {
   }
 
   private List<String> readImports(Path file) {
-    if (cacheFileImports.needs(file, null)) {
-      loadImports(file);
-    }
-    return cacheFileImports.get(file, null);
+    return cacheFileImports.getOrLoad(file, null, () -> loadImports(file));
   }
 
-  private void loadImports(Path file) {
+  private List<String> loadImports(Path file) {
     List<String> list = new ArrayList<>();
     Pattern importClass = Pattern.compile("^import +([\\w.]+\\.\\w+);");
     Pattern importStar = Pattern.compile("^import +([\\w.]+\\.\\*);");
@@ -532,7 +545,7 @@ public class JavaCompilerService implements CompilerProvider {
     } catch (IOException e) {
       throw new RuntimeException(e);
     }
-    cacheFileImports.load(file, null, list);
+    return list;
   }
 
   private String packageNameOrEmpty(Path file) {
@@ -545,6 +558,7 @@ public class JavaCompilerService implements CompilerProvider {
           close();
           cachedCompile = null;
           cachedModified.clear();
+          cacheFileImports.clear();
           compiler = new ReusableCompiler();
         });
   }
@@ -573,13 +587,17 @@ public class JavaCompilerService implements CompilerProvider {
   }
 
   private boolean containsType(Path file, String className) {
-    if (cacheContainsType.needs(file, null)) {
-      CompilationUnitTree root = parse(file).root;
-      List<String> types = new ArrayList<>();
-      new FindTypeDeclarations().scan(root, types);
-      cacheContainsType.load(file, null, types);
-    }
-    return cacheContainsType.get(file, null).contains(className);
+    final List<String> types =
+        cacheContainsType.getOrLoad(
+            file,
+            null,
+            () -> {
+              CompilationUnitTree root = parse(file).root;
+              List<String> found = new ArrayList<>();
+              new FindTypeDeclarations().scan(root, found);
+              return found;
+            });
+    return types.contains(className);
   }
 
   private Path findPublicTypeDeclaration(String className) {

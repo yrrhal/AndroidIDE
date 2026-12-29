@@ -20,9 +20,7 @@ package com.itsaky.androidide.lsp.kotlin.compiler
 import com.itsaky.androidide.projects.ModuleProject
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Provides and caches [KotlinCompilerService] instances per [ModuleProject].
- */
+/** Provides and caches [KotlinCompilerService] instances per [ModuleProject]. */
 class KotlinCompilerProvider private constructor() {
 
   private val compilers = ConcurrentHashMap<ModuleProject, KotlinCompilerService>()
@@ -35,6 +33,20 @@ class KotlinCompilerProvider private constructor() {
     compilers.remove(module)?.destroy()
   }
 
+  fun destroyIdleCompilers(): Int {
+    val idleCompilers = mutableListOf<KotlinCompilerService>()
+    for ((module, compiler) in compilers.entries.toList()) {
+      if (!compiler.isBusy() && compilers.remove(module, compiler)) {
+        idleCompilers.add(compiler)
+      }
+    }
+    idleCompilers.forEach { it.destroy() }
+    if (!KotlinCompilerService.NO_MODULE_COMPILER.isBusy()) {
+      KotlinCompilerService.NO_MODULE_COMPILER.destroy()
+    }
+    return idleCompilers.size
+  }
+
   fun destroy() {
     val snapshot = compilers.values.toList()
     compilers.clear()
@@ -43,14 +55,12 @@ class KotlinCompilerProvider private constructor() {
   }
 
   companion object {
-    @Volatile
-    private var instance: KotlinCompilerProvider? = null
+    @Volatile private var instance: KotlinCompilerProvider? = null
 
     @JvmStatic
     fun getInstance(): KotlinCompilerProvider {
-      return instance ?: synchronized(this) {
-        instance ?: KotlinCompilerProvider().also { instance = it }
-      }
+      return instance
+        ?: synchronized(this) { instance ?: KotlinCompilerProvider().also { instance = it } }
     }
 
     @JvmStatic

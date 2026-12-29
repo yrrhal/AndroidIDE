@@ -43,14 +43,13 @@ import com.itsaky.androidide.tooling.api.models.params.StringParameter
 import com.itsaky.androidide.tooling.api.util.AndroidModulePropertyCopier
 import com.itsaky.androidide.tooling.api.util.AndroidModulePropertyCopier.copy
 import com.itsaky.androidide.utils.AndroidPluginVersion
-import org.gradle.tooling.model.GradleProject
 import java.io.File
 import java.io.Serializable
 import java.util.concurrent.CompletableFuture
+import org.gradle.tooling.model.GradleProject
+import org.gradle.tooling.model.UnsupportedMethodException
 
-/**
- * @author Akash Yadav
- */
+/** @author Akash Yadav */
 internal class AndroidProjectImpl(
   gradleProject: GradleProject,
   private val configuredVariant: String,
@@ -76,16 +75,22 @@ internal class AndroidProjectImpl(
   }
 
   private fun AndroidArtifact.toMetadata(variantName: String): AndroidArtifactMetadata {
-    return AndroidArtifactMetadata(name = variantName,
-      applicationId = computeApplicationId(variantName), resGenTaskName = resGenTaskName,
+    return AndroidArtifactMetadata(
+      name = variantName,
+      applicationId = computeApplicationId(variantName),
+      resGenTaskName = resGenTaskName,
       assembleTaskOutputListingFile = assembleTaskOutputListingFile,
       generatedResourceFolders = generatedResourceFolders,
-      generatedSourceFolders = generatedSourceFolders, maxSdkVersion = maxSdkVersion,
-      minSdkVersion = minSdkVersion.apiLevel, signingConfigName = signingConfigName,
-      sourceGenTaskName = sourceGenTaskName, assembleTaskName = assembleTaskName,
+      generatedSourceFolders = generatedSourceFolders,
+      maxSdkVersion = maxSdkVersion,
+      minSdkVersion = minSdkVersion.apiLevel,
+      signingConfigName = signingConfigName,
+      sourceGenTaskName = sourceGenTaskName,
+      assembleTaskName = assembleTaskName,
       classJars = classesFolders.filter { it.name.endsWith(".jar") },
       compileTaskName = compileTaskName,
-      targetSdkVersionOverride = targetSdkVersionOverride?.apiLevel ?: -1)
+      targetSdkVersionOverride = targetSdkVersionOverride?.apiLevel ?: -1,
+    )
   }
 
   override fun getVariant(param: StringParameter): CompletableFuture<AndroidVariantMetadata?> {
@@ -95,14 +100,15 @@ internal class AndroidProjectImpl(
   }
 
   private fun Variant.toMetadata(): AndroidVariantMetadata {
-    return AndroidVariantMetadata(name = name, mainArtifact = mainArtifact.toMetadata(name),
-      otherArtifacts = mutableMapOf())
+    return AndroidVariantMetadata(
+      name = name,
+      mainArtifact = mainArtifact.toMetadata(name),
+      otherArtifacts = mutableMapOf(),
+    )
   }
 
   override fun getBootClasspaths(): CompletableFuture<Collection<File>> {
-    return CompletableFuture.supplyAsync {
-      basicAndroidProject.bootClasspath
-    }
+    return CompletableFuture.supplyAsync { basicAndroidProject.bootClasspath }
   }
 
   override fun getLibraryMap(): CompletableFuture<Map<String, DefaultLibrary>> {
@@ -117,9 +123,14 @@ internal class AndroidProjectImpl(
     }
   }
 
-  private fun fillLibrary(item: GraphItem, libraries: Map<String, Library>,
-    seen: HashMap<String, DefaultLibrary>): DefaultLibrary? {
-    seen[item.key]?.let { return it }
+  private fun fillLibrary(
+    item: GraphItem,
+    libraries: Map<String, Library>,
+    seen: HashMap<String, DefaultLibrary>,
+  ): DefaultLibrary? {
+    seen[item.key]?.let {
+      return it
+    }
 
     val lib = libraries[item.key] ?: return null
     val library = copy(lib)
@@ -137,11 +148,13 @@ internal class AndroidProjectImpl(
     return CompletableFuture.supplyAsync {
       val main = basicAndroidProject.mainSourceSet ?: return@supplyAsync null
       val container = copy(main)
-      val basicVariant = basicAndroidProject.variants.firstOrNull { it.name == configuredVariant }
-        ?: return@supplyAsync container
+      val basicVariant =
+        basicAndroidProject.variants.firstOrNull { it.name == configuredVariant }
+          ?: return@supplyAsync container
 
       // Collect source providers in AGP overlay order (lowest to highest priority):
-      // main -> product flavors (reverse dimension priority) -> multi-flavor -> build type -> variant
+      // main -> product flavors (reverse dimension priority) -> multi-flavor -> build type ->
+      // variant
       val orderedProviders = mutableListOf<SourceProvider>()
       orderedProviders.add(main.sourceProvider)
 
@@ -165,9 +178,7 @@ internal class AndroidProjectImpl(
 
       fun mergeDirs(selector: (SourceProvider) -> Collection<File>?): List<File> {
         val merged = LinkedHashSet<File>()
-        orderedProviders.forEach { provider ->
-          selector(provider)?.let(merged::addAll)
-        }
+        orderedProviders.forEach { provider -> selector(provider)?.let(merged::addAll) }
         return merged.toList()
       }
 
@@ -175,7 +186,13 @@ internal class AndroidProjectImpl(
         val merged = LinkedHashSet<File>()
         var hasNonNull = false
         orderedProviders.forEach { provider ->
-          selector(provider)?.let {
+          val dirs =
+            try {
+              selector(provider)
+            } catch (_: UnsupportedMethodException) {
+              null
+            }
+          dirs?.let {
             hasNonNull = true
             merged.addAll(it)
           }
@@ -217,15 +234,18 @@ internal class AndroidProjectImpl(
 
   private fun getClassesJar(): File {
     val activeVariant = androidProject.variants.firstOrNull { it.name == configuredVariant }
-    val classJars = activeVariant?.mainArtifact?.classesFolders
-      ?.filter { it.name.endsWith(".jar", ignoreCase = true) }
-      .orEmpty()
+    val classJars =
+      activeVariant
+        ?.mainArtifact
+        ?.classesFolders
+        ?.filter { it.name.endsWith(".jar", ignoreCase = true) }
+        .orEmpty()
 
     return classJars.firstOrNull { it.name.equals("classes.jar", ignoreCase = true) }
       ?: classJars.firstOrNull { !it.name.equals("R.jar", ignoreCase = true) }
       ?: File(
         gradleProject.buildDirectory,
-        "${IAndroidProject.FD_INTERMEDIATES}/compile_library_classes_jar/$configuredVariant/classes.jar"
+        "${IAndroidProject.FD_INTERMEDIATES}/compile_library_classes_jar/$configuredVariant/classes.jar",
       )
   }
 
@@ -233,8 +253,11 @@ internal class AndroidProjectImpl(
     return CompletableFuture.supplyAsync {
       val classpaths = LinkedHashSet<File>()
       classpaths.add(getClassesJar())
-      getVariant(StringParameter(configuredVariant)).get()?.mainArtifact?.classJars?.let(
-        classpaths::addAll)
+      getVariant(StringParameter(configuredVariant))
+        .get()
+        ?.mainArtifact
+        ?.classJars
+        ?.let(classpaths::addAll)
       classpaths.toList()
     }
   }
@@ -242,14 +265,22 @@ internal class AndroidProjectImpl(
   override fun createMetadata(): ProjectMetadata {
     val gradleMetadata = super.createMetadata()
 
-    val viewBindingOptions = androidProject.viewBindingOptions?.let(
-      AndroidModulePropertyCopier::copy) ?: DefaultViewBindingOptions()
+    val viewBindingOptions =
+      androidProject.viewBindingOptions?.let(AndroidModulePropertyCopier::copy)
+        ?: DefaultViewBindingOptions()
 
-    return AndroidProjectMetadata(gradleMetadata,
-      basicAndroidProject.projectType, copy(androidProject.flags),
-      copy(androidProject.javaCompileOptions), viewBindingOptions, androidProject.resourcePrefix,
-      androidProject.namespace, androidProject.androidTestNamespace,
-      androidProject.testFixturesNamespace, getClassesJar())
+    return AndroidProjectMetadata(
+      gradleMetadata,
+      basicAndroidProject.projectType,
+      copy(androidProject.flags),
+      copy(androidProject.javaCompileOptions),
+      viewBindingOptions,
+      androidProject.resourcePrefix,
+      androidProject.namespace,
+      androidProject.androidTestNamespace,
+      androidProject.testFixturesNamespace,
+      getClassesJar(),
+    )
   }
 
   private fun AndroidArtifact.computeApplicationId(variantName: String): String? {
@@ -267,20 +298,22 @@ internal class AndroidProjectImpl(
 
   protected fun computeApplicationIdLegacy(variantName: String): String {
     val basicVariant = basicAndroidProject.variants.firstOrNull { it.name == variantName }
-    val buildType = basicVariant?.buildType?.let { buildTypeName ->
-      androidDsl.buildTypes.find { buildType -> buildType.name == buildTypeName }
-    }
+    val buildType =
+      basicVariant?.buildType?.let { buildTypeName ->
+        androidDsl.buildTypes.find { buildType -> buildType.name == buildTypeName }
+      }
 
-    val flavors = basicVariant?.productFlavors.orEmpty().mapNotNull { flavorName ->
-      androidDsl.productFlavors.find { flavor -> flavor.name == flavorName }
-    }
+    val flavors =
+      basicVariant?.productFlavors.orEmpty().mapNotNull { flavorName ->
+        androidDsl.productFlavors.find { flavor -> flavor.name == flavorName }
+      }
 
-    val appIdFromFlavor = if (basicAndroidProject.projectType == ProjectType.APPLICATION) {
-      flavors.firstNotNullOfOrNull { it.applicationId }
-        ?: androidDsl.defaultConfig.applicationId
-    } else {
-      androidDsl.defaultConfig.applicationId
-    }
+    val appIdFromFlavor =
+      if (basicAndroidProject.projectType == ProjectType.APPLICATION) {
+        flavors.firstNotNullOfOrNull { it.applicationId } ?: androidDsl.defaultConfig.applicationId
+      } else {
+        androidDsl.defaultConfig.applicationId
+      }
 
     return if (appIdFromFlavor == null) {
       // No appId value set from DSL; use the namespace value from the DSL.
@@ -302,24 +335,22 @@ internal class AndroidProjectImpl(
     // for the suffix we combine the suffix from all the flavors. However, we're going to
     // want the higher priority one to be last.
     val suffixes = mutableListOf<String>()
-    androidDsl.defaultConfig.applicationIdSuffix?.let {
-      suffixes.add(it)
-    }
+    androidDsl.defaultConfig.applicationIdSuffix?.let { suffixes.add(it) }
 
     if (basicAndroidProject.projectType == ProjectType.APPLICATION) {
       val basicVariant = basicAndroidProject.variants.firstOrNull { it.name == variantName }
-      val flavors = basicVariant?.productFlavors.orEmpty().mapNotNull { flavorName ->
-        androidDsl.productFlavors.find { flavor -> flavor.name == flavorName }
-      }
+      val flavors =
+        basicVariant?.productFlavors.orEmpty().mapNotNull { flavorName ->
+          androidDsl.productFlavors.find { flavor -> flavor.name == flavorName }
+        }
 
-      flavors.asReversed().mapNotNull { it.applicationIdSuffix }.forEach { flavorSuffix ->
-        suffixes.add(flavorSuffix)
-      }
+      flavors
+        .asReversed()
+        .mapNotNull { it.applicationIdSuffix }
+        .forEach { flavorSuffix -> suffixes.add(flavorSuffix) }
 
       // then we add the build type after.
-      buildType?.applicationIdSuffix?.also {
-        suffixes.add(it)
-      }
+      buildType?.applicationIdSuffix?.also { suffixes.add(it) }
     }
 
     val nonEmptySuffixes = suffixes.filter { it.isNotEmpty() }

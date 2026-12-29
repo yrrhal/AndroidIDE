@@ -18,9 +18,16 @@
 package com.itsaky.androidide.lsp.java;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import com.itsaky.androidide.lsp.java.compiler.JavaCompilerService;
+import com.itsaky.androidide.lsp.java.compiler.SourceFileManager;
 import com.itsaky.androidide.projects.ModuleProject;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -61,6 +68,61 @@ public class JavaCompilerProvider {
     mCompilers.put(module, newInstance);
 
     return newInstance;
+  }
+
+  @VisibleForTesting
+  @Nullable
+  public synchronized JavaCompilerService getCached(ModuleProject module) {
+    return mCompilers.get(module);
+  }
+
+  public synchronized boolean destroy(
+      @NonNull ModuleProject module, @NonNull JavaCompilerService expected) {
+    if (mCompilers.remove(module, expected)) {
+      expected.destroy();
+      return true;
+    }
+    return false;
+  }
+
+  @NonNull
+  public synchronized Set<ModuleProject> getBusyModules() {
+    final Set<ModuleProject> busy = new HashSet<>();
+    for (final Map.Entry<ModuleProject, JavaCompilerService> entry : mCompilers.entrySet()) {
+      if (entry.getValue().getSynchronizedTask().isBusy()) {
+        busy.add(entry.getKey());
+      }
+    }
+    return busy;
+  }
+
+  public int destroyIdleCompilers() {
+    final List<JavaCompilerService> idleCompilers = new ArrayList<>();
+    final Set<ModuleProject> busyModules = new HashSet<>();
+    synchronized (this) {
+      for (final Map.Entry<ModuleProject, JavaCompilerService> entry :
+          new ArrayList<>(mCompilers.entrySet())) {
+        final JavaCompilerService compiler = entry.getValue();
+        if (compiler.getSynchronizedTask().isBusy()) {
+          busyModules.add(entry.getKey());
+        } else {
+          if (mCompilers.remove(entry.getKey(), compiler)) {
+            idleCompilers.add(compiler);
+          }
+        }
+      }
+    }
+
+    for (final JavaCompilerService compiler : idleCompilers) {
+      compiler.destroy();
+    }
+
+    if (!JavaCompilerService.NO_MODULE_COMPILER.getSynchronizedTask().isBusy()) {
+      JavaCompilerService.NO_MODULE_COMPILER.destroy();
+    }
+
+    SourceFileManager.clearCacheExcluding(busyModules);
+    return idleCompilers.size();
   }
 
   // TODO This currently destroys all the compiler instances

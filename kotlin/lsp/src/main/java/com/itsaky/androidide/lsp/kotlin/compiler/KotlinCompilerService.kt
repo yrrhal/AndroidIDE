@@ -22,8 +22,11 @@ import com.itsaky.androidide.progress.ICancelChecker
 import com.itsaky.androidide.projects.FileManager
 import com.itsaky.androidide.projects.ModuleProject
 import com.itsaky.androidide.projects.android.AndroidModule
-import com.itsaky.androidide.projects.util.BootClasspathProvider
 import com.itsaky.androidide.utils.DocumentUtils
+import java.io.File
+import java.nio.file.Path
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.jetbrains.kotlin.cli.common.CLIConfigurationKeys
 import org.jetbrains.kotlin.cli.common.config.addKotlinSourceRoots
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
@@ -46,21 +49,15 @@ import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.resolve.BindingContext
 import org.jetbrains.kotlin.resolve.lazy.declarations.FileBasedDeclarationProviderFactory
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.nio.file.Path
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
-/**
- * Result of analyzing a Kotlin file (alongside its module's Kotlin sources).
- */
+/** Result of analyzing a Kotlin file (alongside its module's Kotlin sources). */
 data class KotlinAnalysisResult(
   val ktFile: KtFile,
   val content: String,
   val bindingContext: BindingContext,
   val moduleDescriptor: ModuleDescriptor?,
   val allKtFiles: Map<Path, KtFile>,
-  val isSemanticAnalysisAvailable: Boolean
+  val isSemanticAnalysisAvailable: Boolean,
 )
 
 /**
@@ -70,24 +67,19 @@ data class KotlinAnalysisResult(
  * Reuses already-resolved classpaths and source directories from [ModuleProject] without running
  * any duplicate Gradle resolution pass, and disposes its [Disposable] cleanly on [destroy].
  */
-class KotlinCompilerService(
-  val module: ModuleProject?
-) {
+class KotlinCompilerService(val module: ModuleProject?) {
 
   private val lock = ReentrantLock()
 
-  @Volatile
-  private var disposable: Disposable? = null
+  @Volatile private var disposable: Disposable? = null
 
-  @Volatile
-  private var environment: KotlinCoreEnvironment? = null
+  @Volatile private var environment: KotlinCoreEnvironment? = null
 
-  @Volatile
-  private var destroyed = false
+  @Volatile private var destroyed = false
 
-  /**
-   * Lazily initialized (or recreated if previously destroyed) [KotlinCoreEnvironment].
-   */
+  fun isBusy(): Boolean = lock.isLocked
+
+  /** Lazily initialized (or recreated if previously destroyed) [KotlinCoreEnvironment]. */
   private fun getOrCreateEnvironment(): KotlinCoreEnvironment {
     val existing = environment
     if (existing != null && !destroyed) {
@@ -96,13 +88,15 @@ class KotlinCompilerService(
 
     configureSystemPropertiesForEmbeddedEnv()
 
-    val newDisposable = Disposer.newDisposable("KotlinCompilerService:${module?.path ?: "no-module"}")
+    val newDisposable =
+      Disposer.newDisposable("KotlinCompilerService:${module?.path ?: "no-module"}")
     val config = createCompilerConfiguration(module)
-    val env = KotlinCoreEnvironment.createForProduction(
-      newDisposable,
-      config,
-      EnvironmentConfigFiles.JVM_CONFIG_FILES
-    )
+    val env =
+      KotlinCoreEnvironment.createForProduction(
+        newDisposable,
+        config,
+        EnvironmentConfigFiles.JVM_CONFIG_FILES,
+      )
 
     disposable = newDisposable
     environment = env
@@ -111,13 +105,13 @@ class KotlinCompilerService(
   }
 
   /**
-   * Parse [content] into a [KtFile] without running full semantic resolution.
-   * Safe to invoke even before Gradle sync completes.
+   * Parse [content] into a [KtFile] without running full semantic resolution. Safe to invoke even
+   * before Gradle sync completes.
    */
   fun parseFile(
     file: Path,
     content: String = FileManager.getDocumentContents(file),
-    cancelChecker: ICancelChecker? = null
+    cancelChecker: ICancelChecker? = null,
   ): KtFile {
     cancelChecker?.abortIfCancelled()
     return lock.withLock {
@@ -136,7 +130,7 @@ class KotlinCompilerService(
   fun analyzeFile(
     file: Path,
     content: String = FileManager.getDocumentContents(file),
-    cancelChecker: ICancelChecker? = null
+    cancelChecker: ICancelChecker? = null,
   ): KotlinAnalysisResult {
     cancelChecker?.abortIfCancelled()
     return lock.withLock {
@@ -160,7 +154,8 @@ class KotlinCompilerService(
           }
           try {
             val sourceContent = FileManager.getDocumentContents(normalized)
-            val ktFile = psiFactory.createPhysicalFile(normalized.fileName.toString(), sourceContent)
+            val ktFile =
+              psiFactory.createPhysicalFile(normalized.fileName.toString(), sourceContent)
             allKtFiles[normalized] = ktFile
           } catch (e: Exception) {
             log.debug("Skipping unreadable Kotlin source file: {}", normalized, e)
@@ -173,16 +168,19 @@ class KotlinCompilerService(
       val ktFileList = allKtFiles.values.toList()
       try {
         val trace = NoScopeRecordCliBindingTrace()
-        val analysisResult = TopDownAnalyzerFacadeForJVM.analyzeFilesWithJavaIntegration(
-          project = env.project,
-          files = ktFileList,
-          trace = trace,
-          configuration = env.configuration,
-          packagePartProvider = { scope: GlobalSearchScope -> env.createPackagePartProvider(scope) },
-          declarationProviderFactory = { storageManager, files ->
-            FileBasedDeclarationProviderFactory(storageManager, files)
-          }
-        )
+        val analysisResult =
+          TopDownAnalyzerFacadeForJVM.analyzeFilesWithJavaIntegration(
+            project = env.project,
+            files = ktFileList,
+            trace = trace,
+            configuration = env.configuration,
+            packagePartProvider = { scope: GlobalSearchScope ->
+              env.createPackagePartProvider(scope)
+            },
+            declarationProviderFactory = { storageManager, files ->
+              FileBasedDeclarationProviderFactory(storageManager, files)
+            },
+          )
 
         KotlinAnalysisResult(
           ktFile = targetKtFile,
@@ -190,7 +188,7 @@ class KotlinCompilerService(
           bindingContext = analysisResult.bindingContext,
           moduleDescriptor = analysisResult.moduleDescriptor,
           allKtFiles = allKtFiles,
-          isSemanticAnalysisAvailable = true
+          isSemanticAnalysisAvailable = true,
         )
       } catch (e: Throwable) {
         if (e is java.util.concurrent.CancellationException) {
@@ -203,22 +201,18 @@ class KotlinCompilerService(
           bindingContext = BindingContext.EMPTY,
           moduleDescriptor = null,
           allKtFiles = allKtFiles,
-          isSemanticAnalysisAvailable = false
+          isSemanticAnalysisAvailable = false,
         )
       }
     }
   }
 
-  /**
-   * Called when an open Kotlin document changes.
-   */
+  /** Called when an open Kotlin document changes. */
   fun onDocumentChange(@Suppress("UNUSED_PARAMETER") event: DocumentChangeEvent) {
     // Active document contents are read dynamically from FileManager on each parse/analyze call.
   }
 
-  /**
-   * Dispose the underlying [KotlinCoreEnvironment] and release compiler resources.
-   */
+  /** Dispose the underlying [KotlinCoreEnvironment] and release compiler resources. */
   fun destroy() {
     lock.withLock {
       destroyed = true
@@ -249,7 +243,8 @@ class KotlinCompilerService(
       if (!dir.exists() || !dir.isDirectory) {
         continue
       }
-      dir.walkTopDown()
+      dir
+        .walkTopDown()
         .filter { it.isFile && DocumentUtils.isKotlinFile(it.toPath()) }
         .forEach { result.add(it.toPath()) }
     }
@@ -259,11 +254,8 @@ class KotlinCompilerService(
   companion object {
     private val log = LoggerFactory.getLogger(KotlinCompilerService::class.java)
 
-    /**
-     * Fallback compiler instance used when no Gradle workspace/module is initialized yet.
-     */
-    @JvmField
-    val NO_MODULE_COMPILER = KotlinCompilerService(null)
+    /** Fallback compiler instance used when no Gradle workspace/module is initialized yet. */
+    @JvmField val NO_MODULE_COMPILER = KotlinCompilerService(null)
 
     private fun configureSystemPropertiesForEmbeddedEnv() {
       // Avoid desktop-only JNA/native file watchers and prevent background keepalive threads
@@ -283,9 +275,7 @@ class KotlinCompilerService(
 
       if (module != null) {
         // Reuse already-resolved compile classpaths from ModuleProject
-        module.getCompileClasspaths()
-          .filter { it.exists() }
-          .forEach { classpathFiles.add(it) }
+        module.getCompileClasspaths().filter { it.exists() }.forEach { classpathFiles.add(it) }
 
         // Reuse Android boot classpaths if this is an AndroidModule
         if (module is AndroidModule) {
@@ -327,7 +317,8 @@ class KotlinCompilerService(
         config.put(JVMConfigurationKeys.NO_JDK, hasBootClasspath)
       }
 
-      // Ensure kotlin-stdlib from the current runtime is available for basic stdlib types (String, List, etc.)
+      // Ensure kotlin-stdlib from the current runtime is available for basic stdlib types (String,
+      // List, etc.)
       findKotlinStdlibJar()?.let { classpathFiles.add(it) }
 
       if (classpathFiles.isNotEmpty()) {
@@ -340,8 +331,12 @@ class KotlinCompilerService(
     private fun findJdkHome(): File? {
       val javaHome = System.getProperty("java.home") ?: return null
       val dir = File(javaHome)
-      return if (dir.exists() && dir.isDirectory &&
-        (File(dir, "lib/jrt-fs.jar").exists() || File(dir, "jre/lib/rt.jar").exists() || File(dir, "lib/rt.jar").exists())
+      return if (
+        dir.exists() &&
+          dir.isDirectory &&
+          (File(dir, "lib/jrt-fs.jar").exists() ||
+            File(dir, "jre/lib/rt.jar").exists() ||
+            File(dir, "lib/rt.jar").exists())
       ) {
         dir
       } else {

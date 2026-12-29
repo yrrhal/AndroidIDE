@@ -59,6 +59,13 @@ public abstract class ILanguageServerRegistry {
   public abstract void destroy();
 
   /**
+   * Forward a memory trim notification to all registered language servers.
+   *
+   * @param level The trim level from {@link android.content.ComponentCallbacks2}.
+   */
+  public abstract void onTrimMemory(int level);
+
+  /**
    * Get the {@link ILanguageServer} registered with the given server ID.
    *
    * @param serverId The ID of the language server.

@@ -59,6 +59,8 @@ import com.itsaky.androidide.projects.IWorkspace
 import com.itsaky.androidide.projects.ModuleProject
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.VMUtils
+import java.nio.file.Path
+import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,12 +69,8 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.nio.file.Path
-import java.util.concurrent.CancellationException
 
-/**
- * On-device [ILanguageServer] implementation for Kotlin (`.kt` and `.kts`) files.
- */
+/** On-device [ILanguageServer] implementation for Kotlin (`.kt` and `.kts`) files. */
 class KotlinLanguageServer : ILanguageServer {
 
   private val completionProvider = KotlinCompletionProvider()
@@ -113,6 +111,18 @@ class KotlinLanguageServer : ILanguageServer {
     selectedFile = null
   }
 
+  override fun onTrimMemory(level: Int) {
+    if (!ILanguageServer.isModerateTrimLevel(level)) {
+      return
+    }
+
+    diagnosticProvider.clearAllTimestamps()
+
+    if (ILanguageServer.isAggressiveTrimLevel(level)) {
+      KotlinCompilerProvider.getInstance().destroyIdleCompilers()
+    }
+  }
+
   override fun connectClient(client: ILanguageClient?) {
     this.client = client
   }
@@ -140,7 +150,11 @@ class KotlinLanguageServer : ILanguageServer {
   }
 
   override fun complete(params: CompletionParams?): CompletionResult {
-    if (params == null || !settings.completionsEnabled() || !completionProvider.canComplete(params.file)) {
+    if (
+      params == null ||
+        !settings.completionsEnabled() ||
+        !completionProvider.canComplete(params.file)
+    ) {
       return CompletionResult.EMPTY
     }
 
@@ -186,7 +200,11 @@ class KotlinLanguageServer : ILanguageServer {
   }
 
   override suspend fun analyze(file: Path): DiagnosticResult {
-    if (!settings.diagnosticsEnabled() || !settings.codeAnalysisEnabled() || !DocumentUtils.isKotlinFile(file)) {
+    if (
+      !settings.diagnosticsEnabled() ||
+        !settings.codeAnalysisEnabled() ||
+        !DocumentUtils.isKotlinFile(file)
+    ) {
       return DiagnosticResult.NO_UPDATE
     }
     val compiler = getCompiler(file)
@@ -203,7 +221,9 @@ class KotlinLanguageServer : ILanguageServer {
     }
     return when (failure.type) {
       FailureType.COMPLETION -> {
-        if (failure.error is CancellationException || failure.error?.cause is CancellationException) {
+        if (
+          failure.error is CancellationException || failure.error?.cause is CancellationException
+        ) {
           return true
         }
         KotlinCompilerProvider.getInstance().destroy()
@@ -217,10 +237,11 @@ class KotlinLanguageServer : ILanguageServer {
     if (!DocumentUtils.isKotlinFile(file)) {
       return KotlinCompilerService.NO_MODULE_COMPILER
     }
-    val workspace = IProjectManager.getInstance().getWorkspace()
-      ?: return KotlinCompilerService.NO_MODULE_COMPILER
-    val module = workspace.findModuleForFile(file!!, false)
-      ?: return KotlinCompilerService.NO_MODULE_COMPILER
+    val workspace =
+      IProjectManager.getInstance().getWorkspace()
+        ?: return KotlinCompilerService.NO_MODULE_COMPILER
+    val module =
+      workspace.findModuleForFile(file!!, false) ?: return KotlinCompilerService.NO_MODULE_COMPILER
     return KotlinCompilerProvider.get(module)
   }
 
@@ -244,8 +265,8 @@ class KotlinLanguageServer : ILanguageServer {
 
     diagnosticProvider.clearTimestamp(event.changedFile)
     KotlinCompilerService.NO_MODULE_COMPILER.onDocumentChange(event)
-    val module = IProjectManager.getInstance()
-      .getWorkspace()?.findModuleForFile(event.changedFile, false)
+    val module =
+      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(event.changedFile, false)
     if (module != null) {
       KotlinCompilerProvider.get(module).onDocumentChange(event)
     }
@@ -288,9 +309,7 @@ class KotlinLanguageServer : ILanguageServer {
     CoroutineScope(Dispatchers.Default).launch {
       val result = analyze(file)
       if (result !== DiagnosticResult.NO_UPDATE) {
-        withContext(Dispatchers.Main) {
-          currentClient.publishDiagnostics(result)
-        }
+        withContext(Dispatchers.Main) { currentClient.publishDiagnostics(result) }
       }
     }
   }

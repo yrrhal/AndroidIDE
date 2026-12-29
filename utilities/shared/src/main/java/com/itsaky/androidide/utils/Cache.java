@@ -18,95 +18,225 @@
 package com.itsaky.androidide.utils;
 
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Cache maps a file + an arbitrary key to a value. When the file is modified, the mapping expires.
+ * Thread-safe bounded LRU cache mapping a file + an arbitrary key to a value. When a file's
+ * modification timestamp advances, all cached keys associated with that file are evicted.
  */
 public class Cache<K, V> {
 
+  public static final int DEFAULT_MAX_ENTRIES = 1024;
+
   private static final Logger LOG = LoggerFactory.getLogger(Cache.class);
   // Cannot access FileManager from this module
-  private static Object FileManager_INSTANCE;
-  private static Method FileManager_getLastModified;
-  private final Map<Key<K>, Value> map = new HashMap<>();
+  private static volatile Object FileManager_INSTANCE;
+  private static volatile Method FileManager_getLastModified;
+  private static volatile boolean fileManagerReflectionFailed;
+
+  private final Object lock = new Object();
+  private final int maxEntries;
+  private final Function<Path, Instant> lastModifiedProvider;
+  private final Supplier<Instant> clock;
+  private final LinkedHashMap<Key<K>, Value> map;
+
+  public Cache() {
+    this(DEFAULT_MAX_ENTRIES);
+  }
+
+  public Cache(int maxEntries) {
+    this(maxEntries, Cache::getLastModified, Instant::now);
+  }
+
+  Cache(int maxEntries, Function<Path, Instant> lastModifiedProvider, Supplier<Instant> clock) {
+    if (maxEntries <= 0) {
+      throw new IllegalArgumentException("maxEntries must be > 0, got " + maxEntries);
+    }
+    this.maxEntries = maxEntries;
+    this.lastModifiedProvider =
+        Objects.requireNonNull(lastModifiedProvider, "lastModifiedProvider");
+    this.clock = Objects.requireNonNull(clock, "clock");
+    this.map =
+        new LinkedHashMap<Key<K>, Value>(Math.min(maxEntries, 16), 0.75f, true) {
+          @Override
+          protected boolean removeEldestEntry(Map.Entry<Key<K>, Value> eldest) {
+            return size() > Cache.this.maxEntries;
+          }
+        };
+  }
 
   public boolean has(Path file, K k) {
     return !needs(file, k);
   }
 
   public boolean needs(Path file, K k) {
-    // If key is not in map, it needs to be loaded
-    Key<K> key = new Key<>(file, k);
-    if (!map.containsKey(key)) {
-      return true;
+    final Key<K> key = new Key<>(file, k);
+    final Value value;
+    synchronized (lock) {
+      value = map.get(key);
     }
-
-    // If key was loaded before file was last modified, it needs to be reloaded
-    Value value = map.get(key);
     if (value == null) {
       return true;
     }
 
-    Instant modified = getLastModified(file);
-    // TODO remove all keys associated with file when file changes
-    return value.created.isBefore(modified);
+    final Instant modified = lastModifiedProvider.apply(file);
+    if (modified != null && value.created.isBefore(modified)) {
+      evictStaleForFile(file, modified);
+      return true;
+    }
+    return false;
   }
 
-  private static Instant getLastModified(Path file) {
-    initProjectManagerInstance();
+  public V getOrLoad(Path file, K k, Supplier<V> loader) {
+    final Key<K> key = new Key<>(file, k);
+    final Value value;
+    synchronized (lock) {
+      value = map.get(key);
+    }
+    if (value != null) {
+      final Instant modified = lastModifiedProvider.apply(file);
+      if (modified == null || !value.created.isBefore(modified)) {
+        return value.value;
+      }
+      evictStaleForFile(file, modified);
+    }
 
-    try {
-      return (Instant) FileManager_getLastModified.invoke(FileManager_INSTANCE, file);
-    } catch (Throwable err) {
-      LOG.error("Cannot get last modified from ProjectManager", err);
-      return Instant.now();
+    final V loaded = loader.get();
+    load(file, k, loaded);
+    return loaded;
+  }
+
+  private void evictStaleForFile(Path file, Instant modified) {
+    synchronized (lock) {
+      map.entrySet()
+          .removeIf(
+              entry ->
+                  Objects.equals(entry.getKey().file, file)
+                      && entry.getValue().created.isBefore(modified));
     }
   }
 
-  private static void initProjectManagerInstance() {
-    if (FileManager_INSTANCE == null) {
+  private static Instant getLastModified(Path file) {
+    if (initProjectManagerInstance()) {
+      try {
+        return (Instant) FileManager_getLastModified.invoke(FileManager_INSTANCE, file);
+      } catch (Throwable err) {
+        LOG.error("Cannot get last modified from FileManager", err);
+      }
+    }
+
+    try {
+      if (file != null && Files.exists(file)) {
+        return Files.getLastModifiedTime(file).toInstant();
+      }
+    } catch (Throwable err) {
+      LOG.debug("Cannot read last modified time from disk for {}", file, err);
+    }
+    return Instant.now();
+  }
+
+  private static boolean initProjectManagerInstance() {
+    if (FileManager_INSTANCE != null && FileManager_getLastModified != null) {
+      return true;
+    }
+    if (fileManagerReflectionFailed) {
+      return false;
+    }
+    synchronized (Cache.class) {
+      if (FileManager_INSTANCE != null && FileManager_getLastModified != null) {
+        return true;
+      }
+      if (fileManagerReflectionFailed) {
+        return false;
+      }
       try {
         final var klass = Class.forName("com.itsaky.androidide.projects.FileManager");
         final var field = klass.getDeclaredField("INSTANCE");
-        if (!field.isAccessible()) {
-          field.setAccessible(true);
-        }
+        field.setAccessible(true);
 
-        FileManager_INSTANCE = field.get(null);
+        final var instance = field.get(null);
+        final var method = klass.getDeclaredMethod("getLastModified", Path.class);
+        method.setAccessible(true);
 
-        FileManager_getLastModified = klass.getDeclaredMethod("getLastModified", Path.class);
-        if (!FileManager_getLastModified.isAccessible()) {
-          FileManager_getLastModified.setAccessible(true);
-        }
+        FileManager_INSTANCE = instance;
+        FileManager_getLastModified = method;
+        return true;
       } catch (Throwable err) {
-        LOG.error("Cannot reflect ProjectManager INSTANCE", err);
-        throw new RuntimeException(err);
+        fileManagerReflectionFailed = true;
+        LOG.debug("Cannot reflect FileManager INSTANCE; falling back to disk timestamps", err);
+        return false;
       }
     }
   }
 
   public void load(Path file, K k, V v) {
-    // TODO limit total size of cache
-    Key<K> key = new Key<>(file, k);
-    Value value = new Value(v);
-    map.put(key, value);
+    final Key<K> key = new Key<>(file, k);
+    final Value value = new Value(v, clock.get());
+    synchronized (lock) {
+      map.put(key, value);
+    }
   }
 
   public V get(Path file, K k) {
     final Key<K> key = new Key<>(file, k);
-    final var val = map.get(key);
+    final Value val;
+    synchronized (lock) {
+      val = map.get(key);
+    }
     if (val == null) {
-      throw new IllegalArgumentException(k + " is not in map " + map);
+      throw new IllegalArgumentException(k + " is not in map");
     }
 
     return val.value;
+  }
+
+  public void invalidate(Path file) {
+    synchronized (lock) {
+      map.keySet().removeIf(entryKey -> Objects.equals(entryKey.file, file));
+    }
+  }
+
+  public void clear() {
+    synchronized (lock) {
+      map.clear();
+    }
+  }
+
+  public void trimToSize(int maxSize) {
+    if (maxSize < 0) {
+      throw new IllegalArgumentException("maxSize must be >= 0, got " + maxSize);
+    }
+    synchronized (lock) {
+      if (maxSize == 0) {
+        map.clear();
+        return;
+      }
+      final Iterator<Map.Entry<Key<K>, Value>> iterator = map.entrySet().iterator();
+      while (map.size() > maxSize && iterator.hasNext()) {
+        iterator.next();
+        iterator.remove();
+      }
+    }
+  }
+
+  public int size() {
+    synchronized (lock) {
+      return map.size();
+    }
+  }
+
+  public int getMaxEntries() {
+    return maxEntries;
   }
 
   private static class Key<K> {
@@ -126,7 +256,7 @@ public class Cache<K, V> {
     @SuppressWarnings("rawtypes")
     @Override
     public boolean equals(Object other) {
-      if (other.getClass() != Cache.Key.class) return false;
+      if (other == null || other.getClass() != Cache.Key.class) return false;
       Key that = (Cache.Key) other;
       return Objects.equals(this.key, that.key) && Objects.equals(this.file, that.file);
     }
@@ -134,10 +264,11 @@ public class Cache<K, V> {
 
   private class Value {
     final V value;
-    final Instant created = Instant.now();
+    final Instant created;
 
-    Value(V value) {
+    Value(V value, Instant created) {
       this.value = value;
+      this.created = created;
     }
   }
 }

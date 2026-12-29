@@ -18,6 +18,7 @@
 package com.itsaky.androidide.projects.util;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import com.itsaky.androidide.projects.FileManager;
 import com.itsaky.androidide.projects.models.ActiveJavaDocument;
 import com.itsaky.androidide.utils.Cache;
@@ -246,20 +247,23 @@ public class StringSearch {
   }
 
   public static boolean containsClass(Path file, String simpleName) {
-    if (cacheContainsClass.needs(file, simpleName)) {
-      cacheContainsClass.load(file, simpleName, containsString(file, "class " + simpleName));
-      // TODO verify this by actually parsing the file
-    }
-    return cacheContainsClass.get(file, simpleName);
+    return cacheContainsClass.getOrLoad(
+        file, simpleName, () -> containsString(file, "class " + simpleName));
   }
 
   public static boolean containsInterface(Path file, String simpleName) {
-    if (cacheContainsInterface.needs(file, simpleName)) {
-      cacheContainsInterface.load(
-          file, simpleName, containsString(file, "interface " + simpleName));
-      // TODO verify this by actually parsing the file
-    }
-    return cacheContainsInterface.get(file, simpleName);
+    return cacheContainsInterface.getOrLoad(
+        file, simpleName, () -> containsString(file, "interface " + simpleName));
+  }
+
+  public static void clearCache() {
+    cacheContainsClass.clear();
+    cacheContainsInterface.clear();
+  }
+
+  @VisibleForTesting
+  public static int getCacheSize() {
+    return cacheContainsClass.size() + cacheContainsInterface.size();
   }
 
   // TODO this doesn't work for inner classes, eliminate

@@ -45,8 +45,8 @@ public class BootClasspathProvider {
    *
    * @param classpaths The full file paths of JAR files to index.
    * @return <code>true</code> if the the classpath cache was updated. <code>false</code> otherwise.
-   * <p>This method <code>true</code> if and only if any new classpath classes are added into
-   * the cache.
+   *     <p>This method <code>true</code> if and only if any new classpath classes are added into
+   *     the cache.
    */
   public static synchronized boolean update(Collection<String> classpaths) {
     final var watch = new StopWatch("Indexing " + classpaths.size() + " bootclasspaths");
@@ -83,7 +83,28 @@ public class BootClasspathProvider {
    * @param classpaths The classpaths to drop entry for.
    */
   public static synchronized void dropAll(Collection<String> classpaths) {
+    if (classpaths == null || classpaths.isEmpty()) {
+      return;
+    }
     classpaths.forEach(BootClasspathProvider::drop);
+  }
+
+  /** Drops all cached boot classpath entries. */
+  public static synchronized void dropAll() {
+    bootClasspathClasses.clear();
+  }
+
+  /**
+   * Drops all cached boot classpath entries that are not present in {@code activeClasspaths}.
+   *
+   * @param activeClasspaths The classpaths to retain, or empty/null to drop all entries.
+   */
+  public static synchronized void dropInactive(Collection<String> activeClasspaths) {
+    if (activeClasspaths == null || activeClasspaths.isEmpty()) {
+      bootClasspathClasses.clear();
+      return;
+    }
+    bootClasspathClasses.keySet().removeIf(path -> !activeClasspaths.contains(path));
   }
 
   /**
@@ -93,6 +114,16 @@ public class BootClasspathProvider {
    */
   public static synchronized void drop(String classpath) {
     bootClasspathClasses.remove(classpath);
+  }
+
+  /** Returns whether the given classpath is currently cached. */
+  public static synchronized boolean contains(String classpath) {
+    return bootClasspathClasses.containsKey(classpath);
+  }
+
+  /** Returns the number of cached boot classpath entries. */
+  public static synchronized int size() {
+    return bootClasspathClasses.size();
   }
 
   /**

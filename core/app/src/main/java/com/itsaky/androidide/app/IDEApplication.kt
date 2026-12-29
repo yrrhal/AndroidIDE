@@ -18,9 +18,11 @@
 
 package com.itsaky.androidide.app
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.net.Uri
 import android.os.StrictMode
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.Observer
@@ -43,9 +45,19 @@ import com.itsaky.androidide.events.EditorEventsIndex
 import com.itsaky.androidide.events.LspApiEventsIndex
 import com.itsaky.androidide.events.LspJavaEventsIndex
 import com.itsaky.androidide.events.LspKotlinEventsIndex
+import com.itsaky.androidide.javac.services.fs.CacheFSInfoSingleton
+import com.itsaky.androidide.javac.services.fs.CachingJarFileSystemProvider
+import com.itsaky.androidide.lsp.api.ILanguageServer
+import com.itsaky.androidide.lsp.api.ILanguageServerRegistry
+import com.itsaky.androidide.lsp.java.JavaCompilerProvider
+import com.itsaky.androidide.lsp.java.compiler.JavaCompilerService
+import com.itsaky.androidide.lsp.kotlin.compiler.KotlinCompilerProvider
 import com.itsaky.androidide.preferences.internal.DevOpsPreferences
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.preferences.internal.StatPreferences
+import com.itsaky.androidide.projects.android.AndroidModule
+import com.itsaky.androidide.projects.util.BootClasspathProvider
+import com.itsaky.androidide.projects.util.StringSearch
 import com.itsaky.androidide.resources.localization.LocaleProvider
 import com.itsaky.androidide.stats.AndroidIDEStats
 import com.itsaky.androidide.stats.StatUploadWorker
@@ -59,6 +71,11 @@ import com.itsaky.androidide.utils.flashError
 import com.termux.app.TermuxApplication
 import com.termux.shared.reflection.ReflectionUtils
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import java.lang.Thread.UncaughtExceptionHandler
+import java.time.Duration
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import kotlin.system.exitProcess
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -66,15 +83,17 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.lang.Thread.UncaughtExceptionHandler
-import java.time.Duration
-import kotlin.system.exitProcess
-
 
 class IDEApplication : TermuxApplication() {
 
   private var uncaughtExceptionHandler: UncaughtExceptionHandler? = null
   private var ideLogcatReader: IDELogcatReader? = null
+
+  @VisibleForTesting
+  internal var trimMemoryExecutor: Executor =
+    Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "IDETrimMemoryThread").apply { isDaemon = true }
+    }
 
   init {
     if (!VMUtils.isJvm()) {
@@ -120,8 +139,63 @@ class IDEApplication : TermuxApplication() {
     EditorColorScheme.setDefault(SchemeAndroidIDE.newInstance(null))
 
     ReflectionUtils.bypassHiddenAPIReflectionRestrictions()
-    GlobalScope.launch {
-      IDEColorSchemeProvider.init()
+    GlobalScope.launch { IDEColorSchemeProvider.init() }
+  }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    dispatchTrimMemory(level)
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    dispatchTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+  }
+
+  private fun dispatchTrimMemory(level: Int) {
+    trimMemoryExecutor.execute { performTrimMemory(level) }
+  }
+
+  private fun performTrimMemory(level: Int) {
+    log.debug("Handling memory trim event: level={}", level)
+    try {
+      ILanguageServerRegistry.getDefault().onTrimMemory(level)
+    } catch (err: Throwable) {
+      log.warn("Failed to forward onTrimMemory({}) to language server registry", level, err)
+    }
+
+    if (!ILanguageServer.isModerateTrimLevel(level)) {
+      return
+    }
+
+    try {
+      JavaCompilerService.clearCaches()
+      StringSearch.clearCache()
+      CacheFSInfoSingleton.clearCache()
+      CachingJarFileSystemProvider.clearCache()
+    } catch (err: Throwable) {
+      log.warn("Failed to clear static caches on trim level {}", level, err)
+    }
+
+    if (ILanguageServer.isAggressiveTrimLevel(level)) {
+      try {
+        JavaCompilerProvider.getInstance().destroyIdleCompilers()
+        KotlinCompilerProvider.getInstance().destroyIdleCompilers()
+        val activeBootClasspaths =
+          JavaCompilerProvider.getInstance()
+            .busyModules
+            .filterIsInstance<AndroidModule>()
+            .flatMap { it.bootClassPaths }
+            .map { it.path }
+            .toSet()
+        BootClasspathProvider.dropInactive(activeBootClasspaths)
+      } catch (err: Throwable) {
+        log.warn(
+          "Failed to release idle compilers and boot classpaths on trim level {}",
+          level,
+          err,
+        )
+      }
     }
   }
 
@@ -149,25 +223,31 @@ class IDEApplication : TermuxApplication() {
     }
 
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-    val request = PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24)).setInputData(
-      AndroidIDEStats.statData.toInputData()
-    ).setConstraints(constraints)
-      .addTag(StatUploadWorker.WORKER_WORK_NAME).build()
+    val request =
+      PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24))
+        .setInputData(AndroidIDEStats.statData.toInputData())
+        .setConstraints(constraints)
+        .addTag(StatUploadWorker.WORKER_WORK_NAME)
+        .build()
 
     val workManager = WorkManager.getInstance(this)
 
     log.info("reportStatsIfNecessary: Enqueuing StatUploadWorker...")
-    val operation = workManager.enqueueUniquePeriodicWork(
-      StatUploadWorker.WORKER_WORK_NAME,
-      ExistingPeriodicWorkPolicy.UPDATE, request
-    )
+    val operation =
+      workManager.enqueueUniquePeriodicWork(
+        StatUploadWorker.WORKER_WORK_NAME,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request,
+      )
 
-    operation.state.observeForever(object : Observer<Operation.State> {
-      override fun onChanged(value: Operation.State) {
-        operation.state.removeObserver(this)
-        log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
+    operation.state.observeForever(
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
+        }
       }
-    })
+    )
   }
 
   @Subscribe(threadMode = ThreadMode.MAIN)
@@ -185,15 +265,18 @@ class IDEApplication : TermuxApplication() {
       } else {
         stopLogcatReader()
       }
-    } else if (event.key == GeneralPreferences.UI_MODE && GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()) {
+    } else if (
+      event.key == GeneralPreferences.UI_MODE &&
+        GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()
+    ) {
       AppCompatDelegate.setDefaultNightMode(GeneralPreferences.uiMode)
     } else if (event.key == GeneralPreferences.SELECTED_LOCALE) {
 
       // Use empty locale list if the locale has been reset to 'System Default'
       val selectedLocale = GeneralPreferences.selectedLocale
-      val localeListCompat = selectedLocale?.let {
-        LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale))
-      } ?: LocaleListCompat.getEmptyLocaleList()
+      val localeListCompat =
+        selectedLocale?.let { LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale)) }
+          ?: LocaleListCompat.getEmptyLocaleList()
 
       AppCompatDelegate.setApplicationLocales(localeListCompat)
     }
@@ -221,14 +304,16 @@ class IDEApplication : TermuxApplication() {
 
   private fun cancelStatUploadWorker() {
     log.info("Opted-out of stat collection. Cancelling StatUploadWorker if enqueued...")
-    val operation = WorkManager.getInstance(this)
-      .cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
-    operation.state.observeForever(object : Observer<Operation.State> {
-      override fun onChanged(value: Operation.State) {
-        operation.state.removeObserver(this)
-        log.info("StatUploadWorker: Cancellation result state: {}", value)
+    val operation =
+      WorkManager.getInstance(this).cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
+    operation.state.observeForever(
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.info("StatUploadWorker: Cancellation result state: {}", value)
+        }
       }
-    })
+    )
   }
 
   private fun startLogcatReader() {

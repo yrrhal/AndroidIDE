@@ -19,20 +19,19 @@ package com.itsaky.androidide.lsp.api;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-
 import com.itsaky.androidide.eventbus.events.project.ProjectInitializedEvent;
 import com.itsaky.androidide.projects.IWorkspace;
 import com.itsaky.androidide.utils.ILogger;
-
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
-
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
 
 /**
  * Thread-safe implementation of {@link ILanguageServerRegistry}.
@@ -103,6 +102,29 @@ public class DefaultLanguageServerRegistry extends ILanguageServerRegistry {
       mRegister.clear();
     } finally {
       lock.writeLock().unlock();
+    }
+  }
+
+  @Override
+  public void onTrimMemory(final int level) {
+    final List<ILanguageServer> servers;
+    lock.readLock().lock();
+    try {
+      servers = new ArrayList<>(mRegister.values());
+    } finally {
+      lock.readLock().unlock();
+    }
+
+    for (final var server : servers) {
+      try {
+        server.onTrimMemory(level);
+      } catch (Throwable err) {
+        ILogger.ROOT.warn(
+            "Failed to dispatch onTrimMemory({}) to language server '{}'",
+            level,
+            server.getServerId(),
+            err);
+      }
     }
   }
 

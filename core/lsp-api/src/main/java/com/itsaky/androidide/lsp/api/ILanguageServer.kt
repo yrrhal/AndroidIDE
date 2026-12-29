@@ -32,6 +32,7 @@
  */
 package com.itsaky.androidide.lsp.api
 
+import android.content.ComponentCallbacks2
 import com.itsaky.androidide.lsp.models.CodeFormatResult
 import com.itsaky.androidide.lsp.models.CompletionParams
 import com.itsaky.androidide.lsp.models.CompletionResult
@@ -62,7 +63,6 @@ interface ILanguageServer {
    * Called by client to notify the server to shutdown. Language servers must release all the
    * resources in use.
    *
-   *
    * After this is called, clients must re-initialize the server.
    */
   fun shutdown()
@@ -90,10 +90,10 @@ interface ILanguageServer {
   fun applySettings(settings: IServerSettings?)
 
   /**
-   * Setup this language server with the given workspace. Servers are not expected to keep a reference
-   * to the provided workspace. Instead, use
-   * [getRootWorkspace()][com.itsaky.androidide.projects.IProjectManager.workspace] to
-   * obtain the workspace instance.
+   * Setup this language server with the given workspace. Servers are not expected to keep a
+   * reference to the provided workspace. Instead, use
+   * [getRootWorkspace()][com.itsaky.androidide.projects.IProjectManager.workspace] to obtain the
+   * workspace instance.
    *
    * @param workspace The initialized workspace.
    */
@@ -102,7 +102,7 @@ interface ILanguageServer {
   /**
    * Compute code completions for the given completion params.
    *
-   * @param params        The completion params.
+   * @param params The completion params.
    * @param cancelChecker
    * @return The completion provider.
    */
@@ -111,7 +111,7 @@ interface ILanguageServer {
   /**
    * Find references using the given params.
    *
-   * @param params        The params to use for computing references.
+   * @param params The params to use for computing references.
    * @param cancelChecker
    * @return The result of the computation.
    */
@@ -120,7 +120,7 @@ interface ILanguageServer {
   /**
    * Find definition using the given params.
    *
-   * @param params        The params to use for computing the definition.
+   * @param params The params to use for computing the definition.
    * @param cancelChecker
    * @return The result of the computation.
    */
@@ -146,8 +146,8 @@ interface ILanguageServer {
    * Analyze the given file and provide diagnostics from the analyze result.
    *
    * @param file The file to analyze.
-   * @return The diagnostic result. Points to [DiagnosticResult.NO_UPDATE] if no diagnotic
-   * items are available.
+   * @return The diagnostic result. Points to [DiagnosticResult.NO_UPDATE] if no diagnotic items are
+   *   available.
    */
   suspend fun analyze(file: Path): DiagnosticResult
 
@@ -169,5 +169,35 @@ interface ILanguageServer {
    */
   fun handleFailure(failure: LSPFailure?): Boolean {
     return false
+  }
+
+  /**
+   * Called when the system signals memory pressure.
+   *
+   * @param level The trim level from [ComponentCallbacks2].
+   */
+  fun onTrimMemory(level: Int) {}
+
+  companion object {
+
+    /**
+     * Returns `true` if [level] represents at least moderate or UI-hidden memory pressure (Tier 1:
+     * clear static file caches and filesystem caches).
+     */
+    @JvmStatic
+    fun isModerateTrimLevel(level: Int): Boolean {
+      return level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE
+    }
+
+    /**
+     * Returns `true` if [level] represents low, critical, or complete memory pressure (Tier 2: also
+     * destroy idle compilers and drop inactive boot classpath tries).
+     */
+    @JvmStatic
+    fun isAggressiveTrimLevel(level: Int): Boolean {
+      return level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+        level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+    }
   }
 }
