@@ -96,6 +96,9 @@
   <!-- Files -->
   <string name="save">Save</string>
   <string name="menu_find">Find</string>
+  <string name="menu_quick_open">Quick Open</string>
+  <string name="hint_quick_open">Search files by name or path…</string>
+  <string name="msg_quick_open_empty">No matching files</string>
   <string name="menu_find_file">Find in file</string>
   <string name="menu_find_project">Find in project</string>
   <string name="msg_search_modules">Search in modules</string>
@@ -261,6 +264,7 @@
 
   <!--The text sorrounded with '@@' is spanned as clickable.-->
   <!--There must be exactly two '@@' sorrounding the text that should be clickable.-->
+  <string name="msg_quick_open_files">Use @@Quick Open@@ to jump to any file.</string>
   <string name="msg_drawer_for_files">Open the left drawer for @@files@@.</string>
   <string name="msg_swipe_for_output">Swipe up for @@build output@@.</string>
   <string name="idepref_editor_useSoftTabs_title">Use soft tab</string>
