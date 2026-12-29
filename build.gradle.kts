@@ -90,3 +90,7 @@ subprojects {
 }
 
 tasks.register<Delete>("clean") { delete(rootProject.layout.buildDirectory) }
+
+tasks.register("runTestsInCI") {
+  dependsOn(gradle.includedBuild("build-logic").task(":desugaring:test"))
+}

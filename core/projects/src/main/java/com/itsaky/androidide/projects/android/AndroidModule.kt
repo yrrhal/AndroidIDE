@@ -148,46 +148,54 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     return this.variants.firstOrNull { it.name == name }
   }
 
+  private fun getOwnResourceDirectories(): Set<File> {
+    val dirs = linkedSetOf<File>()
+    mainSourceSet?.sourceProvider?.resDirectories?.let(dirs::addAll)
+    (getSelectedVariant() ?: configuredVariant)?.mainArtifact?.generatedResourceFolders?.let(
+      dirs::addAll
+    )
+    return dirs
+  }
+
   fun getResourceDirectories(): Set<File> {
-    if (mainSourceSet == null) {
+    val ownDirs = getOwnResourceDirectories()
+    if (mainSourceSet == null && ownDirs.isEmpty()) {
       log.error("No main source set found in application module: {}", name)
       return emptySet()
     }
 
-    val dirs = mutableSetOf<File>()
-    mainSourceSet.sourceProvider.resDirectories?.let(dirs::addAll)
+    val dirs = linkedSetOf<File>()
+    dirs.addAll(ownDirs)
 
     val dependencies = getCompileModuleProjects().filterIsInstance<AndroidModule>()
 
     for (dependency in dependencies) {
-      val depSourceSet = dependency.mainSourceSet
-      if (depSourceSet == null) {
+      val depOwnDirs = dependency.getOwnResourceDirectories()
+      if (dependency.mainSourceSet == null && depOwnDirs.isEmpty()) {
         log.error("No main source set found in application module: {}", dependency.name)
         continue
       }
-      depSourceSet.sourceProvider.resDirectories?.let(dirs::addAll)
+      dirs.addAll(depOwnDirs)
     }
 
     return dirs
   }
 
   override fun getSourceDirectories(): Set<File> {
+    val sources = linkedSetOf<File>()
     if (mainSourceSet == null) {
       log.warn(
         "No main source set is available for project {}. Cannot get source directories.", name
       )
-      return mutableSetOf()
+    } else {
+      // Java and Kotlin source directories across active variant source sets
+      sources.addAll(mainSourceSet.sourceProvider.javaDirectories)
+      sources.addAll(mainSourceSet.sourceProvider.kotlinDirectories)
     }
-
-    // src/main/java
-    val sources = mainSourceSet.sourceProvider.javaDirectories.toMutableSet()
-
-    // src/main/kotlin
-    sources.addAll(mainSourceSet.sourceProvider.kotlinDirectories)
 
     // build/generated/**
     // AIDL, ViewHolder, Renderscript, BuildConfig i.e every generated source sources
-    val selectedVariant = getSelectedVariant()
+    val selectedVariant = getSelectedVariant() ?: configuredVariant
     if (selectedVariant != null) {
       sources.addAll(selectedVariant.mainArtifact.generatedSourceFolders)
     }
@@ -375,7 +383,10 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   fun getResourceTable(): IResourceTable? {
     val namespace = this.namespace ?: return null
 
-    val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return null
+    val resDirs = getOwnResourceDirectories()
+    if (resDirs.isEmpty()) {
+      return null
+    }
     return ResourceTableRegistry.getInstance().forPackage(namespace, *resDirs.toTypedArray())
   }
 
@@ -387,7 +398,10 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
 
     CompletableFuture.runAsync {
       val tableRegistry = ResourceTableRegistry.getInstance()
-      val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return@runAsync
+      val resDirs = getOwnResourceDirectories()
+      if (resDirs.isEmpty()) {
+        return@runAsync
+      }
       tableRegistry.removeTable(this.namespace)
       tableRegistry.forPackage(this.namespace, *resDirs.toTypedArray())
     }
