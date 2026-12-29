@@ -26,6 +26,7 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.RecentProjectsManager
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
@@ -509,27 +510,22 @@ class MainFragment : BaseFragment() {
       return
     }
 
-    val messageRes = GitCloneHelper.resolveCloneErrorMessageRes(error)
-    val message =
-      when {
-        messageRes != null -> getString(messageRes)
-        !error.localizedMessage.isNullOrBlank() -> error.localizedMessage!!
-        else -> getString(string.git_clone_error_unknown)
+    DialogUtils.newErrorDialog(
+        context = requireContext(),
+        throwable = error,
+        errorContext = ErrorContext.GIT_CLONE,
+      )
+      .setPositiveButton(string.git_clone_retry) { _, _ ->
+        when (
+          val validation = GitCloneHelper.validateCloneRequest(repoUrl, Environment.PROJECTS_DIR)
+        ) {
+          is GitCloneValidationResult.Valid ->
+            doClone(validation.normalizedUrl, validation.targetDir)
+          is GitCloneValidationResult.Invalid -> cloneGitRepo(repoUrl)
+        }
       }
-
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_failed)
-    builder.setMessage(message)
-    builder.setPositiveButton(string.git_clone_retry) { _, _ ->
-      when (
-        val validation = GitCloneHelper.validateCloneRequest(repoUrl, Environment.PROJECTS_DIR)
-      ) {
-        is GitCloneValidationResult.Valid -> doClone(validation.normalizedUrl, validation.targetDir)
-        is GitCloneValidationResult.Invalid -> cloneGitRepo(repoUrl)
-      }
-    }
-    builder.setNegativeButton(android.R.string.cancel, null)
-    builder.show()
+      .setNegativeButton(android.R.string.cancel, null)
+      .show()
   }
 
   class GitCloneProgressMonitor(
