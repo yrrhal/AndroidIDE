@@ -49,6 +49,30 @@ constructor(
     const val ACTION_DOCS = 6
 
     /**
+     * Get the primary project actions shown in the main screen action group.
+     */
+    @JvmStatic
+    fun primary(): List<MainScreenAction> {
+      return mutableListOf(
+        MainScreenAction(
+          ACTION_CREATE_PROJECT,
+          R.string.create_project,
+          R.drawable.ic_add
+        ),
+        MainScreenAction(
+          ACTION_OPEN_PROJECT,
+          R.string.msg_open_existing_project,
+          R.drawable.ic_folder
+        ),
+        MainScreenAction(
+          ACTION_CLONE_REPO,
+          R.string.git_clone_repo,
+          R.drawable.ic_git
+        )
+      )
+    }
+
+    /**
      * Get all main screen actions.
      */
     @JvmStatic
