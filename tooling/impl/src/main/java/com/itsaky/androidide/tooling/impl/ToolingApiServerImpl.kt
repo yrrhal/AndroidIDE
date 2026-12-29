@@ -49,6 +49,12 @@ import com.itsaky.androidide.tooling.impl.sync.ModelBuilderException
 import com.itsaky.androidide.tooling.impl.sync.RootModelBuilder
 import com.itsaky.androidide.tooling.impl.sync.RootProjectModelBuilderParams
 import com.itsaky.androidide.utils.StopWatch
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.gradle.tooling.BuildCancelledException
 import org.gradle.tooling.BuildException
 import org.gradle.tooling.CancellationTokenSource
@@ -60,19 +66,13 @@ import org.gradle.tooling.exceptions.UnsupportedBuildArgumentException
 import org.gradle.tooling.exceptions.UnsupportedOperationConfigurationException
 import org.gradle.tooling.internal.consumer.DefaultGradleConnector
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /**
  * Implementation for the Gradle Tooling API server.
  *
  * @author Akash Yadav
  */
-internal class ToolingApiServerImpl(private val project: ProjectImpl) :
-  IToolingApiServer {
+internal class ToolingApiServerImpl(private val project: ProjectImpl) : IToolingApiServer {
 
   private var client: IToolingApiClient? = null
   private var connector: GradleConnector? = null
@@ -80,25 +80,19 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
   private var lastInitParams: InitializeProjectParams? = null
   private var _buildCancellationToken: CancellationTokenSource? = null
 
-  private val cancellationTokenAccessLock = ReentrantLock(/* fair = */ true)
+  private val cancellationTokenAccessLock = ReentrantLock(/* fair= */ true)
   private var buildCancellationToken: CancellationTokenSource?
     get() = cancellationTokenAccessLock.withLock { _buildCancellationToken }
     set(value) = cancellationTokenAccessLock.withLock { _buildCancellationToken = value }
 
-  /**
-   * Whether the project has been initialized or not.
-   */
+  /** Whether the project has been initialized or not. */
   var isInitialized: Boolean = false
     private set
 
-  /**
-   * Whether a build or project synchronization is in progress.
-   */
+  /** Whether a build or project synchronization is in progress. */
   private var isBuildInProgress: Boolean = false
 
-  /**
-   * Whether the server has a live connection to Gradle.
-   */
+  /** Whether the server has a live connection to Gradle. */
   val isConnected: Boolean
     get() = connector != null || connection != null
 
@@ -114,6 +108,12 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
      * that the server's process is not kept alive for longer duration.
      */
     const val DELAY_BEFORE_EXIT_MS = 1000L
+
+    /**
+     * Maximum idle time for Gradle daemons spawned by the Tooling API connector. Shortened from
+     * Gradle's 3-hour desktop default to conserve mobile memory.
+     */
+    const val DAEMON_MAX_IDLE_TIME_MINUTES = 5
   }
 
   override fun metadata(): CompletableFuture<ToolingServerMetadata> {
@@ -153,15 +153,20 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
           connector?.disconnect()
 
           connector = GradleConnector.newConnector().forProjectDirectory(projectDirectory)
+          (this.connector as? DefaultGradleConnector)?.daemonMaxIdleTime(
+            DAEMON_MAX_IDLE_TIME_MINUTES,
+            TimeUnit.MINUTES,
+          )
           setupConnectorForGradleInstallation(this.connector!!, params.gradleDistribution)
           stopWatch.lap("Connector created")
         }
 
         lastInitParams = params
 
-        val connector = checkNotNull(connector) {
-          "Unable to create gradle connector for project directory: ${params.directory}"
-        }
+        val connector =
+          checkNotNull(connector) {
+            "Unable to create gradle connector for project directory: ${params.directory}"
+          }
 
         notifyBeforeBuild(BuildInfo(emptyList()))
 
@@ -171,26 +176,27 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
           connection = connector.connect()
         }
 
-        val connection = checkNotNull(this.connection) {
-          "Unable to create project connection for project directory: ${params.directory}"
-        }
+        val connection =
+          checkNotNull(this.connection) {
+            "Unable to create project connection for project directory: ${params.directory}"
+          }
 
         stopWatch.lapFromLast("Project connection established")
 
         val cancellationToken = GradleConnector.newCancellationTokenSource()
         this.buildCancellationToken = cancellationToken
 
-        val project = try {
-          val modelBuilderParams = RootProjectModelBuilderParams(
-            connection,
-            cancellationToken.token()
-          )
-          val impl = RootModelBuilder(params).build(modelBuilderParams) as? ProjectImpl?
-            ?: throw ModelBuilderException("Failed to build project model")
-          impl
-        } finally {
-          clearCancellationToken(cancellationToken)
-        }
+        val project =
+          try {
+            val modelBuilderParams =
+              RootProjectModelBuilderParams(connection, cancellationToken.token())
+            val impl =
+              RootModelBuilder(params).build(modelBuilderParams) as? ProjectImpl?
+                ?: throw ModelBuilderException("Failed to build project model")
+            impl
+          } finally {
+            clearCancellationToken(cancellationToken)
+          }
 
         stopWatch.lapFromLast("Project read successful")
         stopWatch.log()
@@ -208,14 +214,13 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
     }
   }
 
-  private fun validateProjectDirectory(
-    projectDirectory: File
-  ) = when {
-    !projectDirectory.exists() -> PROJECT_NOT_FOUND
-    !projectDirectory.isDirectory -> PROJECT_NOT_DIRECTORY
-    !projectDirectory.canRead() -> PROJECT_DIRECTORY_INACCESSIBLE
-    else -> null
-  }
+  private fun validateProjectDirectory(projectDirectory: File) =
+    when {
+      !projectDirectory.exists() -> PROJECT_NOT_FOUND
+      !projectDirectory.isDirectory -> PROJECT_NOT_DIRECTORY
+      !projectDirectory.canRead() -> PROJECT_DIRECTORY_INACCESSIBLE
+      else -> null
+    }
 
   override fun isServerInitialized(): CompletableFuture<Boolean> {
     return CompletableFuture.supplyAsync { isInitialized }
@@ -249,9 +254,10 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
 
       Main.checkGradleWrapper()
 
-      val connection = checkNotNull(this.connection) {
-        "ProjectConnection has not been initialized. Cannot execute tasks."
-      }
+      val connection =
+        checkNotNull(this.connection) {
+          "ProjectConnection has not been initialized. Cannot execute tasks."
+        }
 
       val builder = connection.newBuild()
 
@@ -284,13 +290,12 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
 
   private fun setupConnectorForGradleInstallation(
     connector: GradleConnector,
-    params: GradleDistributionParams
+    params: GradleDistributionParams,
   ) {
     when (params.type) {
       GradleDistributionType.GRADLE_WRAPPER -> {
         log.info("Using Gradle wrapper for build...")
       }
-
       GradleDistributionType.GRADLE_INSTALLATION -> {
         val file = File(params.value)
         if (!file.exists() || !file.isDirectory) {
@@ -301,7 +306,6 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
         log.info("Using Gradle installation: {}", file.canonicalPath)
         connector.useInstallation(file)
       }
-
       GradleDistributionType.GRADLE_VERSION -> {
         log.info("Using Gradle version '{}'", params.value)
         connector.useGradleVersion(params.value)
@@ -331,16 +335,17 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
 
   override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> {
     return CompletableFuture.supplyAsync {
-      val token = cancellationTokenAccessLock.withLock {
-        val current = _buildCancellationToken
-        _buildCancellationToken = null
-        current
-      }
+      val token =
+        cancellationTokenAccessLock.withLock {
+          val current = _buildCancellationToken
+          _buildCancellationToken = null
+          current
+        }
 
       if (token == null) {
         return@supplyAsync BuildCancellationRequestResult(
           false,
-          BuildCancellationRequestResult.Reason.NO_RUNNING_BUILD
+          BuildCancellationRequestResult.Reason.NO_RUNNING_BUILD,
         )
       }
 
@@ -349,11 +354,12 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
       } catch (e: Exception) {
         val failureReason = CANCELLATION_ERROR
         val detail = e.message?.takeIf { it.isNotBlank() }
-        val errorMessage = if (detail != null) {
-          "${failureReason.message}: $detail"
-        } else {
-          failureReason.message
-        }
+        val errorMessage =
+          if (detail != null) {
+            "${failureReason.message}: $detail"
+          } else {
+            failureReason.message
+          }
         return@supplyAsync BuildCancellationRequestResult(false, failureReason, errorMessage)
       }
 
@@ -404,9 +410,7 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
     }
 
   private inline fun <T : Any?> supplyAsync(crossinline action: () -> T): CompletableFuture<T> =
-    CompletableFuture.supplyAsync {
-      action()
-    }
+    CompletableFuture.supplyAsync { action() }
 
   private inline fun <T : Any?> runBuild(crossinline action: () -> T): CompletableFuture<T> =
     supplyAsync {

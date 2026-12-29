@@ -27,6 +27,8 @@ import com.itsaky.androidide.tooling.api.IToolingApiServer
 import com.itsaky.androidide.tooling.api.util.ToolingApiLauncher
 import com.itsaky.androidide.utils.Environment
 import com.termux.shared.reflection.ReflectionUtils
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -35,8 +37,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
-import java.io.InputStream
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Runner thread for the Tooling API.
@@ -49,10 +49,8 @@ internal class ToolingServerRunner(
   private val processStarter: (Map<String, String>) -> Process = ::startToolingProcess,
 ) {
 
-  @Volatile
-  internal var pid: Int? = null
-  @Volatile
-  private var process: Process? = null
+  @Volatile internal var pid: Int? = null
+  @Volatile private var process: Process? = null
   private var _job: Job? = null
   private var _isStarted = AtomicBoolean(false)
   private val exitNotified = AtomicBoolean(false)
@@ -68,10 +66,17 @@ internal class ToolingServerRunner(
   companion object {
 
     private val log = LoggerFactory.getLogger(ToolingServerRunner::class.java)
+    internal const val TOOLING_JVM_MAX_HEAP = "-Xmx256m"
+    internal const val TOOLING_JVM_MAX_METASPACE = "-XX:MaxMetaspaceSize=96m"
 
-    private fun startToolingProcess(envs: Map<String, String>): Process {
-      val command = listOf(
-        Environment.JAVA.absolutePath, // The 'java' binary executable
+    internal fun buildToolingCommand(
+      javaExecutable: String = Environment.JAVA.absolutePath,
+      toolingApiJar: String = Environment.TOOLING_API_JAR.absolutePath,
+    ): List<String> =
+      listOf(
+        javaExecutable, // The 'java' binary executable
+        TOOLING_JVM_MAX_HEAP,
+        TOOLING_JVM_MAX_METASPACE,
         // Allow reflective access to private members of classes in the following
         // packages:
         // - java.lang
@@ -86,12 +91,19 @@ internal class ToolingServerRunner(
         // these objects are reflectively accessed by Gson. If we do no specify
         // '--add-opens' for 'java.io' (for java.io.File) package, JVM will throw an
         // InaccessibleObjectException.
-        "--add-opens", "java.base/java.lang=ALL-UNNAMED", "--add-opens",
-        "java.base/java.util=ALL-UNNAMED", "--add-opens",
+        "--add-opens",
+        "java.base/java.lang=ALL-UNNAMED",
+        "--add-opens",
+        "java.base/java.util=ALL-UNNAMED",
+        "--add-opens",
         "java.base/java.io=ALL-UNNAMED", // The JAR file to run
         "-D${CoreConstants.STATUS_LISTENER_CLASS_KEY}=com.itsaky.androidide.tooling.impl.util.LogbackStatusListener",
-        "-jar", Environment.TOOLING_API_JAR.absolutePath
+        "-jar",
+        toolingApiJar,
       )
+
+    private fun startToolingProcess(envs: Map<String, String>): Process {
+      val command = buildToolingCommand()
 
       return executeProcessAsync {
         this.command = command
@@ -105,15 +117,18 @@ internal class ToolingServerRunner(
     }
 
     private fun resolvePid(process: Process): Int? {
-      val reflectedPid = runCatching {
-        ReflectionUtils.getDeclaredField(process::class.java, "pid")?.get(process) as? Int
-      }.getOrNull()
+      val reflectedPid =
+        runCatching {
+            ReflectionUtils.getDeclaredField(process::class.java, "pid")?.get(process) as? Int
+          }
+          .getOrNull()
       if (reflectedPid != null) {
         return reflectedPid
       }
       return runCatching {
-        (Process::class.java.getMethod("pid").invoke(process) as? Long)?.toInt()
-      }.getOrNull()
+          (Process::class.java.getMethod("pid").invoke(process) as? Long)?.toInt()
+        }
+        .getOrNull()
     }
   }
 
@@ -127,101 +142,108 @@ internal class ToolingServerRunner(
     }
   }
 
-  fun startAsync(envs: Map<String, String>) = runnerScope.launch {
-    var localProcess: Process? = null
-    try {
-      log.info("Starting tooling API server...")
-      localProcess = processStarter(envs)
-      this@ToolingServerRunner.process = localProcess
-
-      val resolvedPid = resolvePid(localProcess)
-        ?: throw IllegalStateException("Unable to get process ID")
-      pid = resolvedPid
-
-      val inputStream = localProcess.inputStream
-      val outputStream = localProcess.outputStream
-      val errorStream = localProcess.errorStream
-
-      val currentObserver = observer ?: throw IllegalStateException("Observer has been released")
-      val launcher = ToolingApiLauncher.newClientLauncher(
-        currentObserver.getClient(),
-        inputStream,
-        outputStream
-      )
-
-      val future = launcher.startListening()
-      currentObserver.onListenerStarted(
-        server = launcher.remoteProxy as IToolingApiServer,
-        projectProxy = launcher.remoteProxy as IProject,
-        errorStream = errorStream
-      )
-
-      isStarted = true
-
-      listener?.onServerStarted(resolvedPid)
-
-      // we don't need the listener anymore
-      // also, this might be a reference to the activity
-      // release to prevent memory leak
-      listener = null
-
-      // Wait(block) until the listener terminates
-      val serverJob = launch(Dispatchers.IO) {
+  fun startAsync(envs: Map<String, String>) =
+    runnerScope
+      .launch {
+        var localProcess: Process? = null
         try {
-          future.get()
-        } catch (err: Throwable) {
-          var handledCancellation = false
-          err.ifCancelledOrInterrupted {
-            log.info("ToolingServerThread has been cancelled or interrupted.")
-            handledCancellation = true
-          }
-          if (!handledCancellation) {
-            log.error("Tooling server listener terminated with error", err)
-          }
-        }
-      }
+          log.info("Starting tooling API server...")
+          localProcess = processStarter(envs)
+          this@ToolingServerRunner.process = localProcess
 
-      val processJob = launch(Dispatchers.IO) {
-        try {
-          val exitCode = localProcess?.waitFor() ?: -1
-          log.info("Tooling API process exited with code : {}", exitCode)
-          localProcess = null
+          val resolvedPid =
+            resolvePid(localProcess) ?: throw IllegalStateException("Unable to get process ID")
+          pid = resolvedPid
+
+          val inputStream = localProcess.inputStream
+          val outputStream = localProcess.outputStream
+          val errorStream = localProcess.errorStream
+
+          val currentObserver =
+            observer ?: throw IllegalStateException("Observer has been released")
+          val launcher =
+            ToolingApiLauncher.newClientLauncher(
+              currentObserver.getClient(),
+              inputStream,
+              outputStream,
+            )
+
+          val future = launcher.startListening()
+          currentObserver.onListenerStarted(
+            server = launcher.remoteProxy as IToolingApiServer,
+            projectProxy = launcher.remoteProxy as IProject,
+            errorStream = errorStream,
+          )
+
+          isStarted = true
+
+          listener?.onServerStarted(resolvedPid)
+
+          // we don't need the listener anymore
+          // also, this might be a reference to the activity
+          // release to prevent memory leak
+          listener = null
+
+          // Wait(block) until the listener terminates
+          val serverJob =
+            launch(Dispatchers.IO) {
+              try {
+                future.get()
+              } catch (err: Throwable) {
+                var handledCancellation = false
+                err.ifCancelledOrInterrupted {
+                  log.info("ToolingServerThread has been cancelled or interrupted.")
+                  handledCancellation = true
+                }
+                if (!handledCancellation) {
+                  log.error("Tooling server listener terminated with error", err)
+                }
+              }
+            }
+
+          val processJob =
+            launch(Dispatchers.IO) {
+              try {
+                val exitCode = localProcess?.waitFor() ?: -1
+                log.info("Tooling API process exited with code : {}", exitCode)
+                localProcess = null
+                this@ToolingServerRunner.process = null
+                isStarted = false
+                pid = null
+                listener = null
+                future.cancel(true)
+                serverJob.cancel(
+                  CancellationException("Tooling API process exited with code $exitCode")
+                )
+                notifyServerExited(exitCode)
+              } finally {
+                val remaining = localProcess
+                if (remaining != null) {
+                  log.info("Destroying Tooling API process...")
+                  remaining.destroyForcibly()
+                  localProcess = null
+                  this@ToolingServerRunner.process = null
+                }
+                isStarted = false
+                pid = null
+                listener = null
+              }
+            }
+
+          processJob.join()
+          joinAll(serverJob, processJob)
+        } catch (e: Throwable) {
+          isStarted = false
+          pid = null
+          listener = null
+          localProcess?.destroyForcibly()
           this@ToolingServerRunner.process = null
-          isStarted = false
-          pid = null
-          listener = null
-          future.cancel(true)
-          serverJob.cancel(CancellationException("Tooling API process exited with code $exitCode"))
-          notifyServerExited(exitCode)
-        } finally {
-          val remaining = localProcess
-          if (remaining != null) {
-            log.info("Destroying Tooling API process...")
-            remaining.destroyForcibly()
-            localProcess = null
-            this@ToolingServerRunner.process = null
+          if (e !is CancellationException) {
+            log.error("Unable to start tooling API server", e)
           }
-          isStarted = false
-          pid = null
-          listener = null
         }
       }
-
-      processJob.join()
-      joinAll(serverJob, processJob)
-    } catch (e: Throwable) {
-      isStarted = false
-      pid = null
-      listener = null
-      localProcess?.destroyForcibly()
-      this@ToolingServerRunner.process = null
-      if (e !is CancellationException) {
-        log.error("Unable to start tooling API server", e)
-      }
-    }
-  }.also {
-    _job = it
-  }
+      .also { _job = it }
 
   fun release() {
     this.listener = null
@@ -247,10 +269,10 @@ internal class ToolingServerRunner(
     fun getClient(): IToolingApiClient
   }
 
-  /** Callback to listen for Tooling API server start event.  */
+  /** Callback to listen for Tooling API server start event. */
   fun interface OnServerStartListener {
 
-    /** Called when the tooling API server has been successfully started.  */
+    /** Called when the tooling API server has been successfully started. */
     fun onServerStarted(pid: Int)
   }
 }
