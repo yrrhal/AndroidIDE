@@ -33,16 +33,20 @@ import android.provider.Settings
 import android.text.Html
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.TextUtils
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import com.github.appintro.SlidePolicy
+import com.google.android.material.button.MaterialButton
 import com.itsaky.androidide.R
+import com.itsaky.androidide.app.configuration.CpuArch
 import com.itsaky.androidide.app.configuration.IDEBuildConfigProvider
 import com.itsaky.androidide.databinding.LayoutOnboardngSetupConfigBinding
 import com.itsaky.androidide.models.IdeSetupArgument
@@ -64,6 +68,7 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
 
   private var backgroundDataRestrictionReceiver: BroadcastReceiver? = null
   private var networkStateChangeCallback: NetworkCallback? = null
+  internal var cpuArchProvider: () -> CpuArch = { IDEBuildConfigProvider.getInstance().cpuArch }
 
   companion object {
 
@@ -101,7 +106,7 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
         installOpenssh.isEnabled = isChecked
       }
 
-      val compatibleSdks = SdkVersion.forCpuArch(IDEBuildConfigProvider.getInstance().cpuArch)
+      val compatibleSdks = SdkVersion.forCpuArch(cpuArchProvider())
         .ifEmpty { SdkVersion.entries }
       val sdkVersions = compatibleSdks.map { it.displayName }.reversed()
       sdkVersion.setText(sdkVersions[0])
@@ -166,49 +171,73 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
   private fun updateConnectionStatus(networkCapabilities: NetworkCapabilities? = null) =
     updateConnectionStatus(getConnectionInfo(requireContext(), networkCapabilities))
 
-  private fun updateConnectionStatus(connectionInfo: ConnectionInfo) = runOnUiThread {
-    content.noConnection.root.isVisible = false
-    content.cellularConnection.root.isVisible = false
-    content.meteredConnection.root.isVisible = false
-    content.backgroundDataRestricted.root.isVisible = false
-
-    if (connectionInfo === ConnectionInfo.UNKNOWN || !connectionInfo.isConnected) {
-      showNoConnectionWarning()
+  internal fun updateConnectionStatus(connectionInfo: ConnectionInfo) = runOnUiThread {
+    if (_content == null) {
       return@runOnUiThread
     }
 
-    if (connectionInfo.isCellularTransport) {
+    val isDisconnected = connectionInfo === ConnectionInfo.UNKNOWN || !connectionInfo.isConnected
+    val showNoConnection = isDisconnected
+    val showCellular = !isDisconnected && connectionInfo.isCellularTransport
+    val showMetered =
+      !isDisconnected && connectionInfo.isMeteredConnection && !connectionInfo.isCellularTransport
+    val showBackgroundRestricted = !isDisconnected && connectionInfo.isBackgroundDataRestricted
+
+    updateChipState(content.noConnection.root, showNoConnection) {
+      showNoConnectionWarning()
+    }
+    updateChipState(content.cellularConnection.root, showCellular) {
       addCellularTransportWarning()
     }
-
-    if (connectionInfo.isMeteredConnection && !connectionInfo.isCellularTransport) {
+    updateChipState(content.meteredConnection.root, showMetered) {
       addMeteredConnectionWarning()
     }
-
-    if (connectionInfo.isBackgroundDataRestricted) {
+    updateChipState(content.backgroundDataRestricted.root, showBackgroundRestricted) {
       addBackgroundDataRestrictedWarning()
     }
   }
 
-  private fun addBackgroundDataRestrictedWarning() {
-    content.backgroundDataRestricted.root.apply {
-      setText(R.string.msg_disable_background_data_restriction)
-      isVisible = true
+  private fun updateChipState(
+    chip: MaterialButton,
+    shouldShow: Boolean,
+    onShow: () -> Unit
+  ) {
+    if (shouldShow) {
+      onShow()
+    } else if (chip.isVisible) {
+      chip.isVisible = false
     }
+  }
+
+  private fun showChipWithText(chip: MaterialButton, @StringRes textRes: Int) {
+    val expectedText = getString(textRes)
+    if (!TextUtils.equals(chip.text, expectedText)) {
+      chip.text = expectedText
+    }
+    if (!chip.isVisible) {
+      chip.isVisible = true
+    }
+  }
+
+  private fun addBackgroundDataRestrictedWarning() {
+    showChipWithText(
+      content.backgroundDataRestricted.root,
+      R.string.msg_disable_background_data_restriction
+    )
   }
 
   private fun addMeteredConnectionWarning() {
-    content.meteredConnection.root.apply {
-      setText(R.string.msg_connected_to_metered_connection)
-      isVisible = true
-    }
+    showChipWithText(
+      content.meteredConnection.root,
+      R.string.msg_connected_to_metered_connection
+    )
   }
 
   private fun addCellularTransportWarning() {
-    content.cellularConnection.root.apply {
-      setText(R.string.msg_connected_to_cellular)
-      isVisible = true
-    }
+    showChipWithText(
+      content.cellularConnection.root,
+      R.string.msg_connected_to_cellular
+    )
   }
 
   private fun showNoConnectionWarning() {
@@ -225,9 +254,15 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
     )
 
     content.noConnection.root.apply {
-      text = msg
-      movementMethod = LinkMovementMethod.getInstance()
-      isVisible = true
+      if (!TextUtils.equals(text, msg)) {
+        text = msg
+      }
+      if (movementMethod !== LinkMovementMethod.getInstance()) {
+        movementMethod = LinkMovementMethod.getInstance()
+      }
+      if (!isVisible) {
+        isVisible = true
+      }
       setOnClickListener {
         openNetworkSettings(it.context)
       }

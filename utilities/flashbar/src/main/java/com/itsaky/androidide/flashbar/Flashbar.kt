@@ -114,6 +114,7 @@ class Flashbar private constructor(private var builder: Builder) {
       setBarBackgroundColor(builder.backgroundColor)
       setBarBackgroundDrawable(builder.backgroundDrawable)
       setBarTapListener(builder.onBarTapListener)
+      setAccessibilityLiveRegion(builder.accessibilityLiveRegion)
 
       setTitle(builder.title)
       setTitleSpanned(builder.titleSpanned)
@@ -254,6 +255,7 @@ class Flashbar private constructor(private var builder: Builder) {
 
     internal var enterAnimBuilder: FlashAnimBarBuilder? = null
     internal var exitAnimBuilder: FlashAnimBarBuilder? = null
+    internal var accessibilityLiveRegion: Int? = null
 
     /**
      * Specifies the gravity from where the flashbar will be shown (top/bottom) Default gravity is
@@ -592,6 +594,11 @@ class Flashbar private constructor(private var builder: Builder) {
     /** Specifies the indeterminate progress tint resource */
     fun progressTintRes(@ColorRes colorId: Int) = apply {
       this.progressTint = ContextCompat.getColor(activity, colorId)
+    }
+
+    /** Specifies the accessibility live region mode for the banner text container */
+    fun accessibilityLiveRegion(mode: Int) = apply {
+      this.accessibilityLiveRegion = mode
     }
 
     /** Builds a flashbar instance */

@@ -25,12 +25,16 @@ import android.graphics.Bitmap
 import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.text.Spanned
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
@@ -112,6 +116,9 @@ class FlashbarView(context: Context) : LinearLayout(context) {
   private val fbTitle: TextView
     get() = this.binding.fbTitle
 
+  private val fbTextContainer: LinearLayout
+    get() = this.binding.fbTextContainer
+
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
 
@@ -190,6 +197,31 @@ class FlashbarView(context: Context) : LinearLayout(context) {
     if (listener == null) return
 
     this.fbRoot.setOnClickListener { listener.onTap(parentFlashbarContainer.parentFlashbar) }
+  }
+
+  fun setAccessibilityLiveRegion(mode: Int?) {
+    if (mode == null) return
+    this.fbTextContainer.accessibilityLiveRegion = mode
+  }
+
+  internal fun notifyLiveRegionContentChanged() {
+    if (!isAttachedToWindow) return
+    if (fbTextContainer.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE) return
+    if (fbTitle.visibility != VISIBLE && fbMessage.visibility != VISIBLE) return
+
+    val accessibilityManager =
+      context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    if (accessibilityManager?.isEnabled != true) return
+
+    val event =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+      } else {
+        @Suppress("DEPRECATION")
+        AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+      }
+    event.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+    fbTextContainer.sendAccessibilityEventUnchecked(event)
   }
 
   fun setTitle(title: String?) {

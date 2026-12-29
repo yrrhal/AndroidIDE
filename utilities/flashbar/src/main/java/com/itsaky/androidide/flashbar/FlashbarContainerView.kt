@@ -224,6 +224,7 @@ internal class FlashbarContainerView(context: Context)
                 override fun onStart() {
                     isBarShowing = true
                     onBarShowListener?.onShowing(parentFlashbar)
+                    flashbarView.notifyLiveRegionContentChanged()
                 }
 
                 override fun onUpdate(progress: Float) {

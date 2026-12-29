@@ -19,8 +19,10 @@ package com.itsaky.androidide.ui
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -104,6 +106,19 @@ constructor(
   private var isImeVisible = false
   private var windowInsets: Insets? = null
 
+  internal var statusClock: () -> Long = { SystemClock.uptimeMillis() }
+  private var lastStatusUpdateTimeMs = -1L
+  private var pendingStatusText: CharSequence? = null
+  private var pendingStatusGravity: Int = Gravity.CENTER
+  private var isPendingStatusScheduled = false
+  private val applyPendingStatusRunnable = Runnable {
+    isPendingStatusScheduled = false
+    val text = pendingStatusText ?: return@Runnable
+    val gravity = pendingStatusGravity
+    pendingStatusText = null
+    applyStatusUpdate(text, gravity, statusClock())
+  }
+
   private val insetBottom: Int
     get() = if (isImeVisible) 0 else windowInsets?.bottom ?: 0
 
@@ -111,10 +126,16 @@ constructor(
 
     private val log = LoggerFactory.getLogger(EditorBottomSheet::class.java)
     private const val COLLAPSE_HEADER_AT_OFFSET = 0.5f
+    internal const val STATUS_UPDATE_THROTTLE_MS = 1000L
 
     const val CHILD_HEADER = 0
     const val CHILD_SYMBOL_INPUT = 1
     const val CHILD_ACTION = 2
+
+    internal fun isTerminalStatus(text: CharSequence): Boolean {
+      return text.contains("BUILD SUCCESSFUL", ignoreCase = true) ||
+        text.contains("BUILD FAILED", ignoreCase = true)
+    }
   }
 
   private fun initialize(context: FragmentActivity) {
@@ -270,7 +291,9 @@ constructor(
   }
 
   fun setActionText(text: CharSequence) {
-    binding.bottomAction.actionText.text = text
+    if (!TextUtils.equals(binding.bottomAction.actionText.text, text)) {
+      binding.bottomAction.actionText.text = text
+    }
   }
 
   fun setActionProgress(progress: Int) {
@@ -345,11 +368,54 @@ constructor(
 
   fun setStatus(text: CharSequence, @GravityInt gravity: Int) {
     runOnUiThread {
-      binding.buildStatus.let {
-        it.statusText.gravity = gravity
-        it.statusText.text = text
+      val now = statusClock()
+      if (isTerminalStatus(text)) {
+        clearPendingStatusUpdate()
+        applyStatusUpdate(text, gravity, now)
+        return@runOnUiThread
+      }
+
+      if (lastStatusUpdateTimeMs < 0L || now - lastStatusUpdateTimeMs >= STATUS_UPDATE_THROTTLE_MS) {
+        clearPendingStatusUpdate()
+        applyStatusUpdate(text, gravity, now)
+        return@runOnUiThread
+      }
+
+      pendingStatusText = text
+      pendingStatusGravity = gravity
+      if (!isPendingStatusScheduled) {
+        isPendingStatusScheduled = true
+        val delayMs = (STATUS_UPDATE_THROTTLE_MS - (now - lastStatusUpdateTimeMs)).coerceAtLeast(0L)
+        postDelayed(applyPendingStatusRunnable, delayMs)
       }
     }
+  }
+
+  private fun applyStatusUpdate(text: CharSequence, @GravityInt gravity: Int, timestampMs: Long) {
+    binding.buildStatus.statusText.let { statusText ->
+      val gravityChanged = statusText.gravity != gravity
+      val textChanged = !TextUtils.equals(statusText.text, text)
+      if (gravityChanged) {
+        statusText.gravity = gravity
+      }
+      if (textChanged) {
+        statusText.text = text
+      }
+      if (gravityChanged || textChanged) {
+        lastStatusUpdateTimeMs = timestampMs
+      }
+    }
+  }
+
+  private fun clearPendingStatusUpdate() {
+    removeCallbacks(applyPendingStatusRunnable)
+    isPendingStatusScheduled = false
+    pendingStatusText = null
+  }
+
+  override fun onDetachedFromWindow() {
+    clearPendingStatusUpdate()
+    super.onDetachedFromWindow()
   }
 
   private fun shareFile(file: File) {
