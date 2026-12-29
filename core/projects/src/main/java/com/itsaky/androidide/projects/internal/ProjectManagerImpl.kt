@@ -18,6 +18,8 @@
 package com.itsaky.androidide.projects.internal
 
 import androidx.annotation.RestrictTo
+import androidx.annotation.VisibleForTesting
+import com.android.SdkConstants
 import com.android.builder.model.v2.models.ProjectSyncIssues
 import com.google.auto.service.AutoService
 import com.google.common.collect.ImmutableList
@@ -57,10 +59,10 @@ import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.nio.file.Path
 import java.util.Locale
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
-import kotlin.io.path.pathString
 
 /**
  * Internal implementation of [IProjectManager].
@@ -87,6 +89,11 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
 
   override fun getWorkspace(): IWorkspace? {
     return _workspace
+  }
+
+  @VisibleForTesting
+  internal fun setWorkspaceForTesting(workspace: WorkspaceImpl?) {
+    this._workspace = workspace
   }
 
   override fun openProject(directory: File) {
@@ -183,10 +190,16 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
         mainArtifact.resGenTaskName,
         mainArtifact.sourceGenTaskName,
         if (module.viewBindingOptions.isEnabled) "dataBindingGenBaseClasses$variantNameCapitalized" else null,
-        "process${variantNameCapitalized}Resources"
-      ).mapNotNull { it?.let { "${module.path}:${it}" } }
+        if (module.isApplication) "process${variantNameCapitalized}Resources" else null
+      ).mapNotNull { taskName ->
+        taskName?.takeIf { it.isNotBlank() }?.let { "${module.path}:$it" }
+      }
     }?.toList() ?: emptyList()
 
+    if (tasks.isEmpty()) {
+      log.debug("No source generation tasks found for workspace. Skipping task execution.")
+      return
+    }
 
     builder.executeTasks(*tasks.toTypedArray()).whenComplete { result, taskErr ->
       if (result == null || !result.isSuccessful || taskErr != null) {
@@ -266,12 +279,73 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
         return@apply
       }
 
-      val isResource = module.mainSourceSet?.sourceProvider?.resDirectories?.any {
-        this.pathString.contains(it.path)
-      } ?: false
+      val resDirs = module.getOwnResourceDirectories()
+      if (resDirs.isEmpty()) {
+        return@apply
+      }
+      if (isValuesXmlResource(this, resDirs)) {
+        module.updateResourceFile(this.toFile())
+      }
+    }
+  }
 
-      if (isResource) {
-        module.updateResourceTable()
+  internal fun isValuesXmlResource(file: Path, resDirs: Collection<File>): Boolean {
+    if (file.extension != "xml") {
+      return false
+    }
+
+    val parent = file.parent ?: return false
+    val parentName = parent.fileName?.toString() ?: return false
+    if (!isValuesDirName(parentName)) {
+      return false
+    }
+
+    val resDir = parent.parent?.toAbsolutePath()?.normalize() ?: return false
+    return resDirs.any { it.toPath().toAbsolutePath().normalize() == resDir }
+  }
+
+  private fun isValuesDirName(dirName: String): Boolean {
+    return dirName == SdkConstants.FD_RES_VALUES ||
+      dirName.startsWith("${SdkConstants.FD_RES_VALUES}-")
+  }
+
+  private fun updateResourceTablesForFileChange(vararg files: File) {
+    val modulesNeedingFileRefRefresh = mutableSetOf<AndroidModule>()
+    val modulesNeedingFullRefresh = mutableSetOf<AndroidModule>()
+
+    for (file in files) {
+      val module = getWorkspace()?.findModuleForFile(file, false) as? AndroidModule ?: continue
+      val resDirs = module.getOwnResourceDirectories()
+      if (resDirs.isEmpty()) {
+        continue
+      }
+      val normalizedPath = file.toPath().toAbsolutePath().normalize()
+      val isUnderResDir = resDirs.any { resDir ->
+        val normalizedResDir = resDir.toPath().toAbsolutePath().normalize()
+        normalizedPath.startsWith(normalizedResDir) && normalizedPath != normalizedResDir
+      }
+      if (!isUnderResDir) {
+        continue
+      }
+
+      val fileName = normalizedPath.fileName?.toString()
+      val isValuesDir = fileName != null &&
+        isValuesDirName(fileName) &&
+        resDirs.any { it.toPath().toAbsolutePath().normalize() == normalizedPath.parent }
+
+      when {
+        isValuesDir -> modulesNeedingFullRefresh.add(module)
+        isValuesXmlResource(normalizedPath, resDirs) -> module.updateResourceFile(file)
+        else -> modulesNeedingFileRefRefresh.add(module)
+      }
+    }
+
+    for (module in modulesNeedingFullRefresh) {
+      module.updateResourceTable()
+    }
+    for (module in modulesNeedingFileRefRefresh) {
+      if (module !in modulesNeedingFullRefresh) {
+        module.updateResourceFileReferences()
       }
     }
   }
@@ -292,13 +366,22 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   @Subscribe(threadMode = ThreadMode.BACKGROUND)
   fun onFileCreated(event: FileCreationEvent) {
     generateSourcesIfNecessary(event)
+    updateResourceTablesForFileChange(event.file)
 
-    if (DocumentUtils.isJavaFile(event.file.toPath())) {
+    val path = event.file.toPath()
+    if (DocumentUtils.isJavaFile(path)) {
       getWorkspace()?.findModuleForFile(event.file, false)?.let {
         val sourceRoot = it.findSourceRoot(event.file) ?: return@let
 
         // add the source node entry
-        it.compileJavaSourceClasses.append(event.file.toPath(), sourceRoot)
+        it.compileJavaSourceClasses.append(path, sourceRoot)
+      }
+    } else if (DocumentUtils.isKotlinFile(path)) {
+      getWorkspace()?.findModuleForFile(event.file, false)?.let {
+        val sourceRoot = it.findSourceRoot(event.file) ?: return@let
+
+        // add the Kotlin source node entry
+        it.compileKotlinSourceClasses.append(path, sourceRoot)
       }
     }
   }
@@ -307,16 +390,26 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   @Subscribe(threadMode = ThreadMode.BACKGROUND)
   fun onFileDeleted(event: FileDeletionEvent) {
     generateSourcesIfNecessary(event)
+    updateResourceTablesForFileChange(event.file)
 
     // Remove the source node entry
-    // Do not check for Java file DocumentUtils.isJavaFile(...) as it checks for file existence as
-    // well. As the file is already deleted, it will always return false
-    if (event.file.extension == "java") {
-      getWorkspace()?.findModuleForFile(
-        event.file,
-        false
-      )?.compileJavaSourceClasses?.findSource(event.file.toPath())
-        ?.let { it.parent?.removeChild(it) }
+    // Do not check for Java/Kotlin file via DocumentUtils.is*File(...) as it checks for file
+    // existence as well. As the file is already deleted, it will always return false
+    when (event.file.extension) {
+      "java" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
+      "kt", "kts" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
     }
   }
 
@@ -324,23 +417,40 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   @Subscribe(threadMode = ThreadMode.BACKGROUND)
   fun onFileRenamed(event: FileRenameEvent) {
     generateSourcesIfNecessary(event)
+    updateResourceTablesForFileChange(event.file, event.newFile)
 
-    // Do not check for Java file DocumentUtils.isJavaFile(...) as it checks for file existence as
-    // well. As the file is already renamed to another filename, it will always return false
-    if (event.file.extension == "java") {
-      // remove the source node entry
-      getWorkspace()?.findModuleForFile(
-        event.file,
-        false
-      )?.compileJavaSourceClasses?.findSource(event.file.toPath())
-        ?.let { it.parent?.removeChild(it) }
+    // Do not check for Java/Kotlin file via DocumentUtils.is*File(...) as it checks for file
+    // existence as well. As the file is already renamed to another filename, it will always return false
+    when (event.file.extension) {
+      "java" -> {
+        // remove the source node entry
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
+      "kt", "kts" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
     }
 
-    if (DocumentUtils.isJavaFile(event.newFile.toPath())) {
+    val newPath = event.newFile.toPath()
+    if (DocumentUtils.isJavaFile(newPath)) {
       getWorkspace()?.findModuleForFile(event.newFile, false)?.let {
         val sourceRoot = it.findSourceRoot(event.newFile) ?: return@let
         // add the new source node entry
-        it.compileJavaSourceClasses.append(event.newFile.toPath(), sourceRoot)
+        it.compileJavaSourceClasses.append(newPath, sourceRoot)
+      }
+    } else if (DocumentUtils.isKotlinFile(newPath)) {
+      getWorkspace()?.findModuleForFile(event.newFile, false)?.let {
+        val sourceRoot = it.findSourceRoot(event.newFile) ?: return@let
+        // add the new Kotlin source node entry
+        it.compileKotlinSourceClasses.append(newPath, sourceRoot)
       }
     }
   }

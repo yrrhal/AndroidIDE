@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.fragments.BaseFragment
 import com.itsaky.androidide.inflater.ILayoutInflater
@@ -33,6 +34,7 @@ import com.itsaky.androidide.inflater.internal.LayoutFile
 import com.itsaky.androidide.inflater.internal.ViewImpl
 import com.itsaky.androidide.inflater.utils.endParse
 import com.itsaky.androidide.inflater.utils.startParse
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.uidesigner.UIDesignerActivity
 import com.itsaky.androidide.uidesigner.databinding.FragmentDesignerWorkspaceBinding
@@ -49,8 +51,11 @@ import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.utils.bgDesignerView
 import com.itsaky.androidide.uidesigner.utils.layeredForeground
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
-import org.slf4j.LoggerFactory
+import com.itsaky.androidide.utils.ErrorContext
+import com.itsaky.androidide.utils.UserFacingErrorMapper
+import com.itsaky.androidide.utils.flashSuccess
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The fragement that previews the inflated layout.
@@ -119,7 +124,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = FragmentDesignerWorkspaceBinding.inflate(inflater, container, false)
     this._workspaceView = createWorkspaceView()
@@ -147,6 +152,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
       val hasDetails = !details.isNullOrBlank()
       binding?.apply {
         errDetails.text = details.orEmpty()
+        errDetailsActions.isVisible = hasDetails
         btnToggleDetails.isVisible = hasDetails
         if (!hasDetails) {
           detailsExpanded = false
@@ -178,6 +184,14 @@ class DesignerWorkspaceFragment : BaseFragment() {
           if (detailsExpanded) R.string.uidesigner_action_hide_details
           else R.string.uidesigner_action_show_details
         )
+      }
+    }
+
+    b.btnCopyErrDetails.setOnClickListener {
+      val details = viewModel.errDetails
+      if (!details.isNullOrBlank()) {
+        ClipboardUtils.copyText(details)
+        flashSuccess(string.copied)
       }
     }
 
@@ -238,16 +252,19 @@ class DesignerWorkspaceFragment : BaseFragment() {
         }
       } catch (e: Throwable) {
         log.error("Failed to inflate layout", e)
-        val details = buildString {
-          e.message?.takeIf { it.isNotBlank() }?.let { append(it) }
-          e.cause?.message?.takeIf { it.isNotBlank() }?.let { causeMsg ->
-            if (isNotEmpty()) append('\n')
-            append(causeMsg)
-          }
-          if (isEmpty()) {
-            append(e::class.java.simpleName)
-          }
-        }
+        val mapped = UserFacingErrorMapper.map(requireContext(), e, ErrorContext.LAYOUT_INFLATION)
+        val details =
+          mapped.technicalDetails?.takeIf { it.isNotBlank() }
+            ?: buildString {
+              e.message?.takeIf { it.isNotBlank() }?.let { append(it) }
+              e.cause?.message?.takeIf { it.isNotBlank() }?.let { causeMsg ->
+                if (isNotEmpty()) append('\n')
+                append(causeMsg)
+              }
+              if (isEmpty()) {
+                append(e::class.java.simpleName)
+              }
+            }
         viewModel.setWorkspaceError(
           title = getString(R.string.uidesigner_err_inflation_title),
           message = getString(R.string.uidesigner_err_inflation_message),
@@ -335,8 +352,11 @@ class DesignerWorkspaceFragment : BaseFragment() {
     when (val fg = view.view.foreground) {
       null -> view.view.foreground = bgDesignerView(requireContext())
       is UiViewLayeredForeground ->
-        log.warn("Attempt to reset UiViewLayeredForeground on view {} with foreground drawable type {}", view.name, fg::class.java)
-
+        log.warn(
+          "Attempt to reset UiViewLayeredForeground on view {} with foreground drawable type {}",
+          view.name,
+          fg::class.java,
+        )
       else -> view.view.foreground = layeredForeground(requireContext(), fg)
     }
 

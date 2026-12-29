@@ -4,7 +4,6 @@ import com.android.aaptcompiler.android.ResStringPool
 import com.android.aaptcompiler.buffer.BigBuffer
 import com.google.common.truth.Truth
 import org.junit.Assert.assertThrows
-import org.junit.Ignore
 import org.junit.Test
 import java.nio.ByteBuffer
 
@@ -67,9 +66,41 @@ class StringPoolTest {
   }
 
   @Test
-  @Ignore("b/303074426") // TODO(@daniellabar): fix pruning and reference management.
   fun pruneStringsWithNoReferences() {
-    // TEST HERE
+    val pool = StringPool()
+
+    val ref1 = pool.makeRef("keep")
+    val ref2 = pool.makeRef("drop")
+    val ref3 = pool.makeRef("shared")
+    val ref3Dup = pool.makeRef("shared")
+    val styleDrop = pool.makeRef(StyleString("styled_drop", listOf(Span("b", 0, 5))))
+    val styleKeep = pool.makeRef(StyleString("styled_keep", listOf(Span("i", 0, 5))))
+
+    // 2 styles + 5 strings ("keep", "drop", "shared", "b", "i")
+    Truth.assertThat(pool.size()).isEqualTo(7)
+
+    // Releasing one duplicate ref keeps the underlying string alive
+    ref3Dup.release()
+    pool.prune()
+    Truth.assertThat(pool.size()).isEqualTo(7)
+
+    // Releasing unreferenced string and style (and its span tag "b") prunes them
+    ref2.release()
+    styleDrop.release()
+    pool.prune()
+
+    // Remaining: styleKeep + "keep", "shared", "i"
+    Truth.assertThat(pool.size()).isEqualTo(4)
+    Truth.assertThat(styleKeep.index()).isEqualTo(0)
+    Truth.assertThat(ref1.index()).isEqualTo(1)
+    Truth.assertThat(ref3.index()).isEqualTo(2)
+    Truth.assertThat(styleKeep.spans()[0].name.index()).isEqualTo(3)
+
+    // Re-adding a previously pruned string creates a fresh entry
+    val readded = pool.makeRef("drop")
+    Truth.assertThat(pool.size()).isEqualTo(5)
+    Truth.assertThat(readded.value()).isEqualTo("drop")
+    Truth.assertThat(readded.index()).isEqualTo(4)
   }
 
   @Test
