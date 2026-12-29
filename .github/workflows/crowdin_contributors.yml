@@ -5,11 +5,17 @@ on:
     - cron: '0 */12 * * *'
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 env:
   CONTRIBUTORS_JSON_FILENAME: crowdin-contributors
 
 jobs:
   crowdin-contributors:
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     if: github.repository == 'AndroidIDEOfficial/AndroidIDE'
     steps:
