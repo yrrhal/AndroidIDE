@@ -28,6 +28,9 @@ import kotlin.io.path.PathsKt;
 public class DocumentUtils {
 
   public static boolean isJavaFile(Path file) {
+    if (file == null) {
+      return false;
+    }
     final var name = PathsKt.getName(file);
     final var extension = PathsKt.getExtension(file);
 
@@ -36,6 +39,25 @@ public class DocumentUtils {
         && !Files.isDirectory(file)
         && !name.equals("module-info.java")
         && !name.equals("package-info.java");
+  }
+
+  public static boolean isKotlinFile(Path file) {
+    if (file == null) {
+      return false;
+    }
+    final var extension = PathsKt.getExtension(file);
+    return (extension.equals("kt") || extension.equals("kts"))
+        && Files.exists(file)
+        && !Files.isDirectory(file);
+  }
+
+  public static boolean isKotlinScriptFile(Path file) {
+    if (file == null) {
+      return false;
+    }
+    return PathsKt.getExtension(file).equals("kts")
+        && Files.exists(file)
+        && !Files.isDirectory(file);
   }
 
   public static boolean isXmlFile(Path file) {

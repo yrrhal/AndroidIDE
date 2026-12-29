@@ -293,12 +293,20 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   fun onFileCreated(event: FileCreationEvent) {
     generateSourcesIfNecessary(event)
 
-    if (DocumentUtils.isJavaFile(event.file.toPath())) {
+    val path = event.file.toPath()
+    if (DocumentUtils.isJavaFile(path)) {
       getWorkspace()?.findModuleForFile(event.file, false)?.let {
         val sourceRoot = it.findSourceRoot(event.file) ?: return@let
 
         // add the source node entry
-        it.compileJavaSourceClasses.append(event.file.toPath(), sourceRoot)
+        it.compileJavaSourceClasses.append(path, sourceRoot)
+      }
+    } else if (DocumentUtils.isKotlinFile(path)) {
+      getWorkspace()?.findModuleForFile(event.file, false)?.let {
+        val sourceRoot = it.findSourceRoot(event.file) ?: return@let
+
+        // add the Kotlin source node entry
+        it.compileKotlinSourceClasses.append(path, sourceRoot)
       }
     }
   }
@@ -309,14 +317,23 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
     generateSourcesIfNecessary(event)
 
     // Remove the source node entry
-    // Do not check for Java file DocumentUtils.isJavaFile(...) as it checks for file existence as
-    // well. As the file is already deleted, it will always return false
-    if (event.file.extension == "java") {
-      getWorkspace()?.findModuleForFile(
-        event.file,
-        false
-      )?.compileJavaSourceClasses?.findSource(event.file.toPath())
-        ?.let { it.parent?.removeChild(it) }
+    // Do not check for Java/Kotlin file via DocumentUtils.is*File(...) as it checks for file
+    // existence as well. As the file is already deleted, it will always return false
+    when (event.file.extension) {
+      "java" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
+      "kt", "kts" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
     }
   }
 
@@ -325,22 +342,38 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
   fun onFileRenamed(event: FileRenameEvent) {
     generateSourcesIfNecessary(event)
 
-    // Do not check for Java file DocumentUtils.isJavaFile(...) as it checks for file existence as
-    // well. As the file is already renamed to another filename, it will always return false
-    if (event.file.extension == "java") {
-      // remove the source node entry
-      getWorkspace()?.findModuleForFile(
-        event.file,
-        false
-      )?.compileJavaSourceClasses?.findSource(event.file.toPath())
-        ?.let { it.parent?.removeChild(it) }
+    // Do not check for Java/Kotlin file via DocumentUtils.is*File(...) as it checks for file
+    // existence as well. As the file is already renamed to another filename, it will always return false
+    when (event.file.extension) {
+      "java" -> {
+        // remove the source node entry
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileJavaSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
+      "kt", "kts" -> {
+        getWorkspace()?.findModuleForFile(
+          event.file,
+          false
+        )?.compileKotlinSourceClasses?.findSource(event.file.toPath())
+          ?.let { it.parent?.removeChild(it) }
+      }
     }
 
-    if (DocumentUtils.isJavaFile(event.newFile.toPath())) {
+    val newPath = event.newFile.toPath()
+    if (DocumentUtils.isJavaFile(newPath)) {
       getWorkspace()?.findModuleForFile(event.newFile, false)?.let {
         val sourceRoot = it.findSourceRoot(event.newFile) ?: return@let
         // add the new source node entry
-        it.compileJavaSourceClasses.append(event.newFile.toPath(), sourceRoot)
+        it.compileJavaSourceClasses.append(newPath, sourceRoot)
+      }
+    } else if (DocumentUtils.isKotlinFile(newPath)) {
+      getWorkspace()?.findModuleForFile(event.newFile, false)?.let {
+        val sourceRoot = it.findSourceRoot(event.newFile) ?: return@let
+        // add the new Kotlin source node entry
+        it.compileKotlinSourceClasses.append(newPath, sourceRoot)
       }
     }
   }
