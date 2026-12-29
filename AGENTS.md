@@ -1,6 +1,6 @@
 # Repository Guidelines for Agents and Contributors
 
-This file documents the local development, code formatting, Git hook, build, and CI verification commands for AndroidIDE.
+This file documents the local development, code formatting, Git hook, build, lint, and CI verification commands for AndroidIDE.
 
 ## Toolchain Requirements
 
@@ -47,6 +47,19 @@ Auto-format modified files:
 ./gradlew spotlessApply
 ```
 
+### Android Lint
+Run Android Lint across all Android modules (matches the `run_lint` CI job):
+
+```bash
+./gradlew runLintInCI
+```
+
+Run Android Lint on the main application module only:
+
+```bash
+./gradlew :core:app:lintDebug
+```
+
 ### Full Unit Tests
 Run all unit tests across root subprojects and the `composite-builds/build-logic` desugaring plugin (matches the `run_unit_tests` job in `.github/workflows/build.yml`):
 
@@ -84,10 +97,17 @@ Matches the `build_apk` job in `.github/workflows/build.yml`:
 ./gradlew :core:app:assembleDebug
 ```
 
-## Test Reports
+## Android Lint Guardrails
+
+- **Never regenerate `lint-baseline.xml` files to hide new lint errors.** Existing `lint-baseline.xml` files record legacy pre-existing violations only so new regressions are caught immediately. Fix any newly introduced lint errors in code instead of running `updateLintBaseline`.
+- **Never set `abortOnError = false`** or disable additional Android Lint rules in `build.gradle.kts` or `AndroidModuleConf.kt` to make CI pass.
+- Do not modify test fixture projects under `testing/resources/test-project/` when updating build or lint configurations.
+
+## Test and Lint Reports
 
 - Unit test HTML reports are generated under `**/build/reports/tests/` (including `composite-builds/build-logic/desugaring/build/reports/tests/test/`).
 - CI uploads all `**/build/reports/tests/` directories in the `test-results-unit-tests` artifact with `if: ${{ always() }}`.
+- Android Lint HTML/XML reports are generated at `**/build/reports/lint-results*.html` and `**/build/reports/lint-results*.xml` and uploaded in the `lint-reports` artifact with `if: ${{ always() }}`.
 
 ## Project Structure Notes
 

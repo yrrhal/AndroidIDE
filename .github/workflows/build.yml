@@ -172,6 +172,30 @@ jobs:
           name: test-results-tooling-api-tests
           path: '**/build/reports/tests/'
 
+  run_lint:
+    name: Run Android Lint
+    needs: [ changes ]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 0
+      - name: Set up JDK and Gradle
+        uses: ./.github/actions/setup-gradle-env
+      - name: Run Android Lint
+        run: ./gradlew runLintInCI
+      - name: Upload lint reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: |
+            **/build/reports/lint-results*.html
+            **/build/reports/lint-results*.xml
+
   run_connected_checks:
     name: Run connected checks
     needs: [ changes ]
@@ -219,7 +243,7 @@ jobs:
   ci_gate:
     name: Build and test gate
     runs-on: ubuntu-latest
-    needs: [ changes, check_formatting, build_apk, run_unit_tests, run_tooling_api_tests, run_connected_checks ]
+    needs: [ changes, check_formatting, build_apk, run_unit_tests, run_tooling_api_tests, run_lint, run_connected_checks ]
     if: always()
     steps:
       - name: Check CI job results
@@ -230,6 +254,7 @@ jobs:
           BUILD_APK_RESULT: ${{ needs.build_apk.result }}
           UNIT_TESTS_RESULT: ${{ needs.run_unit_tests.result }}
           TOOLING_API_TESTS_RESULT: ${{ needs.run_tooling_api_tests.result }}
+          LINT_RESULT: ${{ needs.run_lint.result }}
           CONNECTED_CHECKS_RESULT: ${{ needs.run_connected_checks.result }}
         run: |
           set -euo pipefail
@@ -238,6 +263,7 @@ jobs:
           echo "build_apk=${BUILD_APK_RESULT}"
           echo "run_unit_tests=${UNIT_TESTS_RESULT}"
           echo "run_tooling_api_tests=${TOOLING_API_TESTS_RESULT}"
+          echo "run_lint=${LINT_RESULT}"
           echo "run_connected_checks=${CONNECTED_CHECKS_RESULT}"
 
           if [ "${CHANGES_RESULT}" != "success" ]; then
@@ -250,6 +276,7 @@ jobs:
             "build_apk:${BUILD_APK_RESULT}" \
             "run_unit_tests:${UNIT_TESTS_RESULT}" \
             "run_tooling_api_tests:${TOOLING_API_TESTS_RESULT}" \
+            "run_lint:${LINT_RESULT}" \
             "run_connected_checks:${CONNECTED_CHECKS_RESULT}"; do
             job="${job_result%%:*}"
             result="${job_result#*:}"
@@ -266,7 +293,7 @@ jobs:
       id-token: write
       attestations: write
     runs-on: ubuntu-latest
-    needs: [ build_apk, run_unit_tests, run_tooling_api_tests ]
+    needs: [ build_apk, run_unit_tests, run_tooling_api_tests, run_lint ]
     if: |
       always()
       && github.ref == 'refs/heads/main'
@@ -274,6 +301,7 @@ jobs:
       && needs.build_apk.result == 'success'
       && needs.run_unit_tests.result == 'success'
       && needs.run_tooling_api_tests.result == 'success'
+      && needs.run_lint.result == 'success'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

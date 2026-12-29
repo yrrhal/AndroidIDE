@@ -31,9 +31,7 @@ plugins {
   id("com.itsaky.androidide.desugaring")
 }
 
-apply {
-  plugin(AndroidIDEAssetsPlugin::class.java)
-}
+apply { plugin(AndroidIDEAssetsPlugin::class.java) }
 
 buildscript {
   dependencies {
@@ -50,34 +48,21 @@ android {
     vectorDrawables.useSupportLibrary = true
   }
 
-  androidResources {
-    generateLocaleConfig = true
-  }
+  androidResources { generateLocaleConfig = true }
 
-  buildTypes {
-    release {
-      isShrinkResources = true
-    }
-  }
+  buildTypes { release { isShrinkResources = true } }
 
   lint {
-    abortOnError = false
     enable.add("ContentDescription")
     disable.addAll(arrayOf("VectorPath", "NestedWeights", "SmallSp"))
   }
 }
 
-kapt {
-  arguments {
-    arg("eventBusIndex", "${BuildConfig.packageName}.events.AppEventsIndex")
-  }
-}
+kapt { arguments { arg("eventBusIndex", "${BuildConfig.packageName}.events.AppEventsIndex") } }
 
 desugaring {
   replacements {
-    includePackage(
-      "org.eclipse.jgit",
-    )
+    includePackage("org.eclipse.jgit")
 
     applyJavaIOReplacements()
   }
