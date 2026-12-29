@@ -31,10 +31,10 @@ import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.SourceClassTrie
 import com.itsaky.androidide.utils.SourceClassTrie.SourceNode
 import com.itsaky.androidide.utils.StopWatch
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.pathString
+import org.slf4j.LoggerFactory
 
 /**
  * A module project. Base class for [AndroidModule] and [JavaModule].
@@ -48,9 +48,8 @@ abstract class ModuleProject(
   projectDir: File,
   buildDir: File,
   buildScript: File,
-  tasks: List<GradleTask>
-) :
-  GradleProject(name, description, path, projectDir, buildDir, buildScript, tasks) {
+  tasks: List<GradleTask>,
+) : GradleProject(name, description, path, projectDir, buildDir, buildScript, tasks) {
 
   abstract val compilerSettings: IJavaCompilerSettings
 
@@ -58,18 +57,14 @@ abstract class ModuleProject(
 
     private val log = LoggerFactory.getLogger(ModuleProject::class.java)
 
-    @JvmStatic
-    val COMPLETION_MODULE_KEY = Lookup.Key<ModuleProject>()
+    @JvmStatic val COMPLETION_MODULE_KEY = Lookup.Key<ModuleProject>()
   }
 
-  @JvmField
-  val compileJavaSourceClasses = SourceClassTrie()
+  @JvmField val compileJavaSourceClasses = SourceClassTrie()
 
-  @JvmField
-  val compileKotlinSourceClasses = SourceClassTrie()
+  @JvmField val compileKotlinSourceClasses = SourceClassTrie()
 
-  @JvmField
-  val compileClasspathClasses = ClassTrie()
+  @JvmField val compileClasspathClasses = ClassTrie()
 
   /**
    * Get the source directories of this module (non-transitive i.e for this module only).
@@ -121,7 +116,7 @@ abstract class ModuleProject(
     workspace: IWorkspace?,
     visitedModules: MutableSet<String>,
     visitedLibraries: MutableSet<String>,
-    result: MutableSet<File>
+    result: MutableSet<File>,
   ) {
     if (!visitedModules.add(this.path)) {
       return
@@ -129,13 +124,11 @@ abstract class ModuleProject(
     result.addAll(getCompileClasspaths())
   }
 
-  /**
-   * Collects transitive compile-scope module projects while tracking visited module paths.
-   */
+  /** Collects transitive compile-scope module projects while tracking visited module paths. */
   internal open fun collectCompileModuleProjects(
     workspace: IWorkspace,
     visitedModules: MutableSet<String>,
-    result: MutableList<ModuleProject>
+    result: MutableList<ModuleProject>,
   ) {
     for (module in getCompileModuleProjects()) {
       if (visitedModules.add(module.path)) {
@@ -168,12 +161,16 @@ abstract class ModuleProject(
     this.compileClasspathClasses.clear()
 
     val watch = StopWatch("Indexing classpaths")
-    val paths = getCompileClasspaths().filter { it.exists() }
+    val paths = getCompileClasspaths().filter { it.exists() && it.isFile }
 
     for (path in paths) {
-      // Use 'getCanonicalFile' just to be sure that caches are stored with correct keys
-      // See JavacFileManager.getContainer(Path) for more details
-      CacheFSInfoSingleton.cache(CacheFSInfoSingleton.getCanonicalFile(path.toPath()))
+      try {
+        // Use 'getCanonicalFile' just to be sure that caches are stored with correct keys
+        // See JavacFileManager.getContainer(Path) for more details
+        CacheFSInfoSingleton.cache(CacheFSInfoSingleton.getCanonicalFile(path.toPath()))
+      } catch (e: Exception) {
+        log.warn("Skipping classpath entry during FS cache warmup: {}", path, e)
+      }
     }
 
     val topLevelClasses = JarFsClasspathReader().listClasses(paths).filter { it.isTopLevel }
@@ -183,7 +180,9 @@ abstract class ModuleProject(
     log.debug("Found {} classpaths.", topLevelClasses.size)
 
     if (this is AndroidModule) {
-      BootClasspathProvider.update(bootClassPaths.map { it.path })
+      BootClasspathProvider.update(
+        bootClassPaths.filter { it.exists() && it.isFile }.map { it.path }
+      )
     }
   }
 
@@ -197,6 +196,9 @@ abstract class ModuleProject(
     var javaCount = 0
     var kotlinCount = 0
     getCompileSourceDirectories().forEach {
+      if (!it.exists() || !it.isDirectory) {
+        return@forEach
+      }
       val sourceDir = it.toPath()
       it
         .walk()
@@ -246,12 +248,13 @@ abstract class ModuleProject(
       }
 
       val isKotlin = relative.pathString.endsWith(".kt") || relative.pathString.endsWith(".kts")
-      var name = when {
-        relative.pathString.endsWith(".java") -> relative.pathString.substringBeforeLast(".java")
-        relative.pathString.endsWith(".kt") -> relative.pathString.substringBeforeLast(".kt")
-        relative.pathString.endsWith(".kts") -> relative.pathString.substringBeforeLast(".kts")
-        else -> relative.pathString
-      }
+      var name =
+        when {
+          relative.pathString.endsWith(".java") -> relative.pathString.substringBeforeLast(".java")
+          relative.pathString.endsWith(".kt") -> relative.pathString.substringBeforeLast(".kt")
+          relative.pathString.endsWith(".kts") -> relative.pathString.substringBeforeLast(".kts")
+          else -> relative.pathString
+        }
       name = name.replace('/', '.')
 
       val trie = if (isKotlin) this.compileKotlinSourceClasses else this.compileJavaSourceClasses

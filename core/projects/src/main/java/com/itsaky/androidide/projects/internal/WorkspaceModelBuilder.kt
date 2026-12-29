@@ -17,6 +17,7 @@
 
 package com.itsaky.androidide.projects.internal
 
+import com.itsaky.androidide.builder.model.DefaultProjectSyncIssues
 import com.itsaky.androidide.projects.GradleProject
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.projects.java.JavaModule
@@ -26,9 +27,16 @@ import com.itsaky.androidide.tooling.api.models.AndroidProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.JavaProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.ProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.params.ProjectSnapshotsParams
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import org.slf4j.LoggerFactory
+
+internal data class WorkspaceBuildResult(
+  val workspace: WorkspaceImpl,
+  val rootSnapshot: ProjectSnapshot,
+  val subProjectSnapshots: List<ProjectSnapshot>,
+  val syncIssues: DefaultProjectSyncIssues,
+)
 
 /**
  * Transforms project models from tooling API to the projects API.
@@ -44,19 +52,28 @@ internal object WorkspaceModelBuilder {
   fun build(
     projectDir: File,
     project: IProject,
-    batchSize: Int = DEFAULT_SNAPSHOT_BATCH_SIZE
+    batchSize: Int = DEFAULT_SNAPSHOT_BATCH_SIZE,
   ): WorkspaceImpl? {
+    return buildWithSnapshots(projectDir, project, batchSize)?.workspace
+  }
+
+  fun buildWithSnapshots(
+    projectDir: File,
+    project: IProject,
+    batchSize: Int = DEFAULT_SNAPSHOT_BATCH_SIZE,
+  ): WorkspaceBuildResult? {
     try {
       require(batchSize > 0) { "batchSize must be positive, got $batchSize" }
 
       val allProjects = project.getProjects().get()
-      val allPaths = ArrayList<String>(allProjects.size + 1).apply {
-        add("")
-        allProjects.forEach { add(it.projectPath) }
-      }
+      val allPaths =
+        ArrayList<String>(allProjects.size + 1).apply {
+          add("")
+          allProjects.forEach { add(it.projectPath) }
+        }
 
-      var rootProject: GradleProject? = null
-      val subProjects = ArrayList<GradleProject>(allProjects.size)
+      var rootSnapshot: ProjectSnapshot? = null
+      val subProjectSnapshots = ArrayList<ProjectSnapshot>(allProjects.size)
 
       var isFirstEntry = true
       for (chunk in allPaths.chunked(batchSize)) {
@@ -70,31 +87,32 @@ internal object WorkspaceModelBuilder {
           val snapshot = result.snapshots[index]
           if (isFirstEntry) {
             isFirstEntry = false
-            checkNotNull(snapshot) {
-              "Cannot find root project"
-            }
-
-            rootProject = when (snapshot.type) {
-              ProjectType.Gradle -> transform(snapshot)
-              ProjectType.Android -> transform(snapshot as AndroidProjectSnapshot)
-              else -> throw IllegalStateException(
-                "Root project must be either an Android project or a Gradle project"
-              )
-            }
+            rootSnapshot = checkNotNull(snapshot) { "Cannot find root project" }
           } else {
-            checkNotNull(snapshot) {
-              "Selection failed for project '$path' but it is included in all projects."
-            }
-            subProjects.add(transformModule(snapshot))
+            subProjectSnapshots.add(
+              checkNotNull(snapshot) {
+                "Selection failed for project '$path' but it is included in all projects."
+              }
+            )
           }
         }
       }
 
-      return WorkspaceImpl(
-        projectDir,
-        checkNotNull(rootProject) { "Cannot find root project" },
-        CopyOnWriteArrayList(subProjects),
-        project.getProjectSyncIssues().get()
+      val resolvedRoot = checkNotNull(rootSnapshot) { "Cannot find root project" }
+      val syncIssues = project.getProjectSyncIssues().get()
+      val workspace =
+        buildFromSnapshots(
+          projectDir = projectDir,
+          rootSnapshot = resolvedRoot,
+          subProjectSnapshots = subProjectSnapshots,
+          syncIssues = syncIssues,
+        ) ?: return null
+
+      return WorkspaceBuildResult(
+        workspace = workspace,
+        rootSnapshot = resolvedRoot,
+        subProjectSnapshots = subProjectSnapshots,
+        syncIssues = syncIssues,
       )
     } catch (error: Throwable) {
       log.error("Unable to transform project", error)
@@ -102,11 +120,39 @@ internal object WorkspaceModelBuilder {
     }
   }
 
+  fun buildFromSnapshots(
+    projectDir: File,
+    rootSnapshot: ProjectSnapshot,
+    subProjectSnapshots: List<ProjectSnapshot>,
+    syncIssues: DefaultProjectSyncIssues,
+  ): WorkspaceImpl? {
+    return try {
+      val rootProject =
+        when (rootSnapshot.type) {
+          ProjectType.Gradle -> transform(rootSnapshot)
+          ProjectType.Android -> transform(rootSnapshot as AndroidProjectSnapshot)
+          else ->
+            throw IllegalStateException(
+              "Root project must be either an Android project or a Gradle project"
+            )
+        }
+
+      val subProjects = ArrayList<GradleProject>(subProjectSnapshots.size)
+      for (snapshot in subProjectSnapshots) {
+        subProjects.add(transformModule(snapshot))
+      }
+
+      WorkspaceImpl(projectDir, rootProject, CopyOnWriteArrayList(subProjects), syncIssues)
+    } catch (error: Throwable) {
+      log.error("Unable to build workspace from snapshots", error)
+      null
+    }
+  }
+
   private fun transformModule(snapshot: ProjectSnapshot): GradleProject {
     return when (snapshot.type) {
       ProjectType.Gradle,
       ProjectType.Unknown -> transform(snapshot)
-
       ProjectType.Android -> transform(snapshot as AndroidProjectSnapshot)
       ProjectType.Java -> transform(snapshot as JavaProjectSnapshot)
     }
@@ -156,7 +202,7 @@ internal object WorkspaceModelBuilder {
       lintCheckJars = snapshot.lintCheckJars,
       variants = variants,
       configuredVariant = variants.find { it.name == configuredVariant },
-      classesJar = metadata.classesJar
+      classesJar = metadata.classesJar,
     )
   }
 
@@ -173,7 +219,7 @@ internal object WorkspaceModelBuilder {
       contentRoots = snapshot.contentRoots,
       dependencies = snapshot.dependencies,
       compilerSettings = metadata.compilerSettings,
-      classesJar = metadata.classesJar
+      classesJar = metadata.classesJar,
     )
   }
 }

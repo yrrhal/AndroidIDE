@@ -3,6 +3,8 @@
 -dontwarn **
 -dontnote **
 -dontobfuscate
+# Work around R8 8.5.10 internal NullPointerException during optimization pass
+-dontoptimize
 
 -keep class javax.** { *; }
 -keep class jdkx.** { *; }
@@ -126,6 +128,11 @@
 
 ## Contributor models - deserialized with GSON
 -keep class * implements com.itsaky.androidide.contributors.Contributor {
+  *;
+}
+
+## Workspace snapshot bundle - serialized/deserialized with GSON
+-keep class com.itsaky.androidide.projects.internal.WorkspaceSnapshotBundle {
   *;
 }
 

@@ -238,6 +238,8 @@
   <string name="title_cancel_build">Cancel build</string>
   <string name="msg_initializing_project">Initializing project</string>
   <string name="msg_project_initialized">Project initialized</string>
+  <string name="msg_project_initialized_offline_cache">Using cached project model (offline)</string>
+  <string name="msg_project_sync_failed_using_cache">Gradle sync failed. Using cached project model.</string>
   <string name="msg_project_initialization_failed">Project initialization failed</string>
   <string name="msg_project_not_initialized">Project is not initialized</string>
   <string name="msg_replacement">Replacement</string>
