@@ -20,18 +20,13 @@ import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.compiler.JavaCompilerService
 import com.itsaky.androidide.lsp.java.providers.DiagnosticsProvider.findDiagnostics
 import com.itsaky.androidide.lsp.java.utils.CancelChecker
+import com.itsaky.androidide.lsp.models.DiagnosticItem
 import com.itsaky.androidide.lsp.models.DiagnosticResult
 import com.itsaky.androidide.progress.ProgressManager
 import com.itsaky.androidide.progress.ProgressManager.Companion.abortIfCancelled
 import com.itsaky.androidide.projects.FileManager
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.ModuleProject
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.CancellationException
@@ -39,22 +34,43 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 
 /**
  * Code analyzer for java source code.
  *
  * @author Akash Yadav
  */
-class JavaDiagnosticProvider internal constructor(
-  private val compilerFactory: (ModuleProject) -> JavaCompilerService = { JavaCompilerService(it) }
+class JavaDiagnosticProvider
+internal constructor(
+  private val compilerFactory: (ModuleProject) -> JavaCompilerService = { JavaCompilerService(it) },
+  private val moduleFinder: (Path) -> ModuleProject? = { file ->
+    IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+  },
+  private val lastModifiedProvider: (Path) -> Instant = FileManager::getLastModified,
+  private val clock: () -> Instant = Instant::now,
+  private val diagnosticsFinder: (CompileTask, Path) -> List<DiagnosticItem> = ::findDiagnostics,
 ) {
 
-  constructor() : this({ JavaCompilerService(it) })
+  constructor() : this(compilerFactory = { JavaCompilerService(it) })
 
-  private val analyzeTimestamps = ConcurrentHashMap<Path, Instant>()
+  internal constructor(
+    compilerFactory: (ModuleProject) -> JavaCompilerService
+  ) : this(
+    compilerFactory = compilerFactory,
+    moduleFinder = { file ->
+      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+    },
+  )
 
-  @Volatile
-  private var cachedDiagnostics = DiagnosticResult.NO_UPDATE
+  private data class CachedDiagnostics(val result: DiagnosticResult, val analyzedAt: Instant)
+
+  private val cachedDiagnostics = ConcurrentHashMap<Path, CachedDiagnostics>()
   private val analyzing = AtomicBoolean(false)
   private val closed = AtomicBoolean(false)
 
@@ -65,11 +81,10 @@ class JavaDiagnosticProvider internal constructor(
   private var activeJob: Job? = null
   private var activeWorkerThread: Thread? = null
 
-  private val executor = Executors.newSingleThreadExecutor { runnable ->
-    Thread(runnable, "JavaAnalyzerThread").apply {
-      isDaemon = true
+  private val executor =
+    Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "JavaAnalyzerThread").apply { isDaemon = true }
     }
-  }
   private val analysisDispatcher = executor.asCoroutineDispatcher()
 
   companion object {
@@ -87,16 +102,16 @@ class JavaDiagnosticProvider internal constructor(
 
     log.debug("Analyzing: {}", file)
 
-    val modifiedAt = FileManager.getLastModified(file)
-    val analyzedAt = analyzeTimestamps[file]
+    val key = file.normalize()
+    val modifiedAt = lastModifiedProvider(file)
+    val cached = cachedDiagnostics[key]
 
-    if (analyzedAt?.isAfter(modifiedAt) == true) {
+    if (cached != null && cached.analyzedAt.isAfter(modifiedAt)) {
       log.debug("Using cached analyze results...")
-      return cachedDiagnostics
+      return cached.result
     }
 
-    val module = IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
-      ?: return DiagnosticResult.NO_UPDATE
+    val module = moduleFinder(file) ?: return DiagnosticResult.NO_UPDATE
 
     val job = Job(currentCoroutineContext()[Job])
     synchronized(activeLock) {
@@ -113,22 +128,24 @@ class JavaDiagnosticProvider internal constructor(
       withContext(analysisDispatcher + job) {
         clearStaleCancellation()
 
-        val shouldRun = synchronized(activeLock) {
-          if (closed.get() || activeJob !== job || !job.isActive) {
-            false
-          } else {
-            activeWorkerThread = Thread.currentThread()
-            true
+        val shouldRun =
+          synchronized(activeLock) {
+            if (closed.get() || activeJob !== job || !job.isActive) {
+              false
+            } else {
+              activeWorkerThread = Thread.currentThread()
+              true
+            }
           }
-        }
         if (!shouldRun) {
           return@withContext DiagnosticResult.NO_UPDATE
         }
 
+        val startedAt = clock()
         var compiler: JavaCompilerService? = null
         try {
           compiler = getOrCreateCompiler(module)
-          compiler.compile(file).get { task -> doAnalyze(file, task) }
+          compiler.compile(file).get { task -> doAnalyze(file, task, startedAt) }
         } catch (err: Throwable) {
           if (CancelChecker.isCancelled(err)) {
             log.error("Analyze request cancelled")
@@ -146,9 +163,6 @@ class JavaDiagnosticProvider internal constructor(
             }
           }
           clearStaleCancellation()
-        }.also {
-          cachedDiagnostics = it
-          analyzeTimestamps[file] = Instant.now()
         }
       }
     } catch (_: CancellationException) {
@@ -173,13 +187,11 @@ class JavaDiagnosticProvider internal constructor(
   }
 
   fun cancel() {
-    synchronized(activeLock) {
-      cancelActiveLocked()
-    }
+    synchronized(activeLock) { cancelActiveLocked() }
   }
 
   fun clearTimestamp(file: Path) {
-    analyzeTimestamps.remove(file)
+    cachedDiagnostics.remove(file.normalize())
   }
 
   fun destroyCompilers() {
@@ -189,8 +201,7 @@ class JavaDiagnosticProvider internal constructor(
       toDestroy = compilers.values.toList()
       compilers.clear()
     }
-    analyzeTimestamps.clear()
-    cachedDiagnostics = DiagnosticResult.NO_UPDATE
+    cachedDiagnostics.clear()
     toDestroy.forEach { it.destroy() }
   }
 
@@ -222,9 +233,7 @@ class JavaDiagnosticProvider internal constructor(
   }
 
   private fun evictCompiler(module: ModuleProject, compiler: JavaCompilerService) {
-    val removed = synchronized(compilerLock) {
-      compilers.remove(module, compiler)
-    }
+    val removed = synchronized(compilerLock) { compilers.remove(module, compiler) }
     if (removed) {
       compiler.destroy()
     }
@@ -248,21 +257,21 @@ class JavaDiagnosticProvider internal constructor(
     }
   }
 
-  private fun doAnalyze(file: Path, task: CompileTask): DiagnosticResult {
+  private fun doAnalyze(file: Path, task: CompileTask, startedAt: Instant): DiagnosticResult {
+    val key = file.normalize()
     val result =
       if (!isTaskValid(task)) {
         // Do not use Collections.emptyList ()
         // The returned list is accessed and the list returned by Collections.emptyList()
         // throws exception when trying to access.
         log.info("Using cached diagnostics")
-        cachedDiagnostics
-      } else
-        DiagnosticResult(
-          file,
-          findDiagnostics(task, file).sortedBy {
-            it.range
-          }
-        )
+        cachedDiagnostics[key]?.result ?: DiagnosticResult.NO_UPDATE
+      } else {
+        DiagnosticResult(file, diagnosticsFinder(task, file).sortedBy { it.range }).also {
+          validResult ->
+          cachedDiagnostics[key] = CachedDiagnostics(validResult, startedAt)
+        }
+      }
     return result.also {
       log.info("Analyze file completed. Found {} diagnostic items", result.diagnostics.size)
     }
