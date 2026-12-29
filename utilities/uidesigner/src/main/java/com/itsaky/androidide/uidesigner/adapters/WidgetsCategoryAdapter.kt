@@ -21,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.itsaky.androidide.ui.accessibility.ExpandableAccessibilityDelegate
 import com.itsaky.androidide.uidesigner.adapters.WidgetsCategoryAdapter.VH
 import com.itsaky.androidide.uidesigner.databinding.LayoutUiWidgetsCategoryBinding
 import com.itsaky.androidide.uidesigner.models.UiWidgetCategory
@@ -41,9 +42,18 @@ internal class WidgetsCategoryAdapter(
 
   inner class VH(val binding: LayoutUiWidgetsCategoryBinding) :
     RecyclerView.ViewHolder(binding.root) {
+
+    private val accessibilityDelegate =
+      ExpandableAccessibilityDelegate(
+        isExpandable = true,
+        isExpanded = false,
+        onToggle = { binding.root.performClick() }
+      ).also { it.attachTo(binding.root) }
+
     fun updateExpandedState(isExpanded: Boolean) {
       binding.widgets.visibility = if (isExpanded) View.VISIBLE else View.GONE
       binding.chevron.rotation = if (isExpanded) 90f else 0f
+      accessibilityDelegate.updateState(binding.root, expanded = isExpanded)
     }
   }
 
