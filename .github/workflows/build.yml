@@ -15,6 +15,10 @@ on:
       - '.github/workflows/crowdin_contributors.yml'
   workflow_dispatch: { }
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
@@ -27,19 +31,13 @@ env:
 
 jobs:
   build_apk:
-    permissions:
-      contents: read
-      actions: write
     strategy:
+      fail-fast: false
       matrix:
         build_type: ['debug', 'release']
     name: Build APK
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@0.12.1
-        with:
-          access_token: ${{ github.token }}
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -135,19 +133,13 @@ jobs:
 
   run_connected_checks:
     name: Run connected checks
-    permissions:
-      contents: read
-      actions: write
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         api-level: [ 26, 32 ]
         target: [ default ]
     steps:
-      - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@0.12.1
-        with:
-          access_token: ${{ github.token }}
       - name: Checkout
         uses: actions/checkout@v4
         with:
