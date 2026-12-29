@@ -59,6 +59,11 @@ abstract class SingleChoicePreference : ChoiceBasedDialogPreference(), Preferenc
     }
   }
 
+  override fun getSummary(preference: Preference): CharSequence? {
+    return getEntries(preference).firstOrNull { it.isChecked }?.label
+      ?: super.getSummary(preference)
+  }
+
   override fun onChoicesConfirmed(
     preference: Preference,
     entries: Array<PreferenceChoices.Entry>
@@ -68,6 +73,7 @@ abstract class SingleChoicePreference : ChoiceBasedDialogPreference(), Preferenc
     } else {
       onChoiceConfirmed(preference, entries[currentSelection], currentSelection)
     }
+    updateSummary(preference)
   }
 
   protected open fun onChoiceConfirmed(

@@ -35,30 +35,27 @@ import org.gradle.api.artifacts.MinimalExternalModuleDependency
 import org.gradle.api.provider.Provider
 
 /**
- * ABIs for which the product flavors will be created.
- * The keys in this map are the names of the product flavors whereas,
- * the value for each flavor is a number that will be incremented to the base version code of the IDE
- * and set as the version code of that flavor.
+ * ABIs for which the product flavors will be created. The keys in this map are the names of the
+ * product flavors whereas, the value for each flavor is a number that will be incremented to the
+ * base version code of the IDE and set as the version code of that flavor.
  *
- * For example, if the base version code of the IDE is 270 (for v2.7.0), then for arm64-v8a
- * flavor, the version code will be `100 * 270 + 1` i.e. `27001`
+ * For example, if the base version code of the IDE is 270 (for v2.7.0), then for arm64-v8a flavor,
+ * the version code will be `100 * 270 + 1` i.e. `27001`
  */
 internal val flavorsAbis = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
 
-fun Project.configureAndroidModule(
-  coreLibDesugDep: Provider<MinimalExternalModuleDependency>
-) {
+fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModuleDependency>) {
   val isAppModule = plugins.hasPlugin("com.android.application")
-  assert(
-    isAppModule || plugins.hasPlugin("com.android.library")
-  ) {
+  assert(isAppModule || plugins.hasPlugin("com.android.library")) {
     "${javaClass.simpleName} can only be applied to Android projects"
   }
 
-  val androidJar = extensions.getByType(AndroidComponentsExtension::class.java)
-    .getAndroidJar(assertExists = true)
-  val frameworkStubsJar = findProject(":utilities:framework-stubs")!!.file("libs/android.jar")
-    .also { it.parentFile.mkdirs() }
+  val androidJar =
+    extensions.getByType(AndroidComponentsExtension::class.java).getAndroidJar(assertExists = true)
+  val frameworkStubsJar =
+    findProject(":utilities:framework-stubs")!!.file("libs/android.jar").also {
+      it.parentFile.mkdirs()
+    }
 
   if (!(frameworkStubsJar.exists() && frameworkStubsJar.isFile)) {
     androidJar.copyTo(frameworkStubsJar)
@@ -72,12 +69,7 @@ fun Project.configureAndroidModule(
 
     packaging {
       resources {
-        excludes.addAll(
-          arrayOf(
-            "META-INF/CHANGES",
-            "META-INF/README.md",
-          )
-        )
+        excludes.addAll(arrayOf("META-INF/CHANGES", "META-INF/README.md"))
         pickFirsts.addAll(
           arrayOf(
             "META-INF/eclipse.inf",
@@ -93,7 +85,7 @@ fun Project.configureAndroidModule(
             "about.ini",
             "modeling32.png",
             "kotlin/*.kotlin_builtins",
-            "kotlin/**/*.kotlin_builtins"
+            "kotlin/**/*.kotlin_builtins",
           )
         )
       }
@@ -123,11 +115,7 @@ fun Project.configureAndroidModule(
     configureCoreLibDesugaring(this, coreLibDesugDep)
 
     if (project.plugins.hasPlugin("com.itsaky.androidide.core-app")) {
-      packagingOptions {
-        jniLibs {
-          useLegacyPackaging = true
-        }
-      }
+      packagingOptions { jniLibs { useLegacyPackaging = true } }
 
       splits {
         abi {
@@ -147,10 +135,9 @@ fun Project.configureAndroidModule(
           variant.outputs.forEach { output ->
 
             // version code increment
-            val verCodeIncr = flavorsAbis[output.getFilter(
-              FilterConfiguration.FilterType.ABI
-            )?.identifier]
-              ?: throw UnsupportedOperationException("Universal APKs are not supported!")
+            val verCodeIncr =
+              flavorsAbis[output.getFilter(FilterConfiguration.FilterType.ABI)?.identifier]
+                ?: throw UnsupportedOperationException("Universal APKs are not supported!")
 
             output.versionCode.set(100 * projectVersionCode + verCodeIncr)
           }
@@ -190,28 +177,25 @@ fun Project.configureAndroidModule(
     buildFeatures.buildConfig = true
   }
 
-  val checkThemeResourcesTask = tasks.register(
-    "checkThemeResources",
-    CheckThemeResourcesTask::class.java
-  ) {
-    group = "verification"
-    description = "Checks layouts and monochrome vector drawables for hardcoded white colors and missing icon button contentDescription."
-    val mainResDir = file("src/main/res")
-    if (mainResDir.exists()) {
-      resDir.set(mainResDir)
+  val checkThemeResourcesTask =
+    tasks.register("checkThemeResources", CheckThemeResourcesTask::class.java) {
+      group = "verification"
+      description =
+        "Checks layouts and monochrome vector drawables for hardcoded white colors and missing icon button contentDescription."
+      val mainResDir = file("src/main/res")
+      if (mainResDir.exists()) {
+        resDir.set(mainResDir)
+      }
     }
-  }
 
   if (!project.path.startsWith(":termux:")) {
-    tasks.matching { it.name == "check" }.configureEach {
-      dependsOn(checkThemeResourcesTask)
-    }
+    tasks.matching { it.name == "check" }.configureEach { dependsOn(checkThemeResourcesTask) }
   }
 }
 
 private fun Project.configureCoreLibDesugaring(
   baseExtension: BaseExtension,
-  coreLibDesugDep: Provider<MinimalExternalModuleDependency>
+  coreLibDesugDep: Provider<MinimalExternalModuleDependency>,
 ) {
   val coreLibDesugaringEnabled = !project.plugins.hasPlugin(NoDesugarPlugin::class.java)
 

@@ -317,6 +317,17 @@ class FlashbarView(context: Context) : LinearLayout(context) {
     }
   }
 
+  fun setDismissAction(label: String?) {
+    if (TextUtils.isEmpty(label)) return
+
+    this.fbPrimaryAction.text = label
+    this.fbPrimaryAction.contentDescription = label
+    this.fbPrimaryAction.visibility = VISIBLE
+    this.fbPrimaryAction.setOnClickListener {
+      parentFlashbarContainer.dismiss()
+    }
+  }
+
   fun setPositiveActionText(text: String?) {
     if (TextUtils.isEmpty(text)) return
 
@@ -417,6 +428,16 @@ class FlashbarView(context: Context) : LinearLayout(context) {
 
   internal fun showIcon(showIcon: Boolean) {
     this.fbIcon.visibility = if (showIcon) VISIBLE else GONE
+  }
+
+  internal fun hasVisibleIcon(): Boolean {
+    return this.fbIcon.visibility == VISIBLE
+  }
+
+  internal fun hasVisibleActions(): Boolean {
+    return this.fbPrimaryAction.visibility == VISIBLE ||
+      this.fbPositiveAction.visibility == VISIBLE ||
+      this.fbNegativeAction.visibility == VISIBLE
   }
 
   internal fun showIconScale(scale: Float, scaleType: ImageView.ScaleType?) {

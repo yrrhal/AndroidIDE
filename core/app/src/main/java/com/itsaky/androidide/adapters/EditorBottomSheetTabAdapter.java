@@ -25,6 +25,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 import com.itsaky.androidide.fragments.DiagnosticsListFragment;
 import com.itsaky.androidide.fragments.SearchResultFragment;
+import com.itsaky.androidide.fragments.debugger.DebuggerFragment;
 import com.itsaky.androidide.fragments.output.AppLogFragment;
 import com.itsaky.androidide.fragments.output.BuildOutputFragment;
 import com.itsaky.androidide.fragments.output.IDELogFragment;
@@ -62,6 +63,11 @@ public class EditorBottomSheetTabAdapter extends FragmentStateAdapter {
         new Tab(
             fragmentActivity.getString(R.string.view_search_results),
             SearchResultFragment.class,
+            ++index));
+    this.fragments.add(
+        new Tab(
+            fragmentActivity.getString(R.string.title_debugger),
+            DebuggerFragment.class,
             ++index));
   }
 
@@ -145,6 +151,11 @@ public class EditorBottomSheetTabAdapter extends FragmentStateAdapter {
   @Nullable
   public SearchResultFragment getSearchResultFragment() {
     return findFragmentByClass(SearchResultFragment.class);
+  }
+
+  @Nullable
+  public DebuggerFragment getDebuggerFragment() {
+    return findFragmentByClass(DebuggerFragment.class);
   }
 
   public <T extends Fragment> int findIndexOfFragmentByClass(@NonNull Class<T> tClass) {
