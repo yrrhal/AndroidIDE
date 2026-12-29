@@ -573,6 +573,8 @@
   <string name="summary_open_source_licenses">View open source licenses.</string>
   <string name="idepref_jdkVersion_title">JDK version</string>
   <string name="idepref_jdkVersion_summary">Currently selected: %1$s (requires restart if changed)</string>
+  <string name="idepref_summary_none">None</string>
+  <string name="idepref_summary_not_set">Not set</string>
 
   <!-- Debugger -->
   <string name="title_debugger">Debugger</string>

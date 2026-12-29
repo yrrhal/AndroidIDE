@@ -22,6 +22,7 @@ import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import com.itsaky.androidide.preferences.databinding.LayoutDialogTextInputBinding
+import com.itsaky.androidide.resources.R as ResourcesR
 
 /**
  * A preference which shows an edittext
@@ -29,6 +30,17 @@ import com.itsaky.androidide.preferences.databinding.LayoutDialogTextInputBindin
  * @author Akash Yadav
  */
 abstract class EditTextPreference : DialogPreference() {
+
+  protected open fun getCurrentValue(): String? = null
+
+  protected open fun getEmptySummary(preference: Preference): CharSequence {
+    return preference.context.getString(ResourcesR.string.idepref_summary_not_set)
+  }
+
+  override fun getSummary(preference: Preference): CharSequence? {
+    val currentValue = getCurrentValue() ?: return super.getSummary(preference)
+    return currentValue.trim().ifEmpty { getEmptySummary(preference) }
+  }
 
   override fun onConfigureDialog(preference: Preference, dialog: MaterialAlertDialogBuilder) {
     super.onConfigureDialog(preference, dialog)
@@ -38,6 +50,7 @@ abstract class EditTextPreference : DialogPreference() {
     dialog.setPositiveButton(android.R.string.ok) { iface, _ ->
       iface.dismiss()
       onPreferenceChanged(preference, binding.name.editText?.text?.toString()?.trim())
+      updateSummary(preference)
     }
     dialog.setNegativeButton(android.R.string.cancel) { iface, _ -> iface.dismiss() }
   }
