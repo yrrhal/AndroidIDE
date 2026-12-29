@@ -35,11 +35,20 @@ class TsTextDocument(
   @Volatile
   private var documentVersion = 1L
 
+  @Volatile
+  private var sourceTextVersion = 1L
+
   /**
-   * The version of this text document.
+   * The version of this text document's syntax tree.
    */
   val version: Long
     get() = documentVersion
+
+  /**
+   * The version of [text] after the latest applied text modification.
+   */
+  val textVersion: Long
+    get() = sourceTextVersion
 
   /**
    * The source text.
@@ -59,6 +68,30 @@ class TsTextDocument(
   var tree: TSTree? = null
     internal set
 
+  companion object {
+
+    /**
+     * Apply a text modification to the given [UTF16String].
+     */
+    fun applyTextMod(
+      text: UTF16String,
+      start: Int,
+      startByte: Int,
+      oldEndByte: Int,
+      changedText: String?
+    ) {
+      if (changedText == null) {
+        text.deleteBytes(startByte, oldEndByte)
+      } else {
+        if (start == text.length) {
+          text.append(changedText)
+        } else {
+          text.insert(start, changedText)
+        }
+      }
+    }
+  }
+
   /**
    * Request the parser to cancel parsing if a parsing is in progress.
    */
@@ -68,6 +101,10 @@ class TsTextDocument(
     }
   }
 
+  internal fun setTreeVersion(version: Long) {
+    documentVersion = version
+  }
+
   /**
    * Initialize the source text with the given initialization message. The caller is responsible
    * for handling the source text state i.e. this method does not check whether the text is already
@@ -75,6 +112,7 @@ class TsTextDocument(
    */
   internal fun doInit(init: TextInit) {
     text.append(init.text)
+    sourceTextVersion = init.contentVersion
     documentVersion = init.contentVersion
   }
 
@@ -85,19 +123,15 @@ class TsTextDocument(
    */
   internal fun doMod(mod: TextMod) {
     val edit = mod.edit
-    val newText = mod.changedText
+    applyTextMod(
+      text = text,
+      start = mod.start,
+      startByte = edit.startByte,
+      oldEndByte = edit.oldEndByte,
+      changedText = mod.changedText
+    )
 
-    if (newText == null) {
-      text.deleteBytes(edit.startByte, edit.oldEndByte)
-    } else {
-      if (mod.start == text.length) {
-        text.append(newText)
-      } else {
-        text.insert(mod.start, newText)
-      }
-    }
-
-    documentVersion = mod.contentVersion
+    sourceTextVersion = mod.contentVersion
   }
 
   /**

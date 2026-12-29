@@ -22,6 +22,7 @@ logback = "1.5.3"
 realm = "10.18.0"
 benchmark = "1.2.4"
 benchmark-junit4 = "1.2.4"
+spotless = "6.25.0"
 
 [libraries]
 
@@ -180,3 +181,4 @@ maven-publish = { id = "com.vanniktech.maven.publish.base", version.ref = "maven
 gradle-publish = { id = "com.gradle.plugin-publish", version = "1.2.1" }
 protobuf = { id = "com.google.protobuf", version = "0.9.4" }
 benchmark = { id = "androidx.benchmark", version.ref = "benchmark" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

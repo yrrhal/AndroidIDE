@@ -110,7 +110,11 @@ public class XMLFormatterDocument {
   }
 
   private boolean isRangeFormatting() {
-    return this.range != null;
+    return isRangeFormatting(this.range);
+  }
+
+  public static boolean isRangeFormatting(Range range) {
+    return range != null && !Range.NONE.equals(range);
   }
 
   private void setupRangeFormatting(Range range) throws BadLocationException {

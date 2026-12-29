@@ -24,6 +24,7 @@ import androidx.core.text.trimmedLength
 import com.itsaky.androidide.editor.utils.getFirstNodeAtLine
 import com.itsaky.androidide.editor.utils.getLastNodeAtLine
 import com.itsaky.androidide.editor.utils.previousNonBlankLine
+import com.itsaky.androidide.treesitter.TSLanguage
 import com.itsaky.androidide.treesitter.TSNode
 import com.itsaky.androidide.treesitter.TSParser
 import com.itsaky.androidide.treesitter.TSPoint
@@ -32,12 +33,17 @@ import com.itsaky.androidide.treesitter.TSQueryCapture
 import com.itsaky.androidide.treesitter.TSQueryCursor
 import com.itsaky.androidide.treesitter.TSQueryMatch
 import com.itsaky.androidide.treesitter.TSTree
+import com.itsaky.androidide.treesitter.api.TreeSitterInputEdit
 import com.itsaky.androidide.treesitter.predicate.SetDirectiveHandler
+import com.itsaky.androidide.treesitter.string.UTF16String
 import com.itsaky.androidide.utils.IntPair
+import io.github.rosemoe.sora.editor.ts.IndentTreeSnapshot
 import io.github.rosemoe.sora.editor.ts.TsAnalyzeWorker
+import io.github.rosemoe.sora.editor.ts.TsTextDocument
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.text.TextUtils
 import org.slf4j.LoggerFactory
+import java.io.Closeable
 import kotlin.math.max
 
 /**
@@ -52,7 +58,21 @@ class TreeSitterIndentProvider(
   private val languageSpec: TreeSitterLanguageSpec,
   private val analyzer: TsAnalyzeWorker,
   private val indentSize: Int
-) {
+) : Closeable {
+
+  private val parserLock = Any()
+  private var parser: TSParser? = null
+  private var cachedText: UTF16String? = null
+  private var cachedTextVersion: Long = -1L
+
+  @Volatile
+  private var isClosed = false
+
+  internal var parserFactory: () -> TSParser = { TSParser.create() }
+  internal var lastQueryMatchCount: Int = 0
+    private set
+
+  internal data class ByteRange(val startByte: Int, val endByte: Int)
 
   companion object {
 
@@ -73,6 +93,53 @@ class TreeSitterIndentProvider(
     internal const val INDENT_AUTO = Int.MAX_VALUE
 
     private val DELIMITER_REGEX = Regex("""[\-.+\[\]()$^\\?*]""")
+    private val SET_DIRECTIVE_HANDLER = SetDirectiveHandler()
+
+    internal fun computeIndentByteRange(content: Content, positions: LongArray): ByteRange? {
+      val lineCount = content.lineCount
+      if (lineCount <= 0 || content.isEmpty()) {
+        return null
+      }
+
+      var minLine = Int.MAX_VALUE
+      var maxLine = Int.MIN_VALUE
+
+      for (pos in positions) {
+        val line = IntPair.getFirst(pos)
+        if (line < 0 || line >= lineCount) {
+          continue
+        }
+
+        if (line < minLine) {
+          minLine = line
+        }
+        if (line > maxLine) {
+          maxLine = line
+        }
+
+        if (content.getLine(line).trimmedLength() == 0) {
+          val prevNonBlank = content.previousNonBlankLine(line)
+          if (prevNonBlank != -1 && prevNonBlank < minLine) {
+            minLine = prevNonBlank
+          }
+        }
+      }
+
+      if (minLine == Int.MAX_VALUE || maxLine == Int.MIN_VALUE) {
+        return null
+      }
+
+      val startChar = content.indexer.getCharPosition(minLine, 0).index
+      val maxLineStartChar = content.indexer.getCharPosition(maxLine, 0).index
+      val maxLineEndChar = maxLineStartChar + content.getColumnCount(maxLine)
+      // Include the trailing line separator (if any) so cursor positions at EOL and empty lines
+      // intersect all enclosing ancestor nodes in Tree-sitter's byte-range query filter.
+      val endChar = (maxLineEndChar + 1).coerceAtMost(content.length)
+      val startByte = startChar shl 1
+      val totalBytes = content.length shl 1
+      val endByte = max(endChar shl 1, (startByte + 2).coerceAtMost(totalBytes))
+      return ByteRange(startByte, endByte)
+    }
   }
 
   fun getIndentsForLines(
@@ -80,76 +147,227 @@ class TreeSitterIndentProvider(
     positions: LongArray,
     default: Int = INDENTATION_ERR
   ): IntArray {
-    log.debug("getIndentsForLine(Content({}),{})", content.length,
-      positions.joinToString(",") { "${IntPair.getFirst(it)}:${IntPair.getSecond(it)}" })
+    if (log.isDebugEnabled) {
+      log.debug("getIndentsForLine(Content({}),{})", content.length,
+        positions.joinToString(",") { "${IntPair.getFirst(it)}:${IntPair.getSecond(it)}" })
+    }
     val defaultIndents = IntArray(positions.size) { default }
 
     // not really needed, but just in case
-    if (content.isEmpty() || positions.isEmpty()) {
+    if (isClosed || content.isEmpty() || positions.isEmpty()) {
       return defaultIndents
     }
 
-    val document = analyzer.document
-    TSParser.create().use { parser ->
-      parser.language = document.parser.language
+    val indentsQuery = languageSpec.indentsQuery
+    if (indentsQuery == null
+      || indentsQuery == TSQuery.EMPTY
+      || !indentsQuery.canAccess()
+      || indentsQuery.patternCount == 0
+    ) {
+      log.debug("Cannot compute indents. Indents query is null, empty, or inaccessible.")
+      return defaultIndents
+    }
 
-      var closeTree = true
-      val tree = if (content.documentVersion == document.version) {
+    val byteRange = computeIndentByteRange(content, positions) ?: return defaultIndents
+
+    val currentCachedTextVersion = synchronized(parserLock) {
+      if (cachedText?.canAccess() == true) cachedTextVersion else -1L
+    }
+    val snapshot = analyzer.snapshotForIndent(
+      targetVersion = content.documentVersion,
+      cachedTextVersion = currentCachedTextVersion
+    ) ?: run {
+      log.info("Document tree is unavailable, returning default indent: {}", default)
+      return defaultIndents
+    }
+
+    snapshot.use { snap ->
+      var parsedTree: TSTree? = null
+      val tree = if (content.documentVersion == snap.treeVersion) {
         // avoid converting the content to string if not really needed
-        log.info("Re-using cached tree from document version {}", document.version)
-        closeTree = false
-        document.tree
+        log.info("Re-using cached tree from document version {}", snap.treeVersion)
+        snap.tree
       } else {
         log.info(
-          "Re-parsing content for indentation as document version {} does not match version {}",
-          document.version,
+          "Incrementally parsing content for indentation as document version {} does not match version {}",
+          snap.treeVersion,
           content.documentVersion
         )
-
-        (document.tree?.copy() ?: return defaultIndents).use { copiedTree ->
-          parser.parseString(copiedTree, content.toString())
-        }
+        parsedTree = parseIncrementally(snap, content)
+        parsedTree
       }
 
-      if (tree == null) {
+      if (tree == null || !tree.canAccess()) {
         log.info("Parsed tree is null, returning default indent: {}", default)
         return defaultIndents
       }
 
       try {
-        return computeIndents(tree, content, positions, defaultIndents)
+        return computeIndents(indentsQuery, tree, content, positions, byteRange, defaultIndents)
           .also { indents ->
-            log.debug("Computed indents: {}", indents.joinToString(","))
+            if (log.isDebugEnabled) {
+              log.debug("Computed indents: {}", indents.joinToString(","))
+            }
           }
       } finally {
-        if (closeTree) {
-          tree.close()
+        parsedTree?.close()
+      }
+    }
+  }
+
+  override fun close() {
+    synchronized(parserLock) {
+      if (isClosed) {
+        return
+      }
+      isClosed = true
+      cachedText?.close()
+      cachedText = null
+      cachedTextVersion = -1L
+      parser?.close()
+      parser = null
+    }
+  }
+
+  private fun getOrCreateParser(language: TSLanguage): TSParser? {
+    synchronized(parserLock) {
+      if (isClosed) {
+        return null
+      }
+      val existing = parser
+      if (existing != null && existing.canAccess()) {
+        if (existing.language != language) {
+          existing.language = language
         }
+        return existing
+      }
+
+      val created = parserFactory()
+      created.language = language
+      parser = created
+      return created
+    }
+  }
+
+  private fun parseIncrementally(
+    snapshot: IndentTreeSnapshot,
+    content: Content
+  ): TSTree? {
+    synchronized(parserLock) {
+      val tsParser = getOrCreateParser(languageSpec.language) ?: return null
+
+      val pendingTreeMods = snapshot.pendingTreeMods
+      val hasCompleteEdits = pendingTreeMods.isNotEmpty()
+        && pendingTreeMods.last().contentVersion == content.documentVersion
+
+      if (hasCompleteEdits) {
+        for (mod in pendingTreeMods) {
+          val edit = mod.toTSInputEdit()
+          try {
+            snapshot.tree.edit(edit)
+          } finally {
+            (edit as? TreeSitterInputEdit)?.recycle()
+          }
+        }
+
+        val targetText = resolveIncrementalTextLocked(snapshot, content)
+        if (targetText != null && targetText.length == content.length) {
+          return tsParser.parseString(snapshot.tree, targetText)
+        }
+
+        return tsParser.parseString(snapshot.tree, content.toString())
+      }
+
+      // Fallback when Content was modified without recording matching pending TSInputEdits.
+      return tsParser.parseString(snapshot.tree, content.toString())
+    }
+  }
+
+  private fun resolveIncrementalTextLocked(
+    snapshot: IndentTreeSnapshot,
+    content: Content
+  ): UTF16String? {
+    val detached = snapshot.detachText()
+    val text: UTF16String
+    if (detached != null && detached.canAccess()) {
+      cachedText?.close()
+      cachedText = detached
+      cachedTextVersion = snapshot.textVersion
+      text = detached
+    } else {
+      val existing = cachedText
+      if (existing == null || !existing.canAccess() || cachedTextVersion != snapshot.textVersion) {
+        return null
+      }
+      text = existing
+    }
+
+    if (snapshot.textVersion > content.documentVersion) {
+      return null
+    }
+
+    for (mod in snapshot.pendingTextMods) {
+      TsTextDocument.applyTextMod(
+        text = text,
+        start = mod.start,
+        startByte = mod.startByte,
+        oldEndByte = mod.oldEndByte,
+        changedText = mod.changedText
+      )
+    }
+    cachedTextVersion = content.documentVersion
+
+    if (text.length != content.length) {
+      // Invalidate cache on unexpected length mismatch so next call resyncs cleanly.
+      cachedText?.close()
+      cachedText = null
+      cachedTextVersion = -1L
+      return null
+    }
+
+    return text
+  }
+
+  internal fun computeUnboundedIndentsForTest(
+    indentsQuery: TSQuery,
+    rootNode: TSNode,
+    content: Content,
+    positions: LongArray,
+    default: Int = INDENTATION_ERR
+  ): IntArray {
+    val defaultIndents = IntArray(positions.size) { default }
+    return TSQueryCursor.create().use { cursor ->
+      cursor.addPredicateHandler(SetDirectiveHandler())
+      cursor.exec(indentsQuery, rootNode)
+
+      val indents = getIndents(indentsQuery, cursor)
+      return@use IntArray(positions.size) { index ->
+        val line = IntPair.getFirst(positions[index])
+        val column = IntPair.getSecond(positions[index])
+        computeIndentForLine(content, line, column, defaultIndents[index], rootNode, indents)
       }
     }
   }
 
   private fun computeIndents(
+    indentsQuery: TSQuery,
     tree: TSTree,
     content: Content,
     positions: LongArray,
+    byteRange: ByteRange,
     defaultIndents: IntArray
   ): IntArray {
-    val indentsQuery = languageSpec.indentsQuery ?: run {
-      log.info("Cannot compute indents. Indents query is null.")
-      return defaultIndents
-    }
-
     val rootNode = tree.rootNode ?: run {
       log.info("Cannot compute indents. Root node is null.")
       return defaultIndents
     }
 
     return TSQueryCursor.create().use { cursor ->
-      cursor.addPredicateHandler(SetDirectiveHandler())
-      cursor.exec(indentsQuery, tree.rootNode)
+      cursor.addPredicateHandler(SET_DIRECTIVE_HANDLER)
+      cursor.setByteRange(byteRange.startByte, byteRange.endByte)
+      cursor.exec(indentsQuery, rootNode)
 
-      val indents = getIndents(languageSpec.indentsQuery, cursor)
+      val indents = getIndents(indentsQuery, cursor)
       return@use IntArray(positions.size) { index ->
         val line = IntPair.getFirst(positions[index])
         val column = IntPair.getSecond(positions[index])
@@ -440,9 +658,11 @@ class TreeSitterIndentProvider(
     cursor: TSQueryCursor
   ): IndentsContainer {
     val indents = IndentsContainer()
+    var matchCount = 0
 
     var match: TSQueryMatch? = cursor.nextMatch()
     while (match != null) {
+      matchCount++
       for (capture in match.captures) {
         val captureName = query.getCaptureNameForId(capture.index)
         if (!indents.containsKey(captureName)) {
@@ -455,6 +675,7 @@ class TreeSitterIndentProvider(
       match = cursor.nextMatch()
     }
 
+    lastQueryMatchCount = matchCount
     return indents
   }
 
