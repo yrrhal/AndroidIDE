@@ -36,10 +36,8 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class AccessibilityLabelsTest {
 
-  private fun themedContext() = ContextThemeWrapper(
-    RuntimeEnvironment.getApplication(),
-    R.style.Theme_AndroidIDE
-  )
+  private fun themedContext() =
+    ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.Theme_AndroidIDE)
 
   @Test
   fun editorBottomSheetFabsHaveContentDescriptions() {
@@ -80,16 +78,16 @@ class AccessibilityLabelsTest {
   @Test
   fun contributorsGridAdapterSetsAndClearsContentDescription() {
     val context = themedContext()
-    val contributor = object : Contributor {
-      override val id: Int = 1
-      override val username: String = "octocat"
-      override val avatarUrl: String = ""
-      override val profileUrl: String = "https://github.com/octocat"
-    }
+    val contributor =
+      object : Contributor {
+        override val id: Int = 1
+        override val username: String = "octocat"
+        override val avatarUrl: String = ""
+        override val profileUrl: String = "https://github.com/octocat"
+      }
 
-    val adapter = ContributorsGridAdapter(
-      listOf(contributor, ContributorsGridAdapter.EmptyContributor)
-    )
+    val adapter =
+      ContributorsGridAdapter(listOf(contributor, ContributorsGridAdapter.EmptyContributor))
     val parent = FrameLayout(context)
     val holder = adapter.onCreateViewHolder(parent, 0)
 

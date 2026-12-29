@@ -31,10 +31,11 @@ class ViewInfoAccessibilityTest {
 
   @Test
   fun deleteAndAddButtonsHaveContentDescriptionMatchingTooltip() {
-    val context = ContextThemeWrapper(
-      RuntimeEnvironment.getApplication(),
-      com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
-    )
+    val context =
+      ContextThemeWrapper(
+        RuntimeEnvironment.getApplication(),
+        com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar,
+      )
     val binding = LayoutViewInfoBinding.inflate(LayoutInflater.from(context))
 
     val expectedDelete = context.getString(R.string.title_viewaction_delete)
