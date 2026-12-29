@@ -19,7 +19,9 @@ package com.itsaky.androidide.services.log
 
 import android.app.Service
 import android.content.Intent
+import android.os.Binder
 import android.os.IBinder
+import android.os.Process
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.itsaky.androidide.logsender.LogSender
 import com.itsaky.androidide.lookup.Lookup
@@ -37,9 +39,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class LogReceiverService : Service() {
 
-  private val binder = LogReceiverImpl()
+  private val binder = LogReceiverImpl(
+    packagesForUidProvider = { uid -> packageManager?.getPackagesForUid(uid) }
+  )
   private val started = AtomicBoolean(false)
   private val isBoundToConsumer = AtomicBoolean(false)
+
+  internal var callingUidProvider: () -> Int = { Binder.getCallingUid() }
+  internal var myUidProvider: () -> Int = { Process.myUid() }
+  internal var isLogSenderEnabled: () -> Boolean = { DevOpsPreferences.logsenderEnabled }
 
   private val scheduledExecutor = Executors.newSingleThreadScheduledExecutor()
 
@@ -65,12 +73,18 @@ class LogReceiverService : Service() {
   override fun onBind(intent: Intent?): IBinder? {
     log.debug("Received bind request: {}", intent)
 
-    if (!DevOpsPreferences.logsenderEnabled) {
+    if (!isLogSenderEnabled()) {
       log.debug("Rejecting bind request. LogReceiver is disabled.")
       return null
     }
 
     if (intent?.action == ACTION_CONNECT_LOG_CONSUMER) {
+      val callingUid = callingUidProvider()
+      if (callingUid != myUidProvider()) {
+        log.warn("Rejecting log consumer bind request from unauthorized UID: {}", callingUid)
+        return null
+      }
+
       if (isBoundToConsumer.get()) {
         log.warn("LogReceiverService is limited to one consumer only.")
         return null
@@ -135,6 +149,7 @@ class LogReceiverService : Service() {
     log.debug("LogReceiverService is being destroyed...")
     binder.close()
     started.set(false)
+    isBoundToConsumer.set(false)
     try {
       scheduledExecutor.shutdownNow()
     } catch (e: Exception) {

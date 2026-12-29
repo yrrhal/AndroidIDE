@@ -27,6 +27,7 @@ import com.itsaky.androidide.logsender.ILogSender
 class CachingLogSender(
   private val sender: ILogSender,
   internal val port: Int,
+  internal val token: String,
   internal var isStarted: Boolean
 ) : ILogSender by sender {
 

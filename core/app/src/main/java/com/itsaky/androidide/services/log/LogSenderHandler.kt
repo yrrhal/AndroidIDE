@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.BufferedReader
+import java.io.IOException
 import java.net.Socket
 import java.net.SocketException
 
@@ -35,11 +36,12 @@ import java.net.SocketException
 class LogSenderHandler(
   private val sender: SenderInfoCommand,
   private val socket: Socket,
-  private val reader: BufferedReader = socket.getInputStream().bufferedReader(),
   internal var consumer: ((LogLine) -> Unit)? = null,
-  private var onClose: ((String) -> Unit)? = null
+  private var onClose: ((String) -> Unit)? = null,
+  private val reader: BufferedReader = socket.getInputStream().bufferedReader()
 ) : AutoCloseable {
 
+  @Volatile
   private var manuallyClosed = false
 
   companion object {
@@ -49,10 +51,10 @@ class LogSenderHandler(
 
   suspend fun startAsync() = withContext(Dispatchers.IO) {
     try {
-      reader.use { input ->
+      reader.use { bufferedReader ->
         while (!socket.isClosed) {
           try {
-            val line = input.readLine() ?: break
+            val line = bufferedReader.readLine() ?: break
             LogLine.forLogString(line)?.let { logLine -> consumer?.invoke(logLine) }
           } catch (cancellation: CancellationException) {
             break
@@ -60,6 +62,10 @@ class LogSenderHandler(
         }
       }
     } catch (err: SocketException) {
+      if (!manuallyClosed) {
+        log.error("An error occurred while reading from socket", err)
+      }
+    } catch (err: IOException) {
       if (!manuallyClosed) {
         log.error("An error occurred while reading from socket", err)
       }

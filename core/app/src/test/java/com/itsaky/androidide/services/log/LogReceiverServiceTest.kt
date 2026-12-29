@@ -17,10 +17,12 @@
 
 package com.itsaky.androidide.services.log
 
+import android.app.Application
 import android.content.Intent
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.logsender.ILogSender
-import com.itsaky.androidide.preferences.internal.DevOpsPreferences
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -32,15 +34,45 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(application = Application::class)
 class LogReceiverServiceTest {
 
   @Test
-  fun `onUnbind resets consumer binding state and allows consumer rebind`() {
-    DevOpsPreferences.logsenderEnabled = true
+  fun testOnBindRejectsNonSelfUidForLogConsumerAndResetsOnUnbind() {
+    val controller = Robolectric.buildService(LogReceiverService::class.java).create()
+    val service = controller.get()
+    service.isLogSenderEnabled = { true }
+    service.myUidProvider = { 10000 }
 
+    val consumerIntent = Intent(LogReceiverService.ACTION_CONNECT_LOG_CONSUMER)
+
+    try {
+      // Non-self UID is rejected
+      service.callingUidProvider = { 10001 }
+      assertNull(service.onBind(consumerIntent))
+
+      // Self UID is accepted
+      service.callingUidProvider = { 10000 }
+      assertNotNull(service.onBind(consumerIntent))
+
+      // Second concurrent consumer bind is rejected while bound
+      assertNull(service.onBind(consumerIntent))
+
+      // Unbinding resets isBoundToConsumer so self UID can rebind
+      service.onUnbind(consumerIntent)
+      assertNotNull(service.onBind(consumerIntent))
+    } finally {
+      controller.destroy()
+    }
+  }
+
+  @Test
+  fun `onUnbind resets consumer binding state and allows consumer rebind`() {
     val controller = Robolectric.buildService(LogReceiverService::class.java)
     val service = controller.create().get()
+    service.isLogSenderEnabled = { true }
+    service.myUidProvider = { 10000 }
+    service.callingUidProvider = { 10000 }
     try {
       val consumerIntent = Intent(LogReceiverService.ACTION_CONNECT_LOG_CONSUMER)
 
@@ -68,14 +100,17 @@ class LogReceiverServiceTest {
 
   @Test
   fun `LogReceiverImpl close disconnects all connected senders`() {
-    val receiver = LogReceiverImpl()
+    val receiver = LogReceiverImpl(
+      packagesForUidProvider = { arrayOf("com.example.connected") },
+      callingUidProvider = { 10001 }
+    )
     val disconnected = AtomicBoolean(false)
     val connectLatch = CountDownLatch(1)
 
     val fakeSender = object : ILogSender.Stub() {
       private val senderId = UUID.randomUUID().toString()
       override fun ping() {}
-      override fun startReader(port: Int) {}
+      override fun startReader(port: Int, token: String?) {}
       override fun getPid(): Int = 1234
       override fun getPackageName(): String = "com.example.connected"
       override fun getId(): String = senderId
@@ -93,7 +128,10 @@ class LogReceiverServiceTest {
       receiver.acceptSenders()
 
       // Wait briefly for MultiLogSenderHandler to bind its ServerSocket
-      Thread.sleep(200)
+      val deadline = System.currentTimeMillis() + 5000
+      while (receiver.getSenderHandlerPort() == -1 && System.currentTimeMillis() < deadline) {
+        Thread.sleep(20)
+      }
 
       receiver.connect(fakeSender)
       assertThat(connectLatch.await(5, TimeUnit.SECONDS)).isTrue()

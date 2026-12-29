@@ -25,6 +25,10 @@ import java.util.UUID;
 public final class SocketCommandParser {
 
   public static ISocketCommand parse(String line) {
+    if (line == null || line.length() < 2 || line.charAt(0) != '/') {
+      return null;
+    }
+
     // remove leading '/'
     line = line.substring(1);
     if (!line.contains(ISocketCommand.PARAM_DELIMITER)) {
@@ -50,6 +54,10 @@ public final class SocketCommandParser {
   private static ISocketCommand createParameterized(String[] segments) {
     final String command = segments[0];
     if (SenderInfoCommand.NAME.equals(command)) {
+      if (segments.length < 3 || segments.length > 4 || segments[2].isEmpty()) {
+        return null;
+      }
+
       try {
         // validate the sender ID
         // noinspection ResultOfMethodCallIgnored
@@ -58,7 +66,8 @@ public final class SocketCommandParser {
         return null;
       }
 
-      return new SenderInfoCommand(segments[1], segments[2]);
+      final String token = segments.length >= 4 ? segments[3] : "";
+      return new SenderInfoCommand(segments[1], segments[2], token);
     }
     return null;
   }

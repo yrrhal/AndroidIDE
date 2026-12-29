@@ -73,10 +73,13 @@ class LogSenderPipelineTest {
     val received = CopyOnWriteArrayList<String>()
     val expectedLinesLatch = CountDownLatch(3)
 
-    val multiHandler = MultiLogSenderHandler { line ->
-      received.add(line.toString())
-      expectedLinesLatch.countDown()
-    }
+    val multiHandler = MultiLogSenderHandler(
+      consumer = { line ->
+        received.add(line.toString())
+        expectedLinesLatch.countDown()
+      },
+      authenticator = { _, _ -> true }
+    )
 
     try {
       multiHandler.start()
@@ -94,12 +97,12 @@ class LogSenderPipelineTest {
 
       // Client 1 sends handshake AND initial log line in the exact same write/packet
       // and stays open while Client 2 connects and streams concurrently.
-      Socket(InetAddress.getLocalHost(), port).use { client1 ->
+      Socket(InetAddress.getLoopbackAddress(), port).use { client1 ->
         val out1 = OutputStreamWriter(client1.getOutputStream())
         out1.write("${SenderInfoCommand(id1, "com.example.app1")}\n01-01 12:00:00.001 101 101 I App1: initial-from-app1\n")
         out1.flush()
 
-        Socket(InetAddress.getLocalHost(), port).use { client2 ->
+        Socket(InetAddress.getLoopbackAddress(), port).use { client2 ->
           val out2 = OutputStreamWriter(client2.getOutputStream())
           out2.write("${SenderInfoCommand(id2, "com.example.app2")}\n01-01 12:00:00.002 102 102 I App2: initial-from-app2\n")
           out2.flush()

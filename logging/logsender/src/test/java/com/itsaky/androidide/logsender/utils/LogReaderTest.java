@@ -42,12 +42,12 @@ public class LogReaderTest {
     try (ServerSocket server = new ServerSocket(0)) {
       server.setSoTimeout(5000);
 
-      // Print newline + own PID and then block so LogReader blocks in reader.readLine()
+      // Print own PID and then block so LogReader blocks in reader.readLine()
       LogReader reader = new LogReader(
           senderId,
           pkg,
           server.getLocalPort(),
-          new String[]{"sh", "-c", "echo ''; echo $$; exec sleep 60"}
+          new String[]{"sh", "-c", "echo $$; exec sleep 60"}
       );
       reader.start();
 
