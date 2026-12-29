@@ -26,11 +26,12 @@ package com.itsaky.androidide.tooling.api.messages.result
  */
 data class BuildCancellationRequestResult(
   val wasEnqueued: Boolean,
-  val failureReason: Reason? = null
+  val failureReason: Reason? = null,
+  val failureMessage: String? = failureReason?.message
 ) {
 
   /** Reason for build cancellation request failure. */
-  enum class Reason private constructor(var message: String) {
+  enum class Reason private constructor(val message: String) {
     NO_RUNNING_BUILD("No running builds"),
     CANCELLATION_ERROR("An error occurred performing the cancellation request"),
     UNKNOWN("Unknown error")
