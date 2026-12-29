@@ -55,6 +55,7 @@ import com.itsaky.androidide.xml.widgets.Widget
 import com.itsaky.androidide.xml.widgets.WidgetTable
 import com.itsaky.androidide.xml.widgets.WidgetType
 import java.io.File
+import java.io.InputStream
 
 /**
  * Default implementation of [ILayoutInflater].
@@ -91,6 +92,24 @@ open class LayoutInflaterImpl : ILayoutInflater {
     return doInflate(file, parent).apply { finishInflation() }
   }
 
+  override fun inflate(file: File, xml: String, parent: ViewGroup): List<IView> {
+    return inflate(file, xml.byteInputStream(Charsets.UTF_8), parent)
+  }
+
+  override fun inflate(file: File, xml: String, parent: IViewGroup): List<IView> {
+    return inflate(file, xml.byteInputStream(Charsets.UTF_8), parent)
+  }
+
+  override fun inflate(file: File, inputStream: InputStream, parent: ViewGroup): List<IView> {
+    startInflation(file)
+    return doInflate(file, inputStream, parent).apply { finishInflation() }
+  }
+
+  override fun inflate(file: File, inputStream: InputStream, parent: IViewGroup): List<IView> {
+    startInflation(file)
+    return doInflate(file, inputStream, parent).apply { finishInflation() }
+  }
+
   override fun close() {
     this.module = null
     this.inflationEventListener = null
@@ -110,6 +129,24 @@ open class LayoutInflaterImpl : ILayoutInflater {
 
   protected open fun doInflate(file: File, parent: IViewGroup): List<IView> {
     val (processor, module) = processXmlFile(file)
+    return doInflate(processor, parent, module)
+  }
+
+  protected open fun doInflate(
+    file: File,
+    inputStream: InputStream,
+    parent: ViewGroup
+  ): List<IView> {
+    val (processor, module) = processXmlFile(file, inputStream)
+    return doInflate(processor, parent, module)
+  }
+
+  protected open fun doInflate(
+    file: File,
+    inputStream: InputStream,
+    parent: IViewGroup
+  ): List<IView> {
+    val (processor, module) = processXmlFile(file, inputStream)
     return doInflate(processor, parent, module)
   }
 
@@ -349,6 +386,13 @@ open class LayoutInflaterImpl : ILayoutInflater {
 
   protected open fun processXmlFile(file: File): Pair<XmlProcessor, AndroidModule> {
     return com.itsaky.androidide.inflater.utils.processXmlFile(file, LAYOUT)
+  }
+
+  protected open fun processXmlFile(
+    file: File,
+    inputStream: InputStream
+  ): Pair<XmlProcessor, AndroidModule> {
+    return com.itsaky.androidide.inflater.utils.processXmlFile(file, inputStream, LAYOUT)
   }
 
   private fun onCreateUnsupportedView(

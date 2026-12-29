@@ -614,8 +614,10 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
       )
       return
     }
-    val generated = result.data!!.getStringExtra(UIDesignerActivity.RESULT_GENERATED_XML)
-    if (TextUtils.isEmpty(generated)) {
+    val data = result.data!!
+    val generated = data.getStringExtra(UIDesignerActivity.RESULT_GENERATED_XML)
+    val allowEmpty = data.getBooleanExtra(UIDesignerActivity.RESULT_ALLOW_EMPTY_XML, false)
+    if (generated == null || (!allowEmpty && TextUtils.isEmpty(generated))) {
       log.warn("UI Designer returned blank generated XML code")
       return
     }

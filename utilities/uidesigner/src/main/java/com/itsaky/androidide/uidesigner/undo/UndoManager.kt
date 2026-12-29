@@ -108,6 +108,11 @@ class UndoManager @JvmOverloads constructor(private var maxStackSize: Int = DEFA
     return redoStack.removeLastOrNull()
   }
 
+  fun clear() {
+    undoStack.clear()
+    redoStack.clear()
+  }
+
   private fun trimStacks() {
     while (undoStack.size > maxStackSize) {
       undoStack.removeFirst()

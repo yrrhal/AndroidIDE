@@ -24,6 +24,7 @@ import com.itsaky.androidide.lookup.Lookup.Key
 import com.itsaky.androidide.projects.android.AndroidModule
 import java.io.Closeable
 import java.io.File
+import java.io.InputStream
 
 /**
  * An [ILayoutInflater] converts (inflates) XML layout to Android view which can be easily rendered.
@@ -68,6 +69,42 @@ interface ILayoutInflater : Closeable {
    * @param parent The parent view.
    */
   fun inflate(file: File, parent: IViewGroup): List<IView>
+
+  /**
+   * Inflate the given raw XML string while resolving module and path metadata from [file].
+   *
+   * @param file The layout file used for module and resource metadata resolution.
+   * @param xml The XML content to inflate.
+   * @param parent The parent view.
+   */
+  fun inflate(file: File, xml: String, parent: ViewGroup): List<IView>
+
+  /**
+   * Inflate the given raw XML string while resolving module and path metadata from [file].
+   *
+   * @param file The layout file used for module and resource metadata resolution.
+   * @param xml The XML content to inflate.
+   * @param parent The parent view.
+   */
+  fun inflate(file: File, xml: String, parent: IViewGroup): List<IView>
+
+  /**
+   * Inflate the given raw XML stream while resolving module and path metadata from [file].
+   *
+   * @param file The layout file used for module and resource metadata resolution.
+   * @param inputStream The XML content stream to inflate.
+   * @param parent The parent view.
+   */
+  fun inflate(file: File, inputStream: InputStream, parent: ViewGroup): List<IView>
+
+  /**
+   * Inflate the given raw XML stream while resolving module and path metadata from [file].
+   *
+   * @param file The layout file used for module and resource metadata resolution.
+   * @param inputStream The XML content stream to inflate.
+   * @param parent The parent view.
+   */
+  fun inflate(file: File, inputStream: InputStream, parent: IViewGroup): List<IView>
 
   fun closeSilently() {
     try {

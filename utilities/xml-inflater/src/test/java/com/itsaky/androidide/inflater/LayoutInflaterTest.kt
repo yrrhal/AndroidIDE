@@ -227,6 +227,70 @@ class LayoutInflaterTest {
     }
   }
 
+  @Test
+  fun `test inflate from xml string resolves module from file without overwriting disk`() {
+    inflaterTest {
+      requiresActivity {
+        val file = layoutFile("singleView")
+        val originalOnDisk = file.readText()
+        val draftXml =
+          """
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <TextView
+                  android:id="@+id/draft_label"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Draft Preview" />
+          </LinearLayout>
+          """.trimIndent()
+
+        val parent = LinearLayout(this)
+        val inflater = ILayoutInflater.newInflater()
+        val inflated = inflater.inflate(file, draftXml, parent)
+
+        assertThat(inflated).hasSize(1)
+        val root = inflated[0] as ViewGroupImpl
+        assertThat(root.childCount).isEqualTo(1)
+        assertThat(root[0].view).isInstanceOf(TextView::class.java)
+        assertThat((root[0].view as TextView).text.toString()).isEqualTo("Draft Preview")
+        assertThat(file.readText()).isEqualTo(originalOnDisk)
+      }
+    }
+  }
+
+  @Test
+  fun `test inflate from input stream resolves module from file`() {
+    inflaterTest {
+      requiresActivity {
+        val file = layoutFile("singleView")
+        val draftXml =
+          """
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <ImageView
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content" />
+          </FrameLayout>
+          """.trimIndent()
+
+        val parent = LinearLayout(this)
+        val inflater = ILayoutInflater.newInflater()
+        val inflated = inflater.inflate(file, draftXml.byteInputStream(Charsets.UTF_8), parent)
+
+        assertThat(inflated).hasSize(1)
+        val root = inflated[0] as ViewGroupImpl
+        assertThat(root.view).isInstanceOf(FrameLayout::class.java)
+        assertThat(root.childCount).isEqualTo(1)
+        assertThat(root[0].view).isInstanceOf(ImageView::class.java)
+      }
+    }
+  }
+
   private fun layoutFile(name: String): File {
     val app = findAppModule() ?: throw IllegalStateException("GradleProject is not initialized")
     return File(app.projectDir, "src/main/res/layout/$name.xml")

@@ -117,7 +117,7 @@ internal class WorkspaceViewHierarchyHandler :
   ) {
     val frag = this.fragment ?: return
     if (frag.workspaceView.viewGroup.childCount == 0) {
-      frag.viewModel.errText = frag.getString(R.string.msg_empty_ui_layout)
+      frag.showEmptyWorkspaceState()
     }
 
     pushAction(view, group, index, false)

@@ -17,15 +17,23 @@
 
 package com.itsaky.androidide.uidesigner.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.itsaky.androidide.uidesigner.models.UiAttribute
 import com.itsaky.androidide.uidesigner.undo.UndoManager
+import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.UUID
 
-internal class WorkspaceViewModel : ViewModel() {
+internal class WorkspaceViewModel @JvmOverloads constructor(
+  private val savedStateHandle: SavedStateHandle = SavedStateHandle()
+) : ViewModel() {
   internal val _drawerOpened = MutableLiveData(false)
+  internal val _errTitle = MutableLiveData("")
   internal val _errText = MutableLiveData("")
+  internal val _errDetails = MutableLiveData<String?>(null)
   internal val _workspaceScreen = MutableLiveData(SCREEN_WORKSPACE)
   internal val _view = MutableLiveData<com.itsaky.androidide.inflater.IView>(null)
   internal val _selectedAttr = MutableLiveData<UiAttribute>(null)
@@ -33,20 +41,41 @@ internal class WorkspaceViewModel : ViewModel() {
   internal val _undoManager = MutableLiveData(UndoManager())
   internal val _currentDestination = MutableLiveData(0)
   internal val _layoutHasError = MutableLiveData(false)
-  private val _file = MutableLiveData<File>()
+  private val _file = MutableLiveData<File?>().apply {
+    savedStateHandle.get<String>(KEY_FILE_PATH)?.let { value = File(it) }
+  }
+
+  internal var isExitingCleanly: Boolean = false
 
   companion object {
+    private val log = LoggerFactory.getLogger(WorkspaceViewModel::class.java)
+
     const val SCREEN_WORKSPACE = 0
     const val SCREEN_ERROR = 1
+
+    internal const val MAX_INLINE_DRAFT_BYTES = 64 * 1024
+    internal const val DRAFT_CACHE_DIR_NAME = "uidesigner_drafts"
+
+    private const val KEY_FILE_PATH = "uidesigner.file_path"
+    private const val KEY_HAS_DRAFT = "uidesigner.has_draft"
+    private const val KEY_DRAFT_XML = "uidesigner.draft_xml"
+    private const val KEY_DRAFT_CACHE_PATH = "uidesigner.draft_cache_path"
   }
 
   val undoManager: UndoManager
     get() = this._undoManager.value!!
 
+  val hasFile: Boolean
+    get() = _file.value != null
+
+  val fileOrNull: File?
+    get() = _file.value
+
   var file: File
     get() = _file.value!!
     set(value) {
       _file.value = value
+      savedStateHandle[KEY_FILE_PATH] = value.absolutePath
     }
 
   var drawerOpened: Boolean
@@ -55,11 +84,23 @@ internal class WorkspaceViewModel : ViewModel() {
       this._drawerOpened.value = value
     }
 
+  var errTitle: String
+    get() = _errTitle.value ?: ""
+    set(value) {
+      _errTitle.value = value
+    }
+
   var errText: String
     get() = _errText.value ?: ""
     set(value) {
       _errText.value = value
       workspaceScreen = SCREEN_ERROR
+    }
+
+  var errDetails: String?
+    get() = _errDetails.value
+    set(value) {
+      _errDetails.value = value
     }
 
   var workspaceScreen: Int
@@ -97,6 +138,110 @@ internal class WorkspaceViewModel : ViewModel() {
     set(value) {
       _layoutHasError.value = value
     }
+
+  fun setWorkspaceError(
+    title: String,
+    message: String,
+    details: String? = null,
+    hasError: Boolean = true
+  ) {
+    _layoutHasError.value = hasError
+    _errTitle.value = title
+    _errDetails.value = details?.takeIf { it.isNotBlank() }
+    _errText.value = message
+    workspaceScreen = SCREEN_ERROR
+  }
+
+  fun clearError() {
+    _layoutHasError.value = false
+    _errTitle.value = ""
+    _errText.value = ""
+    _errDetails.value = null
+  }
+
+  fun resetUndoManager() {
+    _undoManager.value?.clear()
+    _undoManager.value = UndoManager()
+    _view.value = null
+    _selectedAttr.value = null
+    _addAttrMode.value = false
+  }
+
+  fun hasDraft(): Boolean {
+    return savedStateHandle.get<Boolean>(KEY_HAS_DRAFT) == true
+  }
+
+  fun saveDraftXml(context: Context, xml: String) {
+    val bytes = xml.toByteArray(Charsets.UTF_8)
+    savedStateHandle[KEY_HAS_DRAFT] = true
+
+    if (bytes.size <= MAX_INLINE_DRAFT_BYTES) {
+      deleteDraftCacheFile()
+      savedStateHandle[KEY_DRAFT_CACHE_PATH] = null
+      savedStateHandle[KEY_DRAFT_XML] = xml
+      return
+    }
+
+    try {
+      val draftDir = File(context.cacheDir, DRAFT_CACHE_DIR_NAME)
+      if (!draftDir.exists() && !draftDir.mkdirs()) {
+        log.error("Failed to create draft cache directory: {}", draftDir)
+        return
+      }
+      val existingPath = savedStateHandle.get<String>(KEY_DRAFT_CACHE_PATH)
+      val cacheFile = if (!existingPath.isNullOrBlank()) {
+        File(existingPath)
+      } else {
+        File(draftDir, "draft_${UUID.randomUUID()}.xml")
+      }
+      cacheFile.writeBytes(bytes)
+      savedStateHandle[KEY_DRAFT_CACHE_PATH] = cacheFile.absolutePath
+      savedStateHandle[KEY_DRAFT_XML] = null
+    } catch (err: Throwable) {
+      log.error("Failed to spill XML draft snapshot to private cache file", err)
+    }
+  }
+
+  fun readDraftXml(): String? {
+    if (!hasDraft()) {
+      return null
+    }
+
+    savedStateHandle.get<String>(KEY_DRAFT_XML)?.let { return it }
+
+    val cachePath = savedStateHandle.get<String>(KEY_DRAFT_CACHE_PATH) ?: return null
+    val cacheFile = File(cachePath)
+    if (!cacheFile.exists() || !cacheFile.isFile) {
+      return null
+    }
+
+    return try {
+      cacheFile.readText(Charsets.UTF_8)
+    } catch (err: Throwable) {
+      log.error("Failed to read XML draft snapshot from private cache file: {}", cacheFile, err)
+      null
+    }
+  }
+
+  fun clearDraft() {
+    deleteDraftCacheFile()
+    savedStateHandle.remove<Boolean>(KEY_HAS_DRAFT)
+    savedStateHandle.remove<String>(KEY_DRAFT_XML)
+    savedStateHandle.remove<String>(KEY_DRAFT_CACHE_PATH)
+  }
+
+  private fun deleteDraftCacheFile() {
+    val cachePath = savedStateHandle.get<String>(KEY_DRAFT_CACHE_PATH) ?: return
+    val cacheFile = File(cachePath)
+    if (cacheFile.exists() && !cacheFile.delete()) {
+      log.warn("Unable to delete XML draft cache file: {}", cacheFile)
+    }
+  }
+
+  override fun onCleared() {
+    super.onCleared()
+    deleteDraftCacheFile()
+  }
 
   fun notifyAttrUpdated() {
     val attr = this.selectedAttr ?: return
