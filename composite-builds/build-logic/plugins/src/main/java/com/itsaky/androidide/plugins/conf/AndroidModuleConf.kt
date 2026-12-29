@@ -94,6 +94,8 @@ fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModu
             "about.properties",
             "about.ini",
             "modeling32.png",
+            "kotlin/*.kotlin_builtins",
+            "kotlin/**/*.kotlin_builtins",
           )
         )
       }
