@@ -47,8 +47,8 @@ class FindInProjectAction() : EditorActivityAction() {
         return
       }
 
-    val project = IProjectManager.getInstance().getWorkspace()
-    if (project == null || project.getSubProjects().isEmpty()) {
+    val projectDir = runCatching { IProjectManager.getInstance().projectDir }.getOrNull()
+    if (projectDir == null || !projectDir.exists() || !projectDir.isDirectory) {
       markInvisible()
       return
     }
@@ -59,11 +59,6 @@ class FindInProjectAction() : EditorActivityAction() {
 
   override suspend fun execAction(data: ActionData): Boolean {
     val context = data.getActivity() ?: return false
-    val dialog = context.findInProjectDialog
-
-    return run {
-      dialog.show()
-      true
-    }
+    return context.showFindInProjectDialog(replaceMode = false)
   }
 }

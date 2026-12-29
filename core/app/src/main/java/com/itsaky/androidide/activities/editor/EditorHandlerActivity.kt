@@ -535,11 +535,33 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override fun getEditorForFile(file: File): CodeEditorView? {
+    val targetCanonical = runCatching { file.canonicalFile }.getOrDefault(file)
     for (i in 0 until editorViewModel.getOpenedFileCount()) {
       val editor = content.editorContainer.getChildAt(i) as? CodeEditorView
-      if (file == editor?.file) return editor
+      val editorFile = editor?.file ?: continue
+      if (
+        file == editorFile ||
+          targetCanonical == runCatching { editorFile.canonicalFile }.getOrDefault(editorFile)
+      ) {
+        return editor
+      }
     }
     return null
+  }
+
+  override fun getOpenEditorForFile(file: File): CodeEditorView? {
+    return getEditorForFile(file)
+  }
+
+  override fun getOpenFileContentsSnapshot(): Map<File, String> {
+    val snapshot = HashMap<File, String>()
+    for (i in 0 until editorViewModel.getOpenedFileCount()) {
+      val editorView = content.editorContainer.getChildAt(i) as? CodeEditorView ?: continue
+      val file = editorView.file ?: continue
+      val text = editorView.editor?.text?.toString() ?: continue
+      snapshot[runCatching { file.canonicalFile }.getOrDefault(file)] = text
+    }
+    return snapshot
   }
 
   override fun findIndexOfEditorByFile(file: File?): Int {

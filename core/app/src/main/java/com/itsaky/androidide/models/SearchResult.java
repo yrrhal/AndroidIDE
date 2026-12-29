@@ -23,11 +23,31 @@ public class SearchResult extends Range {
   public File file;
   public String line;
   public String match;
+  public int startOffset = -1;
+  public int endOffset = -1;
+  public String replacement;
+  public String previewLine;
 
   public SearchResult(Range src, File file, String line, String match) {
+    this(src, file, line, match, -1, -1, null, null);
+  }
+
+  public SearchResult(
+      Range src,
+      File file,
+      String line,
+      String match,
+      int startOffset,
+      int endOffset,
+      String replacement,
+      String previewLine) {
     super(src.getStart(), src.getEnd());
     this.file = file;
     this.line = line;
     this.match = match;
+    this.startOffset = startOffset;
+    this.endOffset = endOffset;
+    this.replacement = replacement;
+    this.previewLine = previewLine;
   }
 }
