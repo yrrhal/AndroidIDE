@@ -5,6 +5,7 @@ import com.android.aapt.Resources
 import com.android.aaptcompiler.AaptResourceType.RAW
 import com.itsaky.androidide.layoutlib.resources.ResourceVisibility
 import com.google.common.truth.Truth.assertThat
+import jaxp.xml.stream.XMLStreamException
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -1360,6 +1361,32 @@ class TableExtractorTest {
       assertThat(result).isFalse()
       assertThat(mockLogger.errors).hasSize(1)
       assertThat(mockLogger.errors.single().first).contains("<macro> is missing the 'name' attribute.")
+  }
+
+  @Test
+  fun testRejectsDtdEntityExpansion() {
+      val input = """$XML_PREAMBLE
+      <!DOCTYPE resources [
+        <!ENTITY marker "INERT_ENTITY_TEST">
+      ]>
+      <resources>
+        <string name="test">&marker;</string>
+      </resources>
+      """.trimIndent()
+
+      val mockLogger = BlameLoggerTest.MockLogger()
+      val extractor = TableExtractor(
+          table,
+          Source("test.xml"),
+          ConfigDescription(),
+          TableExtractorOptions(),
+          getMockBlameLogger(mockLogger)
+      )
+
+      assertThrows(XMLStreamException::class.java) {
+          extractor.extract(input.byteInputStream())
+      }
+      assertThat(getValue("string/test")).isNull()
   }
 
 }

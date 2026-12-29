@@ -21,13 +21,14 @@
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
   android:layout_marginTop="16dp"
-  android:layout_marginBottom="4dp">
+  android:layout_marginBottom="4dp"
+  android:minHeight="@dimen/min_touch_target_size">
 
   <androidx.appcompat.widget.AppCompatImageView
     android:id="@+id/chevron"
     android:layout_width="20dp"
     android:layout_height="20dp"
-    android:layout_marginTop="4dp"
+    android:layout_marginTop="14dp"
     android:layout_marginBottom="4dp"
     app:layout_constraintEnd_toStartOf="@id/name"
     app:layout_constraintStart_toStartOf="parent"
@@ -52,7 +53,7 @@
     layout="@layout/layout_divider_horizontal"
     android:layout_width="0dp"
     android:layout_height="1dp"
-    android:layout_marginTop="8dp"
+    android:layout_marginTop="13dp"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@+id/name" />

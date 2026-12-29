@@ -17,6 +17,7 @@
 
 package com.itsaky.androidide.services.log
 
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -50,8 +51,23 @@ internal class LogSendersRegistry {
     return this.idToPck[senderId]?.let(senders::get)
   }
 
+  fun isValidSender(senderId: String, token: String): Boolean {
+    if (token.isEmpty()) {
+      return false
+    }
+
+    val registered = getById(senderId) ?: return false
+    return MessageDigest.isEqual(
+      registered.token.toByteArray(Charsets.UTF_8),
+      token.toByteArray(Charsets.UTF_8)
+    )
+  }
+
   fun put(sender: CachingLogSender) {
-    this.senders[sender.packageName] = sender
+    val previous = this.senders.put(sender.packageName, sender)
+    if (previous != null && previous.id != sender.id) {
+      this.idToPck.remove(previous.id)
+    }
     this.idToPck[sender.id] = sender.packageName
   }
 
