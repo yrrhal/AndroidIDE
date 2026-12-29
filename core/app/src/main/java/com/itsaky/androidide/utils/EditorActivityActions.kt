@@ -25,6 +25,7 @@ import com.itsaky.androidide.actions.build.DebugAppAction
 import com.itsaky.androidide.actions.build.ProjectSyncAction
 import com.itsaky.androidide.actions.build.QuickRunWithCancellationAction
 import com.itsaky.androidide.actions.build.RunTasksAction
+import com.itsaky.androidide.actions.build.ToggleOfflineModeAction
 import com.itsaky.androidide.actions.editor.CopyAction
 import com.itsaky.androidide.actions.editor.CutAction
 import com.itsaky.androidide.actions.editor.ExpandSelectionAction
@@ -77,6 +78,7 @@ class EditorActivityActions {
       registry.registerAction(QuickOpenFileAction(context, order++))
       registry.registerAction(FindActionMenu(context, order++))
       registry.registerAction(ProjectSyncAction(context, order++))
+      registry.registerAction(ToggleOfflineModeAction(context, order++))
       registry.registerAction(ReloadColorSchemesAction(context, order++))
       registry.registerAction(DisconnectLogSendersAction(context, order++))
       registry.registerAction(LaunchAppAction(context, order++))

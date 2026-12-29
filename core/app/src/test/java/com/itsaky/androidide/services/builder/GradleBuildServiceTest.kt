@@ -23,8 +23,11 @@ import android.content.Intent
 import android.os.Build
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.lookup.Lookup
+import com.itsaky.androidide.preferences.internal.BuildPreferences
+import com.itsaky.androidide.preferences.internal.DevOpsPreferences
 import com.itsaky.androidide.projects.builder.BuildService
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.services.ToolingServerNotStartedException
 import com.itsaky.androidide.tooling.api.ForwardingToolingApiClient
 import com.itsaky.androidide.tooling.api.IProject
@@ -38,11 +41,21 @@ import com.itsaky.androidide.tooling.api.messages.result.InitializeResult
 import com.itsaky.androidide.tooling.api.messages.result.TaskExecutionResult
 import com.itsaky.androidide.tooling.api.models.ToolingServerMetadata
 import com.itsaky.androidide.tooling.events.ProgressEvent
+import com.itsaky.androidide.utils.ConnectionInfo
 import com.itsaky.androidide.utils.Environment
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.mockk.verify
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -55,30 +68,27 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
 class GradleBuildServiceTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var controller: ServiceController<GradleBuildService>
   private lateinit var service: GradleBuildService
   private var previousTmpDir: File? = null
+  private var previousInitScript: File? = null
+  private var previousAapt2: File? = null
 
   @Before
   fun setUp() {
     previousTmpDir = Environment.TMP_DIR
+    previousInitScript = Environment.INIT_SCRIPT
+    previousAapt2 = Environment.AAPT2
     Environment.TMP_DIR = tempFolder.newFolder("tmp")
+    Environment.INIT_SCRIPT = tempFolder.newFile("init.gradle")
+    Environment.AAPT2 = tempFolder.newFile("aapt2")
     controller = Robolectric.buildService(GradleBuildService::class.java).create()
     service = controller.get()
   }
@@ -89,6 +99,8 @@ class GradleBuildServiceTest {
       controller.destroy()
     } finally {
       previousTmpDir?.let { Environment.TMP_DIR = it }
+      previousInitScript?.let { Environment.INIT_SCRIPT = it }
+      previousAapt2?.let { Environment.AAPT2 = it }
       Lookup.getDefault().unregister(BuildService.KEY_BUILD_SERVICE)
       Lookup.getDefault().unregister(BuildService.KEY_PROJECT_PROXY)
       unmockkAll()
@@ -129,20 +141,18 @@ class GradleBuildServiceTest {
 
   @Test
   fun `build operations fail with ToolingServerNotStartedException before server starts`() {
-    assertThrows(ToolingServerNotStartedException::class.java) {
-      service.metadata()
-    }
-    assertThrows(ToolingServerNotStartedException::class.java) {
-      service.cancelCurrentBuild()
-    }
+    assertThrows(ToolingServerNotStartedException::class.java) { service.metadata() }
+    assertThrows(ToolingServerNotStartedException::class.java) { service.cancelCurrentBuild() }
 
     val executeFuture = service.executeTasks(":app:assembleDebug")
     assertThat(executeFuture.isCompletedExceptionally).isTrue()
     val executeError = runCatching { executeFuture.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
     assertThat(executeError).isInstanceOf(ExecutionException::class.java)
-    assertThat(unwrapCause(executeError!!)).isInstanceOf(ToolingServerNotStartedException::class.java)
+    assertThat(unwrapCause(executeError!!))
+      .isInstanceOf(ToolingServerNotStartedException::class.java)
 
-    val initFuture = service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
+    val initFuture =
+      service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
     assertThat(initFuture.isCompletedExceptionally).isTrue()
     val initError = runCatching { initFuture.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
     assertThat(initError).isInstanceOf(ExecutionException::class.java)
@@ -159,7 +169,8 @@ class GradleBuildServiceTest {
     val taskFuture = CompletableFuture<TaskExecutionResult>()
 
     every { mockServer.metadata() } returns CompletableFuture.completedFuture(metadata)
-    every { mockServer.cancelCurrentBuild() } returns CompletableFuture.completedFuture(cancelResult)
+    every { mockServer.cancelCurrentBuild() } returns
+      CompletableFuture.completedFuture(cancelResult)
     every { mockServer.initialize(any()) } returns CompletableFuture.completedFuture(initResult)
     every { mockServer.executeTasks(any()) } returns taskFuture
     every { mockServer.shutdown() } returns CompletableFuture.completedFuture(null)
@@ -169,9 +180,11 @@ class GradleBuildServiceTest {
     assertThat(service.metadata().get(5, TimeUnit.SECONDS)).isEqualTo(metadata)
     assertThat(service.cancelCurrentBuild().get(5, TimeUnit.SECONDS)).isEqualTo(cancelResult)
     assertThat(
-      service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
-        .get(5, TimeUnit.SECONDS)
-    ).isEqualTo(initResult)
+        service
+          .initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
+          .get(5, TimeUnit.SECONDS)
+      )
+      .isEqualTo(initResult)
     assertThat(service.isBuildInProgress).isFalse()
 
     // Execute tasks and complete future cleanly
@@ -270,12 +283,14 @@ class GradleBuildServiceTest {
     val server = mockk<IToolingApiServer>(relaxed = true)
     val projectProxy = mockk<IProject>(relaxed = true)
 
-    val failedTaskFuture = CompletableFuture<TaskExecutionResult>().apply {
-      completeExceptionally(IllegalStateException("remote task failure"))
-    }
-    val failedInitFuture = CompletableFuture<InitializeResult>().apply {
-      completeExceptionally(IllegalStateException("remote init failure"))
-    }
+    val failedTaskFuture =
+      CompletableFuture<TaskExecutionResult>().apply {
+        completeExceptionally(IllegalStateException("remote task failure"))
+      }
+    val failedInitFuture =
+      CompletableFuture<InitializeResult>().apply {
+        completeExceptionally(IllegalStateException("remote init failure"))
+      }
     every { server.executeTasks(any()) } returns failedTaskFuture
     every { server.initialize(any()) } returns failedInitFuture
 
@@ -303,19 +318,21 @@ class GradleBuildServiceTest {
 
     service.envProvider = { emptyMap() }
     service.toolingServerRunnerFactory = { listener, observer ->
-      val wrappedObserver = object : ToolingServerRunner.Observer by observer {
-        override fun onServerExited(exitCode: Int) {
-          observer.onServerExited(exitCode)
-          exitCount.incrementAndGet()
-          exitedLatch.countDown()
+      val wrappedObserver =
+        object : ToolingServerRunner.Observer by observer {
+          override fun onServerExited(exitCode: Int) {
+            observer.onServerExited(exitCode)
+            exitCount.incrementAndGet()
+            exitedLatch.countDown()
+          }
         }
-      }
       val runnerIndex = spawnedProcesses.size
       ToolingServerRunner(listener, wrappedObserver) { _ ->
-        val proc = ProcessBuilder("sleep", "60").start()
-        spawnedProcesses.add(proc)
-        proc
-      }.also { runnerRef[runnerIndex] = it }
+          val proc = ProcessBuilder("sleep", "60").start()
+          spawnedProcesses.add(proc)
+          proc
+        }
+        .also { runnerRef[runnerIndex] = it }
     }
 
     try {
@@ -339,7 +356,7 @@ class GradleBuildServiceTest {
       service.onListenerStarted(
         mockServer,
         mockk(relaxed = true),
-        ByteArrayInputStream(ByteArray(0))
+        ByteArrayInputStream(ByteArray(0)),
       )
       val inFlightBuild = service.executeTasks(":app:assembleDebug")
       assertThat(service.isBuildInProgress).isTrue()
@@ -357,7 +374,8 @@ class GradleBuildServiceTest {
 
       val inFlightError = runCatching { inFlightBuild.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
       assertThat(inFlightError).isInstanceOf(ExecutionException::class.java)
-      assertThat(unwrapCause(inFlightError!!)).isInstanceOf(ToolingServerNotStartedException::class.java)
+      assertThat(unwrapCause(inFlightError!!))
+        .isInstanceOf(ToolingServerNotStartedException::class.java)
 
       // Restarting launches a fresh process with a new PID
       val secondStartedLatch = CountDownLatch(1)
@@ -378,10 +396,136 @@ class GradleBuildServiceTest {
     }
   }
 
+  @Test
+  fun `getBuildArguments appends --offline and notifies listener when offline with auto-offline enabled`() {
+    mockBuildPreferences(offline = false, autoOffline = true)
+    service.connectionInfoProvider = { ConnectionInfo.UNKNOWN }
+    val listener = mockk<GradleBuildService.EventListener>(relaxed = true)
+    service.setEventListener(listener)
+
+    val args = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+    shadowOf(service.mainLooper).idle()
+
+    assertThat(args).contains("--offline")
+    assertThat(service.lastBuildUsedOffline).isTrue()
+    assertThat(service.lastBuildAutoOffline).isTrue()
+    val expectedNotice = service.getString(R.string.msg_auto_offline_enabled)
+    verify(exactly = 1) { listener.onOutput(expectedNotice) }
+    verify(exactly = 1) { listener.onAutoOfflineModeActivated(expectedNotice) }
+  }
+
+  @Test
+  fun `getBuildArguments omits --offline when forced online even when disconnected or UNKNOWN`() {
+    mockBuildPreferences(offline = false, autoOffline = false)
+    service.connectionInfoProvider = { ConnectionInfo.UNKNOWN }
+    val listener = mockk<GradleBuildService.EventListener>(relaxed = true)
+    service.setEventListener(listener)
+
+    val args = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+    shadowOf(service.mainLooper).idle()
+
+    assertThat(args).doesNotContain("--offline")
+    assertThat(service.lastBuildUsedOffline).isFalse()
+    assertThat(service.lastBuildAutoOffline).isFalse()
+    verify(exactly = 0) { listener.onOutput(any()) }
+    verify(exactly = 0) { listener.onAutoOfflineModeActivated(any()) }
+  }
+
+  @Test
+  fun `getBuildArguments appends --offline when manual offline mode is enabled even when online`() {
+    mockBuildPreferences(offline = true, autoOffline = false)
+    service.connectionInfoProvider = {
+      ConnectionInfo(
+        isConnected = true,
+        isCellularTransport = false,
+        isMeteredConnection = false,
+        isBackgroundDataRestricted = false,
+      )
+    }
+    val listener = mockk<GradleBuildService.EventListener>(relaxed = true)
+    service.setEventListener(listener)
+
+    val args = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+    shadowOf(service.mainLooper).idle()
+
+    assertThat(args).contains("--offline")
+    assertThat(service.lastBuildUsedOffline).isTrue()
+    assertThat(service.lastBuildAutoOffline).isFalse()
+    verify(exactly = 0) { listener.onAutoOfflineModeActivated(any()) }
+  }
+
+  @Test
+  fun `getBuildArguments omits --offline when online with auto-offline enabled`() {
+    mockBuildPreferences(offline = false, autoOffline = true)
+    service.connectionInfoProvider = {
+      ConnectionInfo(
+        isConnected = true,
+        isCellularTransport = false,
+        isMeteredConnection = false,
+        isBackgroundDataRestricted = false,
+      )
+    }
+    val listener = mockk<GradleBuildService.EventListener>(relaxed = true)
+    service.setEventListener(listener)
+
+    val args = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+    shadowOf(service.mainLooper).idle()
+
+    assertThat(args).doesNotContain("--offline")
+    assertThat(service.lastBuildUsedOffline).isFalse()
+    assertThat(service.lastBuildAutoOffline).isFalse()
+    verify(exactly = 0) { listener.onAutoOfflineModeActivated(any()) }
+  }
+
+  @Test
+  fun `auto-offline notice queued before prepareBuild is flushed after prepareBuild`() {
+    mockBuildPreferences(offline = false, autoOffline = true)
+    service.connectionInfoProvider = { ConnectionInfo.UNKNOWN }
+    val listener = mockk<GradleBuildService.EventListener>(relaxed = true)
+    service.setEventListener(listener)
+
+    val server = mockk<IToolingApiServer>(relaxed = true)
+    val taskFuture = CompletableFuture<TaskExecutionResult>()
+    every { server.executeTasks(any()) } returns taskFuture
+    service.onListenerStarted(server, mockk(relaxed = true), ByteArrayInputStream(ByteArray(0)))
+
+    service.executeTasks(":app:assembleDebug")
+
+    // Simulate executeTasks() order: getBuildArguments() runs before prepareBuild()
+    val args = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+    shadowOf(service.mainLooper).idle()
+    assertThat(args).contains("--offline")
+    verify(exactly = 0) { listener.onAutoOfflineModeActivated(any()) }
+
+    val buildInfo = BuildInfo(listOf(":app:assembleDebug"))
+    service.prepareBuild(buildInfo)
+    shadowOf(service.mainLooper).idle()
+
+    val expectedNotice = service.getString(R.string.msg_auto_offline_enabled)
+    verify(exactly = 1) { listener.prepareBuild(buildInfo) }
+    verify(exactly = 1) { listener.onOutput(expectedNotice) }
+    verify(exactly = 1) { listener.onAutoOfflineModeActivated(expectedNotice) }
+
+    taskFuture.complete(TaskExecutionResult.SUCCESS)
+  }
+
+  private fun mockBuildPreferences(offline: Boolean, autoOffline: Boolean) {
+    mockkObject(BuildPreferences, DevOpsPreferences)
+    every { DevOpsPreferences.logsenderEnabled } returns false
+    every { BuildPreferences.isStacktraceEnabled } returns false
+    every { BuildPreferences.isInfoEnabled } returns false
+    every { BuildPreferences.isDebugEnabled } returns false
+    every { BuildPreferences.isScanEnabled } returns false
+    every { BuildPreferences.isWarningModeAllEnabled } returns false
+    every { BuildPreferences.isBuildCacheEnabled } returns false
+    every { BuildPreferences.isOfflineEnabled } returns offline
+    every { BuildPreferences.isAutoOfflineEnabled } returns autoOffline
+  }
+
   private fun unwrapCause(error: Throwable): Throwable {
     var current = error
-    while (current.cause != null &&
-      (current is ExecutionException || current is CompletionException)
+    while (
+      current.cause != null && (current is ExecutionException || current is CompletionException)
     ) {
       current = current.cause!!
     }

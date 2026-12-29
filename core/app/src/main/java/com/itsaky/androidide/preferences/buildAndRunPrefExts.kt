@@ -24,12 +24,14 @@ import com.google.android.material.textfield.TextInputLayout
 import com.itsaky.androidide.R
 import com.itsaky.androidide.app.configuration.IJdkDistributionProvider
 import com.itsaky.androidide.models.JdkDistribution
+import com.itsaky.androidide.preferences.internal.BuildPreferences.AUTO_OFFLINE_MODE
 import com.itsaky.androidide.preferences.internal.BuildPreferences.CUSTOM_GRADLE_INSTALLATION
 import com.itsaky.androidide.preferences.internal.BuildPreferences.GRADLE_CLEAR_CACHE
 import com.itsaky.androidide.preferences.internal.BuildPreferences.GRADLE_COMMANDS
 import com.itsaky.androidide.preferences.internal.BuildPreferences.LAUNCH_APP_AFTER_INSTALL
 import com.itsaky.androidide.preferences.internal.BuildPreferences.PREF_JAVA_HOME
 import com.itsaky.androidide.preferences.internal.BuildPreferences.gradleInstallationDir
+import com.itsaky.androidide.preferences.internal.BuildPreferences.isAutoOfflineEnabled
 import com.itsaky.androidide.preferences.internal.BuildPreferences.isBuildCacheEnabled
 import com.itsaky.androidide.preferences.internal.BuildPreferences.isDebugEnabled
 import com.itsaky.androidide.preferences.internal.BuildPreferences.isInfoEnabled
@@ -45,9 +47,10 @@ import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.utils.Environment.GRADLE_USER_HOME
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
-import kotlinx.parcelize.Parcelize
+import com.itsaky.androidide.utils.getConnectionInfo
 import java.io.File
 import kotlin.reflect.KMutableProperty0
+import kotlinx.parcelize.Parcelize
 
 @Parcelize
 class BuildAndRunPreferences(
@@ -72,11 +75,21 @@ private class GradleOptions(
 
   init {
     addPreference(GradleCommands())
+    addPreference(AutoOfflineMode())
     addPreference(GradleDistrubution())
     addPreference(GradleJDKVersionPreference())
     addPreference(GradleClearCache())
   }
 }
+
+@Parcelize
+private class AutoOfflineMode(
+  override val key: String = AUTO_OFFLINE_MODE,
+  override val title: Int = string.idepref_build_autoOffline_title,
+  override val summary: Int? = string.idepref_build_autoOffline_summary,
+  override val icon: Int? = drawable.ic_offline_auto,
+) :
+  SwitchPreference(setValue = ::isAutoOfflineEnabled::set, getValue = ::isAutoOfflineEnabled::get)
 
 @Parcelize
 private class GradleCommands(
@@ -130,11 +143,18 @@ private class GradleClearCache(
   override val title: Int = string.idepref_build_clearCache_title,
   override val summary: Int? = string.idepref_build_clearCache_summary,
   override val icon: Int? = drawable.ic_delete,
-  override val dialogMessage: Int? = string.msg_clear_cache
+  override val dialogMessage: Int? = string.msg_clear_cache,
 ) : DialogPreference() {
 
   override fun onConfigureDialog(preference: Preference, dialog: MaterialAlertDialogBuilder) {
     super.onConfigureDialog(preference, dialog)
+    val context = preference.context
+    val isOffline = isOfflineEnabled || !getConnectionInfo(context).isConnected
+    if (isOffline) {
+      dialog.setMessage(
+        "${context.getString(string.msg_clear_cache)}\n\n${context.getString(string.msg_clear_cache_offline_warning)}"
+      )
+    }
     dialog.setPositiveButton(string.yes) { dlg, _ ->
       dlg.dismiss()
       executeAsync(callable = this::deleteCaches) {
@@ -161,7 +181,7 @@ private class GradleClearCache(
 private class RunOptions(
   override val key: String = "ide.build.runOptions",
   override val title: Int = R.string.title_run_options,
-  override val children: List<IPreference> = mutableListOf()
+  override val children: List<IPreference> = mutableListOf(),
 ) : IPreferenceGroup() {
 
   init {
@@ -174,9 +194,12 @@ private class LaunchAppAfterInstall(
   override val key: String = LAUNCH_APP_AFTER_INSTALL,
   override val title: Int = R.string.idepref_launchAppAfterInstall_title,
   override val summary: Int? = R.string.idepref_launchAppAfterInstall_summary,
-  override val icon: Int? = drawable.ic_open_external
+  override val icon: Int? = drawable.ic_open_external,
 ) :
-  SwitchPreference(setValue = ::launchAppAfterInstall::set, getValue = ::launchAppAfterInstall::get)
+  SwitchPreference(
+    setValue = ::launchAppAfterInstall::set,
+    getValue = ::launchAppAfterInstall::get,
+  )
 
 @Parcelize
 class GradleJDKVersionPreference(
@@ -187,19 +210,17 @@ class GradleJDKVersionPreference(
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
     val distributions = IJdkDistributionProvider.getInstance().installedDistributions
-    check(distributions.isNotEmpty()) {
-      "No JDK installations are available."
-    }
+    check(distributions.isNotEmpty()) { "No JDK installations are available." }
 
-    return distributions.map { dist ->
-      PreferenceChoices.Entry(dist.javaVersion, javaHome == dist.javaHome, dist)
-    }.toTypedArray()
+    return distributions
+      .map { dist -> PreferenceChoices.Entry(dist.javaVersion, javaHome == dist.javaHome, dist) }
+      .toTypedArray()
   }
 
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
     super.onChoiceConfirmed(preference, entry, position)
     javaHome = (entry?.data as? JdkDistribution?)?.javaHome ?: ""
@@ -207,15 +228,12 @@ class GradleJDKVersionPreference(
   }
 
   override fun onCreatePreference(context: Context): Preference {
-    return super.onCreatePreference(context).also { preference ->
-      updatePreference(preference)
-    }
+    return super.onCreatePreference(context).also { preference -> updatePreference(preference) }
   }
 
   override fun getSummary(preference: Preference): CharSequence {
     val jdkDistProvider = IJdkDistributionProvider.getInstance()
-    val javaVersion = jdkDistProvider.forJavaHome(javaHome)?.javaVersion
-      ?: "<unknown>"
+    val javaVersion = jdkDistProvider.forJavaHome(javaHome)?.javaVersion ?: "<unknown>"
 
     return preference.context.getString(R.string.idepref_jdkVersion_summary, javaVersion)
   }

@@ -621,4 +621,21 @@
   <string name="debugger_err_wireless_adb_not_paired">Wireless Debugging is not paired or connected. Enable Developer Options &gt; Wireless debugging on Android 11+ and pair this device in the Debugger tab.</string>
   <string name="debugger_err_adb_unavailable">ADB binary or local ADB server is unavailable. Install android-tools in Terminal or start a local ADB server on port 5037.</string>
   <string name="debugger_btn_open_wireless_adb">Pair Wireless ADB</string>
+
+  <!-- Offline mode & auto-detection -->
+  <string name="idepref_build_autoOffline_title">Automatic offline mode</string>
+  <string name="idepref_build_autoOffline_summary">Automatically pass --offline to Gradle when no validated internet connection is detected</string>
+  <string name="msg_auto_offline_enabled">No internet connection detected. Running Gradle in offline mode (--offline).</string>
+  <string name="status_offline_mode_auto">Offline mode (auto)</string>
+  <string name="title_offline_mode_auto">Offline mode: Auto</string>
+  <string name="title_offline_mode_forced_offline">Offline mode: Forced offline</string>
+  <string name="title_offline_mode_forced_online">Offline mode: Forced online</string>
+  <string name="msg_offline_mode_set_auto">Offline mode set to Auto (uses --offline when disconnected)</string>
+  <string name="msg_offline_mode_set_forced_offline">Offline mode set to Forced offline (--offline enabled)</string>
+  <string name="msg_offline_mode_set_forced_online">Offline mode set to Forced online (--offline disabled)</string>
+  <string name="status_project_init_failed_offline">Project initialization failed (offline)</string>
+  <string name="msg_project_init_failed_offline_cache">Project sync failed in offline mode. Required dependencies are missing from the local Gradle cache; connect to the internet and sync again.</string>
+  <string name="msg_project_init_failed_offline_retry">Project sync failed while offline because --offline is disabled. Retry in offline mode?</string>
+  <string name="action_retry_offline">Retry offline</string>
+  <string name="msg_clear_cache_offline_warning">Warning: Your device is offline or offline mode is active. Clearing Gradle caches will break offline builds until internet access returns.</string>
 </resources>

@@ -17,9 +17,7 @@
 
 package com.itsaky.androidide.preferences.internal
 
-/**
- * @author Akash Yadav
- */
+/** @author Akash Yadav */
 @Suppress("MemberVisibilityCanBePrivate")
 object BuildPreferences {
 
@@ -30,12 +28,28 @@ object BuildPreferences {
   const val WARNING_MODE = "idepref_gradleCmd_warningMode"
   const val BUILD_CACHE = "idepref_gradleCmd_buildCache"
   const val OFFLINE_MODE = "idepref_gradleCmd_offlineMode"
+  const val AUTO_OFFLINE_MODE = "idepref_gradleCmd_autoOfflineMode"
 
   const val GRADLE_COMMANDS = "idepref_build_gradleCommands"
   const val GRADLE_CLEAR_CACHE = "idepref_build_gradleClearCache"
   const val CUSTOM_GRADLE_INSTALLATION = "idepref_build_customGradleInstallation"
   const val LAUNCH_APP_AFTER_INSTALL = "ide.build.run.launchAppAfterInstall"
   const val PREF_JAVA_HOME = "ide.build.javaHome"
+
+  /**
+   * Effective Gradle offline mode policy derived from [isOfflineEnabled] and
+   * [isAutoOfflineEnabled].
+   */
+  enum class OfflineMode {
+    /** Automatically pass `--offline` when no validated internet connection is detected. */
+    AUTO,
+
+    /** Always pass `--offline` regardless of network connectivity. */
+    OFFLINE,
+
+    /** Never pass `--offline` automatically, even when the device appears disconnected. */
+    ONLINE,
+  }
 
   /** Switch for Gradle `--debug` option. */
   var isDebugEnabled: Boolean
@@ -72,6 +86,55 @@ object BuildPreferences {
       prefManager.putBoolean(OFFLINE_MODE, enabled)
     }
 
+  /**
+   * Switch for automatic Gradle `--offline` fallback when no validated internet connection is
+   * detected. Defaults to enabled.
+   */
+  var isAutoOfflineEnabled: Boolean
+    get() = prefManager.getBoolean(AUTO_OFFLINE_MODE, true)
+    set(enabled) {
+      prefManager.putBoolean(AUTO_OFFLINE_MODE, enabled)
+    }
+
+  /** Derived offline mode combining [isOfflineEnabled] and [isAutoOfflineEnabled]. */
+  var offlineMode: OfflineMode
+    get() =
+      when {
+        isOfflineEnabled -> OfflineMode.OFFLINE
+        isAutoOfflineEnabled -> OfflineMode.AUTO
+        else -> OfflineMode.ONLINE
+      }
+    set(mode) {
+      when (mode) {
+        OfflineMode.AUTO -> {
+          isOfflineEnabled = false
+          isAutoOfflineEnabled = true
+        }
+        OfflineMode.OFFLINE -> {
+          isOfflineEnabled = true
+        }
+        OfflineMode.ONLINE -> {
+          isOfflineEnabled = false
+          isAutoOfflineEnabled = false
+        }
+      }
+    }
+
+  /**
+   * Cycles [offlineMode] in order: [OfflineMode.AUTO] -> [OfflineMode.OFFLINE] ->
+   * [OfflineMode.ONLINE] -> [OfflineMode.AUTO].
+   */
+  fun cycleOfflineMode(): OfflineMode {
+    val next =
+      when (offlineMode) {
+        OfflineMode.AUTO -> OfflineMode.OFFLINE
+        OfflineMode.OFFLINE -> OfflineMode.ONLINE
+        OfflineMode.ONLINE -> OfflineMode.AUTO
+      }
+    offlineMode = next
+    return next
+  }
+
   /** Switch for Gradle `--stacktrace` option. */
   var isStacktraceEnabled: Boolean
     get() = prefManager.getBoolean(STACKTRACE)
@@ -93,18 +156,14 @@ object BuildPreferences {
       prefManager.putString(CUSTOM_GRADLE_INSTALLATION, value)
     }
 
-  /**
-   * Whether the app should be launched automatically after installation (after build).
-   */
+  /** Whether the app should be launched automatically after installation (after build). */
   var launchAppAfterInstall: Boolean
     get() = prefManager.getBoolean(LAUNCH_APP_AFTER_INSTALL, false)
     set(value) {
       prefManager.putBoolean(LAUNCH_APP_AFTER_INSTALL, value)
     }
 
-  /**
-   * The selected Java installation.
-   */
+  /** The selected Java installation. */
   var javaHome: String
     get() = prefManager.getString(PREF_JAVA_HOME, "")
     set(value) {
