@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.Collections
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -126,6 +127,10 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    */
   val isApplication: Boolean
     get() = this.projectType == ProjectType.APPLICATION
+
+  @Volatile
+  private var cachedDependencyResourceTables: Set<IResourceTable>? = null
+  private val dependencyResourceTablesLock = Any()
 
   companion object {
 
@@ -327,6 +332,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    * the corresponding resource directories.
    */
   suspend fun readResources() {
+    invalidateDependencyResourceTables()
     // Read resources in parallel
     withStopWatch("Read resources for module : $path") {
       val resourceReaderScope = CoroutineScope(
@@ -434,26 +440,60 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     return set
   }
 
+  /**
+   * Invalidates the cached dependency resource tables so they will be recomputed on the next
+   * call to [getDependencyResourceTables].
+   */
+  fun invalidateDependencyResourceTables() {
+    synchronized(dependencyResourceTablesLock) {
+      cachedDependencyResourceTables = null
+    }
+  }
+
   /** Get the resource tables for external dependencies (not local module project dependencies). */
   fun getDependencyResourceTables(): Set<IResourceTable> {
-    return mutableSetOf<IResourceTable>().also {
-      var deps: Int
-      it.addAll(libraryMap.values.filter { library ->
-        library.type == ANDROID_LIBRARY && library.androidLibraryData!!.resFolder.exists() && library.findPackageName() != UNKNOWN_PACKAGE
-      }.also { libs -> deps = libs.size }.mapNotNull { library ->
-        ResourceTableRegistry.getInstance().let { registry ->
-          registry.isLoggingEnabled = false
+    cachedDependencyResourceTables?.let { return it }
+
+    return synchronized(dependencyResourceTablesLock) {
+      cachedDependencyResourceTables?.let { return@synchronized it }
+
+      buildDependencyResourceTables().also {
+        cachedDependencyResourceTables = it
+      }
+    }
+  }
+
+  private fun buildDependencyResourceTables(): Set<IResourceTable> {
+    val validLibraries = libraryMap.values.filter { library ->
+      library.type == ANDROID_LIBRARY &&
+        library.androidLibraryData!!.resFolder.exists() &&
+        library.findPackageName() != UNKNOWN_PACKAGE
+    }
+
+    val tables = linkedSetOf<IResourceTable>()
+    if (validLibraries.isNotEmpty()) {
+      val registry = ResourceTableRegistry.getInstance()
+      val prevLogging = registry.isLoggingEnabled
+      try {
+        registry.isLoggingEnabled = false
+        for (library in validLibraries) {
           registry.forPackage(
             library.packageName,
             library.androidLibraryData!!.resFolder,
-          ).also {
-            registry.isLoggingEnabled = true
-          }
+          )?.let { tables.add(it) }
         }
-      })
-
-      log.info("Created {} resource tables for {} dependencies of module '{}'", it.size, deps, path)
+      } finally {
+        registry.isLoggingEnabled = prevLogging
+      }
     }
+
+    log.info(
+      "Created {} resource tables for {} dependencies of module '{}'",
+      tables.size,
+      validLibraries.size,
+      path
+    )
+    return Collections.unmodifiableSet(tables)
   }
 
   /**
