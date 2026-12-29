@@ -35,13 +35,13 @@ import com.itsaky.androidide.logsender.LogSenderService;
 /**
  * Content providers are loaded before the application class is created. {@link LogSenderInstaller}
  * is used to install {@link LogSender} on application start.
- * <p>
- * {@link LogSenderInstaller} automatically sets up the LogSender code that runs in the main app
+ *
+ * <p>{@link LogSenderInstaller} automatically sets up the LogSender code that runs in the main app
  * process.
  *
  * @author Akash Yadav
  * @see <a
- * href="https://github.com/square/leakcanary/blob/main/leakcanary-object-watcher-android/src/main/java/leakcanary/internal/MainProcessAppWatcherInstaller.kt">MainProcessAppWatcherInstaller</a>
+ *     href="https://github.com/square/leakcanary/blob/main/leakcanary-object-watcher-android/src/main/java/leakcanary/internal/MainProcessAppWatcherInstaller.kt">MainProcessAppWatcherInstaller</a>
  */
 public class LogSenderInstaller extends ContentProvider {
 
@@ -63,7 +63,8 @@ public class LogSenderInstaller extends ContentProvider {
         context.startService(intent);
       }
     } catch (Exception e) {
-      // starting a foreground or background service from the background is restricted on modern Android
+      // starting a foreground or background service from the background is restricted on modern
+      // Android
       if (isServiceStartNotAllowed(e)) {
         Logger.warn("Failed to start LogSenderService from background", e);
         return true;
@@ -84,20 +85,16 @@ public class LogSenderInstaller extends ContentProvider {
     return e instanceof IllegalStateException;
   }
 
-
   @Override
-  public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
-      String sortOrder
-  ) {
+  public Cursor query(
+      Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
     return null;
   }
-
 
   @Override
   public String getType(Uri uri) {
     return null;
   }
-
 
   @Override
   public Uri insert(Uri uri, ContentValues values) {
@@ -105,14 +102,12 @@ public class LogSenderInstaller extends ContentProvider {
   }
 
   @Override
-  public int delete(Uri uri, String selection, String[] selectionArgs
-  ) {
+  public int delete(Uri uri, String selection, String[] selectionArgs) {
     return 0;
   }
 
   @Override
-  public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs
-  ) {
+  public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
     return 0;
   }
 }

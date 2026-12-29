@@ -19,9 +19,6 @@ package com.itsaky.androidide.services.log
 
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.logsender.socket.SenderInfoCommand
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import org.junit.Test
 import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -30,6 +27,9 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Test
 
 class LogSenderPipelineTest {
 
@@ -50,17 +50,16 @@ class LogSenderPipelineTest {
       clientWriter.close()
 
       val sender = SenderInfoCommand(UUID.randomUUID().toString(), "com.example.eof")
-      val handler = LogSenderHandler(
-        sender = sender,
-        socket = serverSideSocket,
-        consumer = { line -> received.add(line.toString()) },
-        onClose = { closedLatch.countDown() }
-      )
+      val handler =
+        LogSenderHandler(
+          sender = sender,
+          socket = serverSideSocket,
+          consumer = { line -> received.add(line.toString()) },
+          onClose = { closedLatch.countDown() },
+        )
 
       // Must complete quickly on EOF rather than spinning forever
-      withTimeout(3000) {
-        handler.startAsync()
-      }
+      withTimeout(3000) { handler.startAsync() }
 
       assertThat(closedLatch.await(2, TimeUnit.SECONDS)).isTrue()
       assertThat(received).hasSize(1)
@@ -73,13 +72,14 @@ class LogSenderPipelineTest {
     val received = CopyOnWriteArrayList<String>()
     val expectedLinesLatch = CountDownLatch(3)
 
-    val multiHandler = MultiLogSenderHandler(
-      consumer = { line ->
-        received.add(line.toString())
-        expectedLinesLatch.countDown()
-      },
-      authenticator = { _, _ -> true }
-    )
+    val multiHandler =
+      MultiLogSenderHandler(
+        consumer = { line ->
+          received.add(line.toString())
+          expectedLinesLatch.countDown()
+        },
+        authenticator = { _, _ -> true },
+      )
 
     try {
       multiHandler.start()
@@ -99,12 +99,16 @@ class LogSenderPipelineTest {
       // and stays open while Client 2 connects and streams concurrently.
       Socket(InetAddress.getLoopbackAddress(), port).use { client1 ->
         val out1 = OutputStreamWriter(client1.getOutputStream())
-        out1.write("${SenderInfoCommand(id1, "com.example.app1")}\n01-01 12:00:00.001 101 101 I App1: initial-from-app1\n")
+        out1.write(
+          "${SenderInfoCommand(id1, "com.example.app1")}\n01-01 12:00:00.001 101 101 I App1: initial-from-app1\n"
+        )
         out1.flush()
 
         Socket(InetAddress.getLoopbackAddress(), port).use { client2 ->
           val out2 = OutputStreamWriter(client2.getOutputStream())
-          out2.write("${SenderInfoCommand(id2, "com.example.app2")}\n01-01 12:00:00.002 102 102 I App2: initial-from-app2\n")
+          out2.write(
+            "${SenderInfoCommand(id2, "com.example.app2")}\n01-01 12:00:00.002 102 102 I App2: initial-from-app2\n"
+          )
           out2.flush()
 
           // Client 1 sends another line while client 2 is still connected

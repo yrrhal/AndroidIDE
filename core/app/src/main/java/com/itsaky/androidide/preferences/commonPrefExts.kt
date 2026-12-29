@@ -45,5 +45,6 @@ internal abstract class PropertyBasedMultiChoicePreference : MultiChoicePreferen
     entries.forEach { entry ->
       uncheckedCast<KMutableProperty0<Boolean>>(entry.data).set(entry.isChecked)
     }
+    super.onChoicesConfirmed(preference, entries)
   }
 }

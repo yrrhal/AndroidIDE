@@ -59,8 +59,13 @@ abstract class NumberInputEditTextPreference(
     }
   }
 
+  override fun getSummary(preference: Preference): CharSequence? {
+    return getValue?.invoke()?.toString() ?: super.getSummary(preference)
+  }
+
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
-    setValue?.let { it((newValue as String?)?.toInt() ?: 0) }
+    setValue?.let { it((newValue as String?)?.toIntOrNull() ?: 0) }
+    updateSummary(preference)
     return true
   }
 

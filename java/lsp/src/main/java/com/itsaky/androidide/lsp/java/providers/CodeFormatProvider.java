@@ -57,7 +57,7 @@ public class CodeFormatProvider {
       final String content = params.getContent().toString();
       final Formatter formatter = new Formatter(settings.getFormatterOptions());
 
-      if (params.getRange() == Range.NONE) {
+      if (params.getRange() == null || Range.NONE.equals(params.getRange())) {
         String formatted;
         try {
           formatted = formatter.formatSource(content);
@@ -100,7 +100,7 @@ public class CodeFormatProvider {
       final String content, @NonNull final Range range) {
 
     int start, end;
-    if (range == Range.NONE) {
+    if (Range.NONE.equals(range)) {
       start = 0;
       end = content.length();
     } else {

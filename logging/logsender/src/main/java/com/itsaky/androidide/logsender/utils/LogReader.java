@@ -68,7 +68,7 @@ public class LogReader extends Thread {
   }
 
   private static String[] defaultCmd() {
-    return new String[]{"logcat", "-v", "threadtime"};
+    return new String[] {"logcat", "-v", "threadtime"};
   }
 
   @Override
@@ -93,13 +93,14 @@ public class LogReader extends Thread {
         return;
       }
 
-      try (final BufferedReader reader = new BufferedReader(
-          new InputStreamReader(process.getInputStream()))) {
+      try (final BufferedReader reader =
+          new BufferedReader(new InputStreamReader(process.getInputStream()))) {
 
         final OutputStream outputStream = socket.getOutputStream();
 
         // Send the sender info
-        writeCommand(new SenderInfoCommand(this.senderId, this.packageName, this.token), outputStream);
+        writeCommand(
+            new SenderInfoCommand(this.senderId, this.packageName, this.token), outputStream);
 
         String line;
         while (!isInterrupted.get() && (line = reader.readLine()) != null) {

@@ -71,24 +71,27 @@ public class LogSenderInstallerTest {
   @Test
   @Config(sdk = 34)
   public void onCreate_catchesForegroundServiceStartNotAllowedException() {
-    boolean created = runInstallerWithException(
-        new ForegroundServiceStartNotAllowedException("Background launch restricted"));
+    boolean created =
+        runInstallerWithException(
+            new ForegroundServiceStartNotAllowedException("Background launch restricted"));
     assertThat(created).isTrue();
   }
 
   @Test
   @Config(sdk = 34)
   public void onCreate_catchesBackgroundServiceStartNotAllowedException() {
-    boolean created = runInstallerWithException(
-        new BackgroundServiceStartNotAllowedException("Background launch restricted"));
+    boolean created =
+        runInstallerWithException(
+            new BackgroundServiceStartNotAllowedException("Background launch restricted"));
     assertThat(created).isTrue();
   }
 
   @Test
   @Config(sdk = 30)
   public void onCreate_catchesIllegalStateException_onPreApi31() {
-    boolean created = runInstallerWithException(
-        new IllegalStateException("Not allowed to start service: app is in background"));
+    boolean created =
+        runInstallerWithException(
+            new IllegalStateException("Not allowed to start service: app is in background"));
     assertThat(created).isTrue();
   }
 }

@@ -37,7 +37,7 @@ abstract class BasePreference : IPreference() {
     val pref = onCreatePreference(context)
     pref.key = this.key
     pref.title = context.getString(this.title)
-    this.summary?.let { pref.summary = context.getString(it) }
+    updateSummary(pref)
 
     pref.isIconSpaceReserved = this.icon != null
     this.icon?.let {
@@ -51,6 +51,14 @@ abstract class BasePreference : IPreference() {
     pref.setOnPreferenceClickListener { onPreferenceClick(pref) }
     pref.setOnPreferenceChangeListener(this::onPreferenceChanged)
     return pref
+  }
+
+  protected open fun getSummary(preference: Preference): CharSequence? {
+    return this.summary?.let { preference.context.getString(it) }
+  }
+
+  protected fun updateSummary(preference: Preference) {
+    getSummary(preference)?.let { preference.summary = it }
   }
 
   protected open fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
