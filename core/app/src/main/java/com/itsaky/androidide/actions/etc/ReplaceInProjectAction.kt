@@ -25,9 +25,7 @@ import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
 
-/**
- * Action to open the project-wide Replace in Project dialog.
- */
+/** Action to open the project-wide Replace in Project dialog. */
 class ReplaceInProjectAction() : EditorActivityAction() {
 
   override var requiresUIThread: Boolean = true

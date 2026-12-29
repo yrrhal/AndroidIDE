@@ -35,8 +35,7 @@ import org.junit.rules.TemporaryFolder
 
 class FindInProjectActionTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   @Test
   fun `test find and replace actions are enabled before gradle sync when projectDir exists`() {
@@ -48,9 +47,7 @@ class FindInProjectActionTest {
     assertThat(IProjectManager.getInstance().projectDir).isEqualTo(projectDir.canonicalFile)
 
     val activity = mockk<EditorHandlerActivity>(relaxed = true)
-    val data = ActionData().apply {
-      put(Context::class.java, activity)
-    }
+    val data = ActionData().apply { put(Context::class.java, activity) }
 
     val findAction = FindInProjectAction()
     findAction.prepare(data)

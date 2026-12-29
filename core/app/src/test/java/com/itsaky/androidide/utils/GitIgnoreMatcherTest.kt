@@ -18,31 +18,31 @@
 package com.itsaky.androidide.utils
 
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class GitIgnoreMatcherTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   @Test
   fun `test comments globs negation and directory rules`() {
     val root = tempFolder.newFolder("proj").canonicalFile
-    val matcher = GitIgnoreMatcher.fromLines(
-      root,
-      listOf(
-        "# comment line",
-        "",
-        "*.log",
-        "!important.log",
-        "generated/",
-        "/root-only.txt",
-        "**/cache/**"
+    val matcher =
+      GitIgnoreMatcher.fromLines(
+        root,
+        listOf(
+          "# comment line",
+          "",
+          "*.log",
+          "!important.log",
+          "generated/",
+          "/root-only.txt",
+          "**/cache/**",
+        ),
       )
-    )
 
     assertThat(matcher.isIgnored(File(root, "debug.log"), false)).isTrue()
     assertThat(matcher.isIgnored(File(root, "sub/error.log"), false)).isTrue()

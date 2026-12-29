@@ -31,7 +31,7 @@ class SearchResultFragment :
     val selectedMatches: Int,
     val selectedFiles: Int,
     val onReplaceSelected: (() -> Unit)?,
-    val onReplaceAll: (() -> Unit)?
+    val onReplaceAll: (() -> Unit)?,
   )
 
   private var unsavedAdapter: SearchListAdapter? = null
@@ -74,15 +74,16 @@ class SearchResultFragment :
     selectedMatches: Int = 0,
     selectedFiles: Int = 0,
     onReplaceSelected: (() -> Unit)? = null,
-    onReplaceAll: (() -> Unit)? = null
+    onReplaceAll: (() -> Unit)? = null,
   ) {
-    val state = ReplaceBarState(
-      enabled = enabled,
-      selectedMatches = selectedMatches,
-      selectedFiles = selectedFiles,
-      onReplaceSelected = onReplaceSelected,
-      onReplaceAll = onReplaceAll
-    )
+    val state =
+      ReplaceBarState(
+        enabled = enabled,
+        selectedMatches = selectedMatches,
+        selectedFiles = selectedFiles,
+        onReplaceSelected = onReplaceSelected,
+        onReplaceAll = onReplaceAll,
+      )
     if (_binding != null) {
       applyReplaceBarState(state)
     } else {
@@ -92,11 +93,8 @@ class SearchResultFragment :
 
   fun updateReplaceSelectionSummary(selectedMatches: Int, selectedFiles: Int) {
     val b = _binding ?: return
-    b.replaceSummary.text = getString(
-      R.string.msg_replace_selection_summary,
-      selectedMatches,
-      selectedFiles
-    )
+    b.replaceSummary.text =
+      getString(R.string.msg_replace_selection_summary, selectedMatches, selectedFiles)
     b.btnReplaceSelected.isEnabled = selectedMatches > 0
   }
 

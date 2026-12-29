@@ -21,10 +21,10 @@ import com.blankj.utilcode.util.FileUtils
 import com.itsaky.androidide.models.SearchResult
 import com.itsaky.androidide.ui.CodeEditorView
 import io.github.rosemoe.sora.text.Content
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
-import java.io.File
 
 /**
  * Executes previewed project-wide replacements against both open editor buffers and closed UTF-8
@@ -35,8 +35,8 @@ object ProjectReplaceEngine {
   private val log = LoggerFactory.getLogger(ProjectReplaceEngine::class.java)
 
   /**
-   * Abstraction over an open editor buffer so open-file replacements can be applied atomically
-   * with undo support and unit-tested without an Android UI host.
+   * Abstraction over an open editor buffer so open-file replacements can be applied atomically with
+   * undo support and unit-tested without an Android UI host.
    */
   interface OpenBufferAdapter {
 
@@ -48,9 +48,7 @@ object ProjectReplaceEngine {
     fun applyBatchEdits(edits: List<SearchResult>): Int
   }
 
-  /**
-   * [OpenBufferAdapter] backed by a live [CodeEditorView] buffer.
-   */
+  /** [OpenBufferAdapter] backed by a live [CodeEditorView] buffer. */
   class CodeEditorBufferAdapter(private val editorView: CodeEditorView) : OpenBufferAdapter {
 
     override fun applyBatchEdits(edits: List<SearchResult>): Int {
@@ -69,10 +67,10 @@ object ProjectReplaceEngine {
       return 0
     }
 
-    val sorted = edits.sortedWith(
-      compareByDescending<SearchResult> { it.start.line }
-        .thenByDescending { it.start.column }
-    )
+    val sorted =
+      edits.sortedWith(
+        compareByDescending<SearchResult> { it.start.line }.thenByDescending { it.start.column }
+      )
 
     var applied = 0
     content.beginBatchEdit()
@@ -99,7 +97,7 @@ object ProjectReplaceEngine {
             "Skipping stale open-editor match in {} at {}:{}",
             edit.file?.name,
             startLine,
-            startCol
+            startCol,
           )
           continue
         }
@@ -120,7 +118,7 @@ object ProjectReplaceEngine {
     val replacedMatches: Int = 0,
     val skippedBinaryFiles: Int = 0,
     val skippedReadOnlyFiles: Int = 0,
-    val failedFiles: Int = 0
+    val failedFiles: Int = 0,
   ) {
     val totalSkippedFiles: Int
       get() = skippedBinaryFiles + skippedReadOnlyFiles + failedFiles
@@ -128,15 +126,14 @@ object ProjectReplaceEngine {
 
   /**
    * Executes replacements for [selectedMatches].
-   *
-   * - Open files (resolved via [openBufferProvider]) are updated on the main thread via
-   *   [runOnMain] so the live [CodeEditorView] buffer keeps undo history and unsaved edits.
+   * - Open files (resolved via [openBufferProvider]) are updated on the main thread via [runOnMain]
+   *   so the live [CodeEditorView] buffer keeps undo history and unsaved edits.
    * - Closed files are read, transformed, and written as UTF-8 on [Dispatchers.IO].
    */
   suspend fun executeReplace(
     selectedMatches: Map<File, List<SearchResult>>,
     openBufferProvider: (File) -> OpenBufferAdapter?,
-    runOnMain: suspend (() -> Unit) -> Unit = { block -> withContext(Dispatchers.Main) { block() } }
+    runOnMain: suspend (() -> Unit) -> Unit = { block -> withContext(Dispatchers.Main) { block() } },
   ): ReplaceSummary {
     var updatedOpenFiles = 0
     var updatedClosedFiles = 0
@@ -151,15 +148,11 @@ object ProjectReplaceEngine {
       }
 
       var openAdapter: OpenBufferAdapter? = null
-      runOnMain {
-        openAdapter = openBufferProvider(file)
-      }
+      runOnMain { openAdapter = openBufferProvider(file) }
 
       if (openAdapter != null) {
         var appliedInOpen = 0
-        runOnMain {
-          appliedInOpen = openAdapter!!.applyBatchEdits(matches)
-        }
+        runOnMain { appliedInOpen = openAdapter!!.applyBatchEdits(matches) }
         if (appliedInOpen > 0) {
           updatedOpenFiles++
           replacedMatches += appliedInOpen
@@ -204,14 +197,11 @@ object ProjectReplaceEngine {
       replacedMatches = replacedMatches,
       skippedBinaryFiles = skippedBinaryFiles,
       skippedReadOnlyFiles = skippedReadOnlyFiles,
-      failedFiles = failedFiles
+      failedFiles = failedFiles,
     )
   }
 
-  internal data class StringApplyResult(
-    val updatedText: String,
-    val appliedCount: Int
-  )
+  internal data class StringApplyResult(val updatedText: String, val appliedCount: Int)
 
   internal fun applyEditsToString(original: String, edits: List<SearchResult>): StringApplyResult {
     if (edits.isEmpty()) {
@@ -219,20 +209,25 @@ object ProjectReplaceEngine {
     }
 
     val content by lazy { Content(original) }
-    val resolvedEdits = edits.mapNotNull { edit ->
-      val replacement = edit.replacement ?: return@mapNotNull null
-      val startOffset = if (edit.startOffset >= 0) {
-        edit.startOffset
-      } else {
-        content.getCharIndex(edit.start.line, edit.start.column)
-      }
-      val endOffset = if (edit.endOffset >= 0) {
-        edit.endOffset
-      } else {
-        content.getCharIndex(edit.end.line, edit.end.column)
-      }
-      ResolvedEdit(startOffset, endOffset, edit.match, replacement)
-    }.sortedByDescending { it.startOffset }
+    val resolvedEdits =
+      edits
+        .mapNotNull { edit ->
+          val replacement = edit.replacement ?: return@mapNotNull null
+          val startOffset =
+            if (edit.startOffset >= 0) {
+              edit.startOffset
+            } else {
+              content.getCharIndex(edit.start.line, edit.start.column)
+            }
+          val endOffset =
+            if (edit.endOffset >= 0) {
+              edit.endOffset
+            } else {
+              content.getCharIndex(edit.end.line, edit.end.column)
+            }
+          ResolvedEdit(startOffset, endOffset, edit.match, replacement)
+        }
+        .sortedByDescending { it.startOffset }
 
     val sb = StringBuilder(original)
     var applied = 0
@@ -246,7 +241,10 @@ object ProjectReplaceEngine {
       if (edit.endOffset > lastStart) {
         continue
       }
-      if (edit.expectedMatch != null && sb.substring(edit.startOffset, edit.endOffset) != edit.expectedMatch) {
+      if (
+        edit.expectedMatch != null &&
+          sb.substring(edit.startOffset, edit.endOffset) != edit.expectedMatch
+      ) {
         continue
       }
       sb.replace(edit.startOffset, edit.endOffset, edit.replacement)
@@ -261,6 +259,6 @@ object ProjectReplaceEngine {
     val startOffset: Int,
     val endOffset: Int,
     val expectedMatch: String?,
-    val replacement: String
+    val replacement: String,
   )
 }

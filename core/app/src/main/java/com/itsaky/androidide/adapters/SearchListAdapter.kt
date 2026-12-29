@@ -42,7 +42,7 @@ class SearchListAdapter(
   private val onMatchClick: (SearchResult) -> Unit,
   private val keys: List<File>,
   val isReplaceMode: Boolean = false,
-  private val onSelectionChanged: ((selectedMatches: Int, selectedFiles: Int) -> Unit)? = null
+  private val onSelectionChanged: ((selectedMatches: Int, selectedFiles: Int) -> Unit)? = null,
 ) : Adapter<VH>() {
 
   private val selectedMatches: MutableSet<SearchResult> =
@@ -50,16 +50,14 @@ class SearchListAdapter(
 
   init {
     if (isReplaceMode) {
-      results.values.forEach { list ->
-        list?.let { selectedMatches.addAll(it) }
-      }
+      results.values.forEach { list -> list?.let { selectedMatches.addAll(it) } }
     }
   }
 
   constructor(
     results: Map<File, List<SearchResult>?>,
     onFileClick: (File) -> Unit,
-    onMatchClick: (SearchResult) -> Unit
+    onMatchClick: (SearchResult) -> Unit,
   ) : this(results, onFileClick, onMatchClick, results.keys.toList(), false, null)
 
   constructor(
@@ -67,8 +65,15 @@ class SearchListAdapter(
     onFileClick: (File) -> Unit,
     onMatchClick: (SearchResult) -> Unit,
     isReplaceMode: Boolean,
-    onSelectionChanged: ((selectedMatches: Int, selectedFiles: Int) -> Unit)? = null
-  ) : this(results, onFileClick, onMatchClick, results.keys.toList(), isReplaceMode, onSelectionChanged)
+    onSelectionChanged: ((selectedMatches: Int, selectedFiles: Int) -> Unit)? = null,
+  ) : this(
+    results,
+    onFileClick,
+    onMatchClick,
+    results.keys.toList(),
+    isReplaceMode,
+    onSelectionChanged,
+  )
 
   fun getSelectedResults(): Map<File, List<SearchResult>> {
     val selected = LinkedHashMap<File, List<SearchResult>>()
@@ -121,9 +126,7 @@ class SearchListAdapter(
     binding.icon.setImageResource(FileExtension.Factory.forFile(file).icon)
     binding.icon.setColorFilter(color, SRC_ATOP)
 
-    val childAdapter = ChildAdapter(matches) {
-      notifySelectionChanged()
-    }
+    val childAdapter = ChildAdapter(matches) { notifySelectionChanged() }
     binding.items.layoutManager = LinearLayoutManager(binding.items.context)
     binding.items.adapter = childAdapter
 
@@ -139,9 +142,7 @@ class SearchListAdapter(
           childAdapter.notifyDataSetChanged()
           notifySelectionChanged()
         }
-      childAdapter.onFileCheckboxSync = {
-        updateFileCheckbox(binding, matches, fileCheckListener)
-      }
+      childAdapter.onFileCheckboxSync = { updateFileCheckbox(binding, matches, fileCheckListener) }
       updateFileCheckbox(binding, matches, fileCheckListener)
     } else {
       binding.fileCheckbox.setOnCheckedChangeListener(null)
@@ -154,7 +155,7 @@ class SearchListAdapter(
   private fun updateFileCheckbox(
     binding: LayoutSearchResultGroupBinding,
     matches: List<SearchResult>,
-    listener: android.widget.CompoundButton.OnCheckedChangeListener?
+    listener: android.widget.CompoundButton.OnCheckedChangeListener?,
   ) {
     val allSelected = matches.isNotEmpty() && matches.all { selectedMatches.contains(it) }
     binding.fileCheckbox.setOnCheckedChangeListener(null)
@@ -168,13 +169,15 @@ class SearchListAdapter(
 
   inner class ChildAdapter(
     val matches: List<SearchResult>,
-    private val onMatchSelectionToggled: () -> Unit
+    private val onMatchSelectionToggled: () -> Unit,
   ) : Adapter<ChildVH>() {
 
     var onFileCheckboxSync: (() -> Unit)? = null
 
     override fun onCreateViewHolder(p1: ViewGroup, p2: Int): ChildVH {
-      return ChildVH(LayoutSearchResultItemBinding.inflate(LayoutInflater.from(p1.context), p1, false))
+      return ChildVH(
+        LayoutSearchResultItemBinding.inflate(LayoutInflater.from(p1.context), p1, false)
+      )
     }
 
     override fun onBindViewHolder(p1: ChildVH, p2: Int) {
@@ -226,5 +229,6 @@ class SearchListAdapter(
   }
 
   class VH(val binding: LayoutSearchResultGroupBinding) : ViewHolder(binding.root)
+
   class ChildVH(val binding: LayoutSearchResultItemBinding) : ViewHolder(binding.root)
 }

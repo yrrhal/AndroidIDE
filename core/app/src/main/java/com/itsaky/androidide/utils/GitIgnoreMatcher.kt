@@ -23,20 +23,21 @@ import java.util.regex.Pattern
 /**
  * Evaluates `.gitignore` rules relative to a base directory.
  *
- * Supports comments (`#`), blank lines, negation (`!`), directory-only patterns (`dir/`),
- * anchored patterns (`/foo`, `a/b`), and glob wildcards (`*`, `?`, `**`).
+ * Supports comments (`#`), blank lines, negation (`!`), directory-only patterns (`dir/`), anchored
+ * patterns (`/foo`, `a/b`), and glob wildcards (`*`, `?`, `**`).
  */
-class GitIgnoreMatcher private constructor(
+class GitIgnoreMatcher
+private constructor(
   private val baseDir: File,
   private val rules: List<Rule>,
-  private val parent: GitIgnoreMatcher? = null
+  private val parent: GitIgnoreMatcher? = null,
 ) {
 
   private data class Rule(
     val negated: Boolean,
     val directoryOnly: Boolean,
     val anchored: Boolean,
-    val regex: Pattern
+    val regex: Pattern,
   )
 
   /**
@@ -55,11 +56,12 @@ class GitIgnoreMatcher private constructor(
       if (rule.directoryOnly && !isDirectory) {
         continue
       }
-      val matched = if (rule.anchored) {
-        rule.regex.matcher(relativePath).matches()
-      } else {
-        rule.regex.matcher(fileName).matches() || rule.regex.matcher(relativePath).matches()
-      }
+      val matched =
+        if (rule.anchored) {
+          rule.regex.matcher(relativePath).matches()
+        } else {
+          rule.regex.matcher(fileName).matches() || rule.regex.matcher(relativePath).matches()
+        }
       if (matched) {
         ignored = !rule.negated
       }
@@ -68,9 +70,7 @@ class GitIgnoreMatcher private constructor(
     return ignored
   }
 
-  /**
-   * Creates a child matcher if [dir] contains a `.gitignore` file; otherwise returns `this`.
-   */
+  /** Creates a child matcher if [dir] contains a `.gitignore` file; otherwise returns `this`. */
   fun forSubdirectory(dir: File): GitIgnoreMatcher {
     val gitIgnoreFile = File(dir, ".gitignore")
     if (!gitIgnoreFile.exists() || !gitIgnoreFile.isFile) {
@@ -107,13 +107,21 @@ class GitIgnoreMatcher private constructor(
     }
 
     @JvmStatic
-    fun fromLines(baseDir: File, lines: List<String>, parent: GitIgnoreMatcher? = null): GitIgnoreMatcher {
+    fun fromLines(
+      baseDir: File,
+      lines: List<String>,
+      parent: GitIgnoreMatcher? = null,
+    ): GitIgnoreMatcher {
       val canonicalDir = runCatching { baseDir.canonicalFile }.getOrDefault(baseDir)
       val rules = lines.mapNotNull { parseRule(it) }
       return GitIgnoreMatcher(canonicalDir, rules, parent)
     }
 
-    private fun fromFile(baseDir: File, gitIgnoreFile: File, parent: GitIgnoreMatcher?): GitIgnoreMatcher {
+    private fun fromFile(
+      baseDir: File,
+      gitIgnoreFile: File,
+      parent: GitIgnoreMatcher?,
+    ): GitIgnoreMatcher {
       val lines = runCatching { gitIgnoreFile.readLines(Charsets.UTF_8) }.getOrDefault(emptyList())
       return fromLines(baseDir, lines, parent)
     }
@@ -161,7 +169,7 @@ class GitIgnoreMatcher private constructor(
         negated = negated,
         directoryOnly = directoryOnly,
         anchored = anchored,
-        regex = Pattern.compile(regex)
+        regex = Pattern.compile(regex),
       )
     }
 

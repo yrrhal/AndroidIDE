@@ -52,11 +52,10 @@ import java.util.regex.PatternSyntaxException;
 public class RecursiveFileSearcher {
 
   public static final Set<String> DEFAULT_EXCLUDED_DIRS =
-      Collections.unmodifiableSet(new HashSet<>(Arrays.asList(".git", ".gradle", "build", ".idea")));
+      Collections.unmodifiableSet(
+          new HashSet<>(Arrays.asList(".git", ".gradle", "build", ".idea")));
 
-  /**
-   * Options controlling recursive project search behavior.
-   */
+  /** Options controlling recursive project search behavior. */
   public static class SearchOptions {
 
     public final boolean matchCase;
@@ -127,9 +126,7 @@ public class RecursiveFileSearcher {
     searchRecursiveAsync(text, exts, searchDirs, new SearchOptions(), callback, null);
   }
 
-  /**
-   * Search the given text in files recursively with configurable {@link SearchOptions}.
-   */
+  /** Search the given text in files recursively with configurable {@link SearchOptions}. */
   public static void searchRecursiveAsync(
       String text,
       List<String> exts,
@@ -176,9 +173,7 @@ public class RecursiveFileSearcher {
         });
   }
 
-  /**
-   * Synchronous search entry point for direct execution and unit testing.
-   */
+  /** Synchronous search entry point for direct execution and unit testing. */
   public static Map<File, List<SearchResult>> search(
       String text, List<String> exts, List<File> searchDirs, SearchOptions options)
       throws Exception {
@@ -206,8 +201,7 @@ public class RecursiveFileSearcher {
     private final List<File> dirs;
     private final SearchOptions options;
 
-    public Searcher(
-        Pattern pattern, List<String> exts, List<File> dirs, SearchOptions options) {
+    public Searcher(Pattern pattern, List<String> exts, List<File> dirs, SearchOptions options) {
       this.pattern = pattern;
       this.exts = exts;
       this.dirs = dirs;
