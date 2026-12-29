@@ -17,6 +17,9 @@
 
 package com.itsaky.androidide.git
 
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.api.errors.TransportException
 import org.eclipse.jgit.diff.DiffFormatter
@@ -31,16 +34,12 @@ import org.eclipse.jgit.treewalk.CanonicalTreeParser
 import org.eclipse.jgit.treewalk.EmptyTreeIterator
 import org.eclipse.jgit.treewalk.FileTreeIterator
 import org.eclipse.jgit.treewalk.filter.PathFilter
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.charset.StandardCharsets
 
 /**
  * Stateless JGit repository service.
  *
- * Every method opens and deterministically closes its [Repository] and [Git] handles
- * to avoid file descriptor leaks. Callers should execute all methods on a background
- * I/O dispatcher.
+ * Every method opens and deterministically closes its [Repository] and [Git] handles to avoid file
+ * descriptor leaks. Callers should execute all methods on a background I/O dispatcher.
  */
 class GitRepositoryService {
 
@@ -53,10 +52,7 @@ class GitRepositoryService {
   }
 
   fun initRepository(projectDir: File) {
-    Git.init()
-      .setDirectory(projectDir)
-      .call()
-      .use { /* initialized and closed */ }
+    Git.init().setDirectory(projectDir).call().use { /* initialized and closed */ }
   }
 
   fun getStatus(projectDir: File): GitRepoStatus {
@@ -68,40 +64,53 @@ class GitRepositoryService {
       val repo = git.repository
       val fullBranch = repo.fullBranch
       val isDetached = fullBranch != null && !fullBranch.startsWith(Constants.R_HEADS)
-      val currentBranch = if (isDetached) {
-        repo.branch?.take(7)
-      } else {
-        repo.branch
-      }
+      val currentBranch =
+        if (isDetached) {
+          repo.branch?.take(7)
+        } else {
+          repo.branch
+        }
 
       val status = git.status().call()
 
       val staged = buildList {
-        status.added.sorted().forEach { add(GitFileStatus(it, GitChangeType.ADDED, isStaged = true)) }
-        status.changed.sorted().forEach { add(GitFileStatus(it, GitChangeType.MODIFIED, isStaged = true)) }
-        status.removed.sorted().forEach { add(GitFileStatus(it, GitChangeType.DELETED, isStaged = true)) }
+        status.added.sorted().forEach {
+          add(GitFileStatus(it, GitChangeType.ADDED, isStaged = true))
+        }
+        status.changed.sorted().forEach {
+          add(GitFileStatus(it, GitChangeType.MODIFIED, isStaged = true))
+        }
+        status.removed.sorted().forEach {
+          add(GitFileStatus(it, GitChangeType.DELETED, isStaged = true))
+        }
       }
 
       val unstaged = buildList {
-        status.conflicting.sorted().forEach { add(GitFileStatus(it, GitChangeType.CONFLICTING, isStaged = false)) }
-        status.modified.sorted()
+        status.conflicting.sorted().forEach {
+          add(GitFileStatus(it, GitChangeType.CONFLICTING, isStaged = false))
+        }
+        status.modified
+          .sorted()
           .filterNot { it in status.conflicting }
           .forEach { add(GitFileStatus(it, GitChangeType.MODIFIED, isStaged = false)) }
-        status.missing.sorted()
+        status.missing
+          .sorted()
           .filterNot { it in status.conflicting }
           .forEach { add(GitFileStatus(it, GitChangeType.DELETED, isStaged = false)) }
       }
 
-      val untracked = status.untracked.sorted().map {
-        GitFileStatus(it, GitChangeType.UNTRACKED, isStaged = false)
-      }
+      val untracked =
+        status.untracked.sorted().map {
+          GitFileStatus(it, GitChangeType.UNTRACKED, isStaged = false)
+        }
 
       val remotes = repo.remoteNames
-      val remoteName = when {
-        remotes.contains(Constants.DEFAULT_REMOTE_NAME) -> Constants.DEFAULT_REMOTE_NAME
-        remotes.isNotEmpty() -> remotes.first()
-        else -> null
-      }
+      val remoteName =
+        when {
+          remotes.contains(Constants.DEFAULT_REMOTE_NAME) -> Constants.DEFAULT_REMOTE_NAME
+          remotes.isNotEmpty() -> remotes.first()
+          else -> null
+        }
 
       GitRepoStatus(
         isGitRepository = true,
@@ -111,7 +120,7 @@ class GitRepositoryService {
         unstaged = unstaged,
         untracked = untracked,
         hasRemote = remoteName != null,
-        remoteName = remoteName
+        remoteName = remoteName,
       )
     }
   }
@@ -120,14 +129,9 @@ class GitRepositoryService {
     withGit(projectDir) { git ->
       val target = File(projectDir, path)
       if (!target.exists()) {
-        git.rm()
-          .setCached(true)
-          .addFilepattern(path)
-          .call()
+        git.rm().setCached(true).addFilepattern(path).call()
       } else {
-        git.add()
-          .addFilepattern(path)
-          .call()
+        git.add().addFilepattern(path).call()
       }
     }
   }
@@ -136,14 +140,9 @@ class GitRepositoryService {
     withGit(projectDir) { git ->
       val headId = git.repository.resolve(Constants.HEAD)
       if (headId == null) {
-        git.rm()
-          .setCached(true)
-          .addFilepattern(path)
-          .call()
+        git.rm().setCached(true).addFilepattern(path).call()
       } else {
-        git.reset()
-          .addPath(path)
-          .call()
+        git.reset().addPath(path).call()
       }
     }
   }
@@ -170,9 +169,7 @@ class GitRepositoryService {
             repo.newObjectReader().use { reader ->
               RevWalk(repo).use { revWalk ->
                 val commit = revWalk.parseCommit(headId)
-                val oldTree = CanonicalTreeParser().apply {
-                  reset(reader, commit.tree.id)
-                }
+                val oldTree = CanonicalTreeParser().apply { reset(reader, commit.tree.id) }
                 formatter.format(oldTree, newTree)
               }
             }
@@ -218,21 +215,26 @@ class GitRepositoryService {
     require(message.isNotBlank()) { "Commit message must not be blank" }
 
     return withGit(projectDir) { git ->
-      val resolvedAuthor = author ?: run {
-        val config = git.repository.config
-        val name = config.getString("user", null, "name")?.trim()
-        val email = config.getString("user", null, "email")?.trim()
-        if (!name.isNullOrEmpty() && !email.isNullOrEmpty()) {
-          GitAuthor(name, email)
-        } else {
-          null
-        }
-      } ?: throw MissingAuthorIdentityException()
+      val resolvedAuthor =
+        author
+          ?: run {
+            val config = git.repository.config
+            val name = config.getString("user", null, "name")?.trim()
+            val email = config.getString("user", null, "email")?.trim()
+            if (!name.isNullOrEmpty() && !email.isNullOrEmpty()) {
+              GitAuthor(name, email)
+            } else {
+              null
+            }
+          }
+          ?: throw MissingAuthorIdentityException()
 
-      val commitCommand = git.commit()
-        .setMessage(message.trim())
-        .setAuthor(resolvedAuthor.name, resolvedAuthor.email)
-        .setCommitter(resolvedAuthor.name, resolvedAuthor.email)
+      val commitCommand =
+        git
+          .commit()
+          .setMessage(message.trim())
+          .setAuthor(resolvedAuthor.name, resolvedAuthor.email)
+          .setCommitter(resolvedAuthor.name, resolvedAuthor.email)
 
       val revCommit = commitCommand.call()
       revCommit.abbreviate(7).name()
@@ -242,24 +244,20 @@ class GitRepositoryService {
   fun listBranches(projectDir: File): List<GitBranchInfo> {
     return withGit(projectDir) { git ->
       val fullBranch = git.repository.fullBranch
-      git.branchList().call().map { ref ->
-        val shortName = Repository.shortenRefName(ref.name)
-        GitBranchInfo(
-          name = shortName,
-          fullName = ref.name,
-          isCurrent = ref.name == fullBranch
-        )
-      }.sortedBy { it.name }
+      git
+        .branchList()
+        .call()
+        .map { ref ->
+          val shortName = Repository.shortenRefName(ref.name)
+          GitBranchInfo(name = shortName, fullName = ref.name, isCurrent = ref.name == fullBranch)
+        }
+        .sortedBy { it.name }
     }
   }
 
   fun checkoutBranch(projectDir: File, branchName: String) {
     require(branchName.isNotBlank()) { "Branch name must not be blank" }
-    withGit(projectDir) { git ->
-      git.checkout()
-        .setName(branchName)
-        .call()
-    }
+    withGit(projectDir) { git -> git.checkout().setName(branchName).call() }
   }
 
   fun createAndCheckoutBranch(projectDir: File, branchName: String) {
@@ -271,15 +269,9 @@ class GitRepositoryService {
     withGit(projectDir) { git ->
       val headId = git.repository.resolve(Constants.HEAD)
       if (headId == null) {
-        git.checkout()
-          .setOrphan(true)
-          .setName(trimmed)
-          .call()
+        git.checkout().setOrphan(true).setName(trimmed).call()
       } else {
-        git.checkout()
-          .setCreateBranch(true)
-          .setName(trimmed)
-          .call()
+        git.checkout().setCreateBranch(true).setName(trimmed).call()
       }
     }
   }
@@ -290,11 +282,12 @@ class GitRepositoryService {
       credentials?.toProvider()?.let { cmd.setCredentialsProvider(it) }
       val result = cmd.call()
       val updates = result.trackingRefUpdates.size
-      val summary = if (updates > 0) {
-        "Updated $updates ref(s)"
-      } else {
-        "Already up to date"
-      }
+      val summary =
+        if (updates > 0) {
+          "Updated $updates ref(s)"
+        } else {
+          "Already up to date"
+        }
       GitSyncResult(summary = summary)
     }
   }
@@ -306,8 +299,8 @@ class GitRepositoryService {
       val result = cmd.call()
       val mergeResult = result.mergeResult
       val hasConflicts = mergeResult?.conflicts?.isNotEmpty() == true
-      val statusText = mergeResult?.mergeStatus?.toString()
-        ?: if (result.isSuccessful) "Up to date" else "Failed"
+      val statusText =
+        mergeResult?.mergeStatus?.toString() ?: if (result.isSuccessful) "Up to date" else "Failed"
 
       if (!result.isSuccessful && !hasConflicts) {
         throw IllegalStateException("Pull failed: $statusText")
@@ -329,8 +322,10 @@ class GitRepositoryService {
       for (pushResult in results) {
         for (update in pushResult.remoteUpdates) {
           when (update.status) {
-            RemoteRefUpdate.Status.OK -> statuses.add("${Repository.shortenRefName(update.remoteName)}: OK")
-            RemoteRefUpdate.Status.UP_TO_DATE -> statuses.add("${Repository.shortenRefName(update.remoteName)}: up to date")
+            RemoteRefUpdate.Status.OK ->
+              statuses.add("${Repository.shortenRefName(update.remoteName)}: OK")
+            RemoteRefUpdate.Status.UP_TO_DATE ->
+              statuses.add("${Repository.shortenRefName(update.remoteName)}: up to date")
             RemoteRefUpdate.Status.NOT_ATTEMPTED -> Unit
             else -> {
               val detail = update.message?.takeIf { it.isNotBlank() } ?: update.status.name
@@ -344,11 +339,12 @@ class GitRepositoryService {
         throw IllegalStateException(errors.joinToString("; "))
       }
 
-      val summary = if (statuses.isNotEmpty()) {
-        statuses.joinToString(", ")
-      } else {
-        "Up to date"
-      }
+      val summary =
+        if (statuses.isNotEmpty()) {
+          statuses.joinToString(", ")
+        } else {
+          "Up to date"
+        }
       GitSyncResult(summary = summary)
     }
   }
@@ -357,14 +353,14 @@ class GitRepositoryService {
     var current: Throwable? = error
     while (current != null) {
       val msg = current.message.orEmpty().lowercase()
-      if (current is TransportException && (
-          msg.contains("not authorized") ||
-          msg.contains("authentication is required") ||
-          msg.contains("auth fail") ||
-          msg.contains("401") ||
-          msg.contains("403") ||
-          msg.contains("credentials")
-        )
+      if (
+        current is TransportException &&
+          (msg.contains("not authorized") ||
+            msg.contains("authentication is required") ||
+            msg.contains("auth fail") ||
+            msg.contains("401") ||
+            msg.contains("403") ||
+            msg.contains("credentials"))
       ) {
         return true
       }
@@ -407,15 +403,8 @@ class GitRepositoryService {
 
   private inline fun <T> withGit(projectDir: File, block: (Git) -> T): T {
     val gitDir = File(projectDir, Constants.DOT_GIT)
-    val repository = FileRepositoryBuilder()
-      .setGitDir(gitDir)
-      .setWorkTree(projectDir)
-      .readEnvironment()
-      .build()
-    return repository.use { repo ->
-      Git(repo).use { git ->
-        block(git)
-      }
-    }
+    val repository =
+      FileRepositoryBuilder().setGitDir(gitDir).setWorkTree(projectDir).readEnvironment().build()
+    return repository.use { repo -> Git(repo).use { git -> block(git) } }
   }
 }

@@ -24,11 +24,8 @@ import com.itsaky.androidide.R
 import com.itsaky.androidide.fragments.sidebar.GitSidebarFragment
 import kotlin.reflect.KClass
 
-/**
- * Sidebar action for showing the in-IDE Git version control panel.
- */
-class GitSidebarAction(context: Context, override val order: Int) :
-  AbstractSidebarAction() {
+/** Sidebar action for showing the in-IDE Git version control panel. */
+class GitSidebarAction(context: Context, override val order: Int) : AbstractSidebarAction() {
 
   companion object {
     const val ID = "ide.editor.sidebar.git"

@@ -82,8 +82,10 @@ public class EmptyView extends RelativeLayout {
     LayoutParams buttonParams = new LayoutParams(-2, -2);
     buttonParams.addRule(BELOW, MESSAGE_TEXTVIEW);
     buttonParams.addRule(CENTER_HORIZONTAL);
-    buttonParams.topMargin = (int) TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
+    buttonParams.topMargin =
+        (int)
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
 
     addView(actionButton, buttonParams);
   }

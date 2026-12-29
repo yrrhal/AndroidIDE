@@ -50,29 +50,28 @@ import com.itsaky.androidide.viewmodel.GitViewModel
 import java.io.File
 
 /**
- * Sidebar fragment providing in-IDE Git status, unified diff preview, staging,
- * committing, branch management, and remote fetch/pull/push controls.
+ * Sidebar fragment providing in-IDE Git status, unified diff preview, staging, committing, branch
+ * management, and remote fetch/pull/push controls.
  */
 class GitSidebarFragment :
   EmptyStateFragment<FragmentGitSidebarBinding>(FragmentGitSidebarBinding::inflate) {
 
-  private val gitViewModel by viewModels<GitViewModel>(
-    ownerProducer = { requireActivity() }
-  )
+  private val gitViewModel by viewModels<GitViewModel>(ownerProducer = { requireActivity() })
 
   private lateinit var statusAdapter: GitStatusAdapter
 
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
 
-    statusAdapter = GitStatusAdapter(
-      onFileClick = { file ->
-        currentProjectDir()?.let { dir -> gitViewModel.loadDiff(dir, file) }
-      },
-      onStageToggle = { file ->
-        currentProjectDir()?.let { dir -> gitViewModel.toggleStage(dir, file) }
-      }
-    )
+    statusAdapter =
+      GitStatusAdapter(
+        onFileClick = { file ->
+          currentProjectDir()?.let { dir -> gitViewModel.loadDiff(dir, file) }
+        },
+        onStageToggle = { file ->
+          currentProjectDir()?.let { dir -> gitViewModel.toggleStage(dir, file) }
+        },
+      )
 
     binding.statusList.apply {
       adapter = statusAdapter
@@ -87,21 +86,13 @@ class GitSidebarFragment :
       currentProjectDir()?.let { gitViewModel.loadBranches(it) }
     }
 
-    binding.fetchButton.setOnClickListener {
-      triggerRemoteOperation(GitRemoteOperation.FETCH)
-    }
+    binding.fetchButton.setOnClickListener { triggerRemoteOperation(GitRemoteOperation.FETCH) }
 
-    binding.pullButton.setOnClickListener {
-      triggerRemoteOperation(GitRemoteOperation.PULL)
-    }
+    binding.pullButton.setOnClickListener { triggerRemoteOperation(GitRemoteOperation.PULL) }
 
-    binding.pushButton.setOnClickListener {
-      triggerRemoteOperation(GitRemoteOperation.PUSH)
-    }
+    binding.pushButton.setOnClickListener { triggerRemoteOperation(GitRemoteOperation.PUSH) }
 
-    binding.commitButton.setOnClickListener {
-      performCommit()
-    }
+    binding.commitButton.setOnClickListener { performCommit() }
 
     gitViewModel.isLoading.observe(viewLifecycleOwner) { loading ->
       _binding?.apply {
@@ -116,9 +107,7 @@ class GitSidebarFragment :
       }
     }
 
-    gitViewModel.repoStatus.observe(viewLifecycleOwner) { status ->
-      renderStatus(status)
-    }
+    gitViewModel.repoStatus.observe(viewLifecycleOwner) { status -> renderStatus(status) }
 
     gitViewModel.event.observe(viewLifecycleOwner) { event ->
       if (event == null) {
@@ -142,9 +131,9 @@ class GitSidebarFragment :
   }
 
   private fun currentProjectDir(): File? {
-    return runCatching {
-      IProjectManager.getInstance().projectDir
-    }.getOrNull()?.takeIf { it.exists() && it.isDirectory }
+    return runCatching { IProjectManager.getInstance().projectDir }
+      .getOrNull()
+      ?.takeIf { it.exists() && it.isDirectory }
   }
 
   private fun renderStatus(status: GitRepoStatus?) {
@@ -157,12 +146,13 @@ class GitSidebarFragment :
     emptyStateBinding?.emptyView?.setAction(null, null)
 
     _binding?.apply {
-      branchButton.text = when {
-        status.isDetachedHead && !status.currentBranch.isNullOrBlank() ->
-          getString(R.string.git_branch_detached, status.currentBranch)
-        !status.currentBranch.isNullOrBlank() -> status.currentBranch
-        else -> "HEAD"
-      }
+      branchButton.text =
+        when {
+          status.isDetachedHead && !status.currentBranch.isNullOrBlank() ->
+            getString(R.string.git_branch_detached, status.currentBranch)
+          !status.currentBranch.isNullOrBlank() -> status.currentBranch
+          else -> "HEAD"
+        }
 
       val loading = gitViewModel.isLoading.value == true
       fetchButton.isEnabled = !loading && status.hasRemote
@@ -174,15 +164,27 @@ class GitSidebarFragment :
           add(GitStatusListItem.CleanMessage(getString(R.string.git_working_tree_clean)))
         } else {
           if (status.staged.isNotEmpty()) {
-            add(GitStatusListItem.SectionHeader(getString(R.string.git_section_staged, status.staged.size)))
+            add(
+              GitStatusListItem.SectionHeader(
+                getString(R.string.git_section_staged, status.staged.size)
+              )
+            )
             status.staged.forEach { add(GitStatusListItem.FileEntry(it)) }
           }
           if (status.unstaged.isNotEmpty()) {
-            add(GitStatusListItem.SectionHeader(getString(R.string.git_section_unstaged, status.unstaged.size)))
+            add(
+              GitStatusListItem.SectionHeader(
+                getString(R.string.git_section_unstaged, status.unstaged.size)
+              )
+            )
             status.unstaged.forEach { add(GitStatusListItem.FileEntry(it)) }
           }
           if (status.untracked.isNotEmpty()) {
-            add(GitStatusListItem.SectionHeader(getString(R.string.git_section_untracked, status.untracked.size)))
+            add(
+              GitStatusListItem.SectionHeader(
+                getString(R.string.git_section_untracked, status.untracked.size)
+              )
+            )
             status.untracked.forEach { add(GitStatusListItem.FileEntry(it)) }
           }
         }
@@ -241,32 +243,28 @@ class GitSidebarFragment :
         _binding?.commitMessage?.setText("")
         flashSuccess(getString(R.string.git_commit_success, event.shortHash))
       }
-
       is GitUiEvent.BranchSwitched -> {
         flashSuccess(getString(R.string.git_branch_switched, event.branchName))
       }
-
       is GitUiEvent.BranchCreated -> {
         flashSuccess(getString(R.string.git_branch_created, event.branchName))
       }
-
       is GitUiEvent.RepositoryInitialized -> {
         flashSuccess(R.string.git_init_success)
       }
-
       is GitUiEvent.SyncSucceeded -> {
         if (event.hasConflicts) {
           flashError(R.string.git_pull_conflicts)
         } else {
-          val message = when (event.operation) {
-            GitRemoteOperation.FETCH -> getString(R.string.git_fetch_success)
-            GitRemoteOperation.PULL -> getString(R.string.git_pull_success, event.summary)
-            GitRemoteOperation.PUSH -> getString(R.string.git_push_success, event.summary)
-          }
+          val message =
+            when (event.operation) {
+              GitRemoteOperation.FETCH -> getString(R.string.git_fetch_success)
+              GitRemoteOperation.PULL -> getString(R.string.git_pull_success, event.summary)
+              GitRemoteOperation.PUSH -> getString(R.string.git_push_success, event.summary)
+            }
           flashSuccess(message)
         }
       }
-
       is GitUiEvent.Error -> {
         flashError(getString(R.string.git_operation_failed, event.message))
       }
@@ -275,11 +273,12 @@ class GitSidebarFragment :
 
   private fun showDiffDialog(filePath: String, diffText: String) {
     val dialogBinding = LayoutDialogGitDiffBinding.inflate(layoutInflater)
-    dialogBinding.diffText.text = if (diffText.isBlank()) {
-      getString(R.string.git_diff_empty)
-    } else {
-      formatColoredDiff(diffText)
-    }
+    dialogBinding.diffText.text =
+      if (diffText.isBlank()) {
+        getString(R.string.git_diff_empty)
+      } else {
+        formatColoredDiff(diffText)
+      }
 
     DialogUtils.newMaterialDialogBuilder(requireContext())
       .setTitle(getString(R.string.git_diff_title, filePath))
@@ -297,18 +296,19 @@ class GitSidebarFragment :
       if (index < lines.lastIndex) {
         builder.append('\n')
       }
-      val color = when {
-        line.startsWith("+") && !line.startsWith("+++") -> Color.parseColor("#2E7D32")
-        line.startsWith("-") && !line.startsWith("---") -> Color.parseColor("#C62828")
-        line.startsWith("@@") -> Color.parseColor("#1565C0")
-        else -> null
-      }
+      val color =
+        when {
+          line.startsWith("+") && !line.startsWith("+++") -> Color.parseColor("#2E7D32")
+          line.startsWith("-") && !line.startsWith("---") -> Color.parseColor("#C62828")
+          line.startsWith("@@") -> Color.parseColor("#1565C0")
+          else -> null
+        }
       if (color != null) {
         builder.setSpan(
           ForegroundColorSpan(color),
           start,
           builder.length,
-          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
       }
     }
@@ -317,16 +317,16 @@ class GitSidebarFragment :
 
   private fun showBranchPickerDialog(branches: List<GitBranchInfo>) {
     val projectDir = currentProjectDir() ?: return
-    val labels = branches.map { branch ->
-      if (branch.isCurrent) "• ${branch.name}" else branch.name
-    }.toTypedArray()
+    val labels =
+      branches
+        .map { branch -> if (branch.isCurrent) "• ${branch.name}" else branch.name }
+        .toTypedArray()
 
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-      .setTitle(R.string.git_branches_title)
-      .setNeutralButton(R.string.git_branch_new) { _, _ ->
-        showCreateBranchDialog(projectDir)
-      }
-      .setNegativeButton(android.R.string.cancel, null)
+    val builder =
+      DialogUtils.newMaterialDialogBuilder(requireContext())
+        .setTitle(R.string.git_branches_title)
+        .setNeutralButton(R.string.git_branch_new) { _, _ -> showCreateBranchDialog(projectDir) }
+        .setNegativeButton(android.R.string.cancel, null)
 
     if (labels.isNotEmpty()) {
       builder.setItems(labels) { dialog, which ->
@@ -397,7 +397,7 @@ class GitSidebarFragment :
         gitViewModel.runRemoteOperation(
           projectDir = projectDir,
           operation = operation,
-          credentials = GitCredentials(username, token)
+          credentials = GitCredentials(username, token),
         )
       }
       .setNegativeButton(android.R.string.cancel, null)

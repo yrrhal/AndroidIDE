@@ -18,6 +18,7 @@
 package com.itsaky.androidide.git
 
 import android.app.Application
+import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -30,18 +31,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import android.os.Looper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class GitCloneProgressMonitorTest {
 
-  private fun createMonitor(): Triple<MainFragment.GitCloneProgressMonitor, LinearProgressIndicator, TextView> {
+  private fun createMonitor():
+    Triple<MainFragment.GitCloneProgressMonitor, LinearProgressIndicator, TextView> {
     val baseContext = ApplicationProvider.getApplicationContext<Application>()
-    val themedContext = ContextThemeWrapper(
-      baseContext,
-      com.google.android.material.R.style.Theme_Material3_DayNight
-    )
+    val themedContext =
+      ContextThemeWrapper(baseContext, com.google.android.material.R.style.Theme_Material3_DayNight)
     val progress = LinearProgressIndicator(themedContext)
     val message = TextView(themedContext)
     return Triple(MainFragment.GitCloneProgressMonitor(progress, message), progress, message)

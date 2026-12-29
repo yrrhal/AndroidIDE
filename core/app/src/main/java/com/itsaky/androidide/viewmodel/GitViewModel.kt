@@ -28,45 +28,56 @@ import com.itsaky.androidide.git.GitFileStatus
 import com.itsaky.androidide.git.GitRepoStatus
 import com.itsaky.androidide.git.GitRepositoryService
 import com.itsaky.androidide.git.MissingAuthorIdentityException
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
-import java.io.File
 
-/**
- * Remote operation type used when prompting for HTTPS credentials and retrying.
- */
+/** Remote operation type used when prompting for HTTPS credentials and retrying. */
 enum class GitRemoteOperation {
   FETCH,
   PULL,
-  PUSH
+  PUSH,
 }
 
 /**
- * One-shot UI events emitted by [GitViewModel] for [com.itsaky.androidide.fragments.sidebar.GitSidebarFragment].
+ * One-shot UI events emitted by [GitViewModel] for
+ * [com.itsaky.androidide.fragments.sidebar.GitSidebarFragment].
  */
 sealed class GitUiEvent {
   data class ShowDiff(val filePath: String, val diffText: String) : GitUiEvent()
+
   data class ShowBranches(val branches: List<GitBranchInfo>) : GitUiEvent()
+
   data class RequestAuthorIdentity(val pendingCommitMessage: String) : GitUiEvent()
+
   data class RequestCredentials(val operation: GitRemoteOperation) : GitUiEvent()
+
   data class CommitSucceeded(val shortHash: String) : GitUiEvent()
+
   data class BranchSwitched(val branchName: String) : GitUiEvent()
+
   data class BranchCreated(val branchName: String) : GitUiEvent()
+
   data class RepositoryInitialized(val projectDir: File) : GitUiEvent()
-  data class SyncSucceeded(val operation: GitRemoteOperation, val summary: String, val hasConflicts: Boolean) : GitUiEvent()
+
+  data class SyncSucceeded(
+    val operation: GitRemoteOperation,
+    val summary: String,
+    val hasConflicts: Boolean,
+  ) : GitUiEvent()
+
   data class Error(val message: String) : GitUiEvent()
 }
 
 /**
  * Activity-scoped [ViewModel] backing the in-IDE Git sidebar panel.
  *
- * All JGit operations run on [Dispatchers.IO]. Optional HTTPS credentials are kept
- * strictly in session-scoped memory and cleared in [onCleared].
+ * All JGit operations run on [Dispatchers.IO]. Optional HTTPS credentials are kept strictly in
+ * session-scoped memory and cleared in [onCleared].
  */
-class GitViewModel(
-  private val service: GitRepositoryService = GitRepositoryService()
-) : ViewModel() {
+class GitViewModel(private val service: GitRepositoryService = GitRepositoryService()) :
+  ViewModel() {
 
   companion object {
     private val log = LoggerFactory.getLogger(GitViewModel::class.java)
@@ -167,7 +178,7 @@ class GitViewModel(
   fun runRemoteOperation(
     projectDir: File,
     operation: GitRemoteOperation,
-    credentials: GitCredentials? = null
+    credentials: GitCredentials? = null,
   ) {
     if (credentials != null) {
       sessionCredentials = credentials
@@ -176,11 +187,12 @@ class GitViewModel(
 
     runGitTask {
       try {
-        val result = when (operation) {
-          GitRemoteOperation.FETCH -> service.fetch(projectDir, activeCredentials)
-          GitRemoteOperation.PULL -> service.pull(projectDir, activeCredentials)
-          GitRemoteOperation.PUSH -> service.push(projectDir, activeCredentials)
-        }
+        val result =
+          when (operation) {
+            GitRemoteOperation.FETCH -> service.fetch(projectDir, activeCredentials)
+            GitRemoteOperation.PULL -> service.pull(projectDir, activeCredentials)
+            GitRemoteOperation.PUSH -> service.push(projectDir, activeCredentials)
+          }
         _repoStatus.postValue(service.getStatus(projectDir))
         _event.postValue(GitUiEvent.SyncSucceeded(operation, result.summary, result.hasConflicts))
       } catch (err: Throwable) {

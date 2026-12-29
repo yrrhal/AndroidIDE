@@ -18,18 +18,17 @@
 package com.itsaky.androidide.git
 
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.transport.URIish
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class GitRepositoryServiceTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private val service = GitRepositoryService()
 
@@ -144,7 +143,7 @@ class GitRepositoryServiceTest {
   @Test
   fun `push, fetch, and pull against local bare remote`() {
     val remoteDir = tempFolder.newFolder("remote.git")
-    Git.init().setBare(true).setDirectory(remoteDir).call().use { }
+    Git.init().setBare(true).setDirectory(remoteDir).call().use {}
 
     val repoA = tempFolder.newFolder("repoA")
     service.initRepository(repoA)
@@ -154,10 +153,7 @@ class GitRepositoryServiceTest {
     service.commit(repoA, "First commit")
 
     Git.open(repoA).use { git ->
-      git.remoteAdd()
-        .setName("origin")
-        .setUri(URIish(remoteDir.toURI().toString()))
-        .call()
+      git.remoteAdd().setName("origin").setUri(URIish(remoteDir.toURI().toString())).call()
     }
 
     assertThat(service.getStatus(repoA).hasRemote).isTrue()
@@ -166,11 +162,7 @@ class GitRepositoryServiceTest {
 
     // Clone into repoB and verify fetch & pull
     val repoB = tempFolder.newFolder("repoB")
-    Git.cloneRepository()
-      .setURI(remoteDir.toURI().toString())
-      .setDirectory(repoB)
-      .call()
-      .use { }
+    Git.cloneRepository().setURI(remoteDir.toURI().toString()).setDirectory(repoB).call().use {}
 
     // Push a second commit from repoA
     File(repoA, "app.txt").writeText("v2\n")
