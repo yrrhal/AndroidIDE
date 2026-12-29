@@ -21,6 +21,7 @@ import com.itsaky.androidide.build.config.AUTH_PASS
 import com.itsaky.androidide.build.config.AUTH_USER
 import com.itsaky.androidide.build.config.KEY_BIN
 import com.itsaky.androidide.build.config.KEY_SHA256
+import com.itsaky.androidide.build.config.KEY_STORE_PASS
 import com.itsaky.androidide.build.config.KEY_URL
 import com.itsaky.androidide.build.config.signingKey
 import org.gradle.api.GradleException
@@ -38,6 +39,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.DigestInputStream
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
@@ -58,17 +60,41 @@ object SigningKeyUtils {
 
   @JvmStatic
   fun Project.downloadSigningKey() {
+    downloadSigningKey { it.openConnection() as HttpURLConnection }
+  }
+
+  internal fun Project.downloadSigningKey(
+    connectionFactory: (URL) -> HttpURLConnection
+  ) {
     val signingKey = signingKey.get().asFile
-    if (signingKey.exists()) {
+    val storePass = getEnvOrProp(key = KEY_STORE_PASS, warn = false)
+
+    if (isValidKeystoreFile(signingKey, storePass)) {
       logger.info("Skipping download as ${signingKey.name} file already exists.")
       return
+    }
+
+    if (signingKey.exists()) {
+      logger.warn(
+        "Existing signing key ${signingKey.name} is empty or invalid. Deleting before re-downloading."
+      )
+      if (!signingKey.delete()) {
+        throw GradleException("Failed to delete invalid signing key file: ${signingKey.absolutePath}")
+      }
     }
 
     signingKey.parentFile.mkdirs()
 
     getEnvOrProp(key = KEY_BIN, warn = false)?.also { bin ->
-      val contents = Base64.getDecoder().decode(bin)
-      signingKey.writeBytes(contents)
+      val contents = try {
+        Base64.getDecoder().decode(bin.trim())
+      } catch (e: IllegalArgumentException) {
+        throw GradleException("Failed to decode $KEY_BIN as Base64", e)
+      }
+      if (contents.isEmpty()) {
+        throw GradleException("Decoded $KEY_BIN is empty")
+      }
+      writeSigningKeyAtomically(signingKey, contents, storePass)
       return
     }
 
@@ -86,7 +112,9 @@ object SigningKeyUtils {
       remoteUrl = url,
       user = user,
       pass = pass,
-      expectedSha256 = expectedSha256
+      expectedSha256 = expectedSha256,
+      storePass = storePass,
+      connectionFactory = connectionFactory
     )
   }
 
@@ -96,6 +124,7 @@ object SigningKeyUtils {
     user: String,
     pass: String,
     expectedSha256: String? = null,
+    storePass: String? = null,
     connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
   ) {
     val normalizedSha256 = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
@@ -163,6 +192,12 @@ object SigningKeyUtils {
           }
         }
 
+        if (!isValidKeystoreFile(tempPath.toFile(), storePass)) {
+          throw GradleException(
+            "Downloaded signing key at ${targetFile.absolutePath} is empty or not a valid keystore"
+          )
+        }
+
         moveAtomically(tempPath, targetFile.toPath())
         tempPath = null
         return
@@ -172,6 +207,48 @@ object SigningKeyUtils {
           Files.deleteIfExists(tempPath)
         }
       }
+    }
+  }
+
+  internal fun isValidKeystoreFile(file: File, storePass: String?): Boolean {
+    if (!file.isFile || file.length() <= 0L) {
+      return false
+    }
+    if (storePass.isNullOrBlank()) {
+      return true
+    }
+    return try {
+      KeyStore.getInstance(file, storePass.toCharArray())
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  internal fun writeSigningKeyAtomically(
+    destination: File,
+    contents: ByteArray,
+    storePass: String?
+  ) {
+    if (contents.isEmpty()) {
+      throw GradleException("Signing key contents must not be empty")
+    }
+
+    val parentDir = destination.parentFile
+      ?: throw GradleException("Signing key destination has no parent directory: ${destination.absolutePath}")
+    parentDir.mkdirs()
+
+    val tmpPath = createOwnerOnlyTempFile(parentDir.toPath())
+    try {
+      Files.write(tmpPath, contents)
+
+      if (!isValidKeystoreFile(tmpPath.toFile(), storePass)) {
+        throw GradleException("Decoded signing key is not a valid keystore")
+      }
+
+      moveAtomically(tmpPath, destination.toPath())
+    } finally {
+      Files.deleteIfExists(tmpPath)
     }
   }
 
