@@ -26,8 +26,8 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import com.itsaky.androidide.inflater.utils.newAttribute
 import com.itsaky.androidide.inflater.viewAdapter
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.uidesigner.R
-import com.itsaky.androidide.uidesigner.R.string
 import com.itsaky.androidide.uidesigner.adapters.AddAttrListAdapter
 import com.itsaky.androidide.uidesigner.databinding.LayoutAddAttrBinding
 import com.itsaky.androidide.uidesigner.databinding.LayoutViewInfoHeaderBinding
@@ -59,7 +59,7 @@ class AddAttrFragment : Fragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     return LayoutAddAttrBinding.inflate(inflater, container, false).also { this.binding = it }.root
   }

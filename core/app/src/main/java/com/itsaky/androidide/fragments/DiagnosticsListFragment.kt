@@ -19,8 +19,8 @@ package com.itsaky.androidide.fragments
 import android.os.Bundle
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
-import com.itsaky.androidide.R
 import com.itsaky.androidide.adapters.DiagnosticsAdapter
+import com.itsaky.androidide.resources.R
 
 class DiagnosticsListFragment : RecyclerViewFragment<DiagnosticsAdapter>() {
 

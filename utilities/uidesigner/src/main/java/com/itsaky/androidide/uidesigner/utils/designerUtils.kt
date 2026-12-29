@@ -22,7 +22,8 @@ import android.graphics.PorterDuff.Mode.SRC_ATOP
 import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat.getDrawable
-import com.itsaky.androidide.uidesigner.R
+import com.google.android.material.R as MaterialR
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.uidesigner.drawable.UiViewLayeredForeground
 import com.itsaky.androidide.utils.resolveAttr
 
@@ -33,7 +34,7 @@ fun layeredForeground(context: Context, drawable: Drawable): Drawable {
 @JvmOverloads
 fun bgDesignerView(
   context: Context,
-  color: Int = context.resolveAttr(R.attr.colorOutline)
+  color: Int = context.resolveAttr(MaterialR.attr.colorOutline),
 ): Drawable? {
   return getDrawable(context, R.drawable.bg_designer_view)?.apply {
     colorFilter = PorterDuffColorFilter(color, SRC_ATOP)

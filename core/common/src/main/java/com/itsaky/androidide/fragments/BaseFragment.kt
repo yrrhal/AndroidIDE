@@ -25,23 +25,22 @@ import androidx.core.provider.DocumentsContractCompat.buildDocumentUriUsingTree
 import androidx.core.provider.DocumentsContractCompat.getTreeDocumentId
 import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.common.R
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.utils.flashError
+import java.io.File
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import java.io.File
 
 open class BaseFragment @JvmOverloads constructor(contentLayoutId: Int = 0) :
   Fragment(contentLayoutId) {
 
   private var callback: OnDirectoryPickedCallback? = null
-  private val allowedAuthorities =
-    setOf(ANDROID_DOCS_AUTHORITY, ANDROIDIDE_DOCS_AUTHORITY)
+  private val allowedAuthorities = setOf(ANDROID_DOCS_AUTHORITY, ANDROIDIDE_DOCS_AUTHORITY)
 
-  protected val viewLifecycleScope = CoroutineScope(Dispatchers.Default + CoroutineName(javaClass.simpleName))
+  protected val viewLifecycleScope =
+    CoroutineScope(Dispatchers.Default + CoroutineName(javaClass.simpleName))
 
   companion object {
     const val ANDROID_DOCS_AUTHORITY = "com.android.externalstorage.documents"
@@ -106,7 +105,7 @@ open class BaseFragment @JvmOverloads constructor(contentLayoutId: Int = 0) :
     try {
       this.startForResult.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
     } catch (e: Exception) {
-      requireActivity().flashError(getString(R.string.msg_dir_picker_failed, e.message))
+      requireActivity().flashError(getString(string.msg_dir_picker_failed, e.message))
     }
   }
 

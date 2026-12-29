@@ -29,7 +29,6 @@ import android.view.View;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
-import com.itsaky.androidide.R;
 import com.itsaky.androidide.utils.ResourceUtilsKt;
 
 public class EmptyView extends RelativeLayout {
@@ -63,7 +62,9 @@ public class EmptyView extends RelativeLayout {
     TextView text = new TextView(getContext());
     text.setId(MESSAGE_TEXTVIEW);
     text.setText(getMessage());
-    text.setTextColor(ResourceUtilsKt.resolveAttr(getContext(), R.attr.colorSecondaryVariant));
+    text.setTextColor(
+        ResourceUtilsKt.resolveAttr(
+            getContext(), com.google.android.material.R.attr.colorSecondaryVariant));
     text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
     text.setGravity(Gravity.CENTER);
 
@@ -84,6 +85,8 @@ public class EmptyView extends RelativeLayout {
 
   @NonNull
   public CharSequence getMessage() {
-    return TextUtils.isEmpty(message) ? getContext().getString(R.string.msg_empty_view) : message;
+    return TextUtils.isEmpty(message)
+        ? getContext().getString(com.itsaky.androidide.resources.R.string.msg_empty_view)
+        : message;
   }
 }

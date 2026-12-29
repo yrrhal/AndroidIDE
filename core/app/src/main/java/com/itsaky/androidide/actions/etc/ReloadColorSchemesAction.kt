@@ -20,10 +20,10 @@ package com.itsaky.androidide.actions.etc
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.EditorActivityAction
 import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.tasks.launchAsyncWithProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,13 +51,10 @@ class ReloadColorSchemesAction(context: Context, override val order: Int) : Edit
     val context = data.requireActivity()
     context.lifecycleScope.launchAsyncWithProgress(
       context = Dispatchers.Default,
-      configureFlashbar = { builder, _ ->
-        builder.message(R.string.please_wait)
-      }) { flashbar, _ ->
+      configureFlashbar = { builder, _ -> builder.message(R.string.please_wait) },
+    ) { flashbar, _ ->
       IDEColorSchemeProvider.reload()
-      withContext(Dispatchers.Main) {
-        flashbar.dismiss()
-      }
+      withContext(Dispatchers.Main) { flashbar.dismiss() }
     }
     return true
   }

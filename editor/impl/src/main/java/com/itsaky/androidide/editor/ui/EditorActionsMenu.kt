@@ -36,6 +36,7 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import androidx.transition.ChangeBounds
 import androidx.transition.TransitionManager
 import com.blankj.utilcode.util.SizeUtils
+import com.google.android.material.R as MaterialR
 import com.google.android.material.button.MaterialButton
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.ActionItem
@@ -106,7 +107,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
       layoutParams =
         ViewGroup.LayoutParams(
           ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT
+          ViewGroup.LayoutParams.WRAP_CONTENT,
         )
 
       setFadingEdgeLength(SizeUtils.dp2px(42f))
@@ -161,9 +162,9 @@ open class EditorActionsMenu(val editor: IDEEditor) :
       var show = false
       if (
         event.cause == SelectionChangeEvent.CAUSE_TAP &&
-        event.left.index == mLastPosition &&
-        !isShowing &&
-        !editor.text.isInBatchEdit
+          event.left.index == mLastPosition &&
+          !isShowing &&
+          !editor.text.isInBatchEdit
       ) {
         editor.post(::displayWindow)
         show = true
@@ -187,9 +188,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     }
   }
 
-  protected open fun onHandleStateChanged(
-    event: HandleStateChangeEvent,
-  ) {
+  protected open fun onHandleStateChanged(event: HandleStateChangeEvent) {
     if (event.isHeld) {
       postDisplay()
     }
@@ -199,8 +198,8 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     val drawable = GradientDrawable()
     drawable.shape = GradientDrawable.RECTANGLE
     drawable.cornerRadius = SizeUtils.dp2px(28f).toFloat() // Recommeneded size is 28dp
-    drawable.color = ColorStateList.valueOf(editor.context.resolveAttr(R.attr.colorSurface))
-    drawable.setStroke(SizeUtils.dp2px(1f), editor.context.resolveAttr(R.attr.colorOutline))
+    drawable.color = ColorStateList.valueOf(editor.context.resolveAttr(MaterialR.attr.colorSurface))
+    drawable.setStroke(SizeUtils.dp2px(1f), editor.context.resolveAttr(MaterialR.attr.colorOutline))
     list.background = drawable
   }
 
@@ -217,8 +216,8 @@ open class EditorActionsMenu(val editor: IDEEditor) :
         override fun run() {
           if (
             !touchHandler.hasAnyHeldHandle() &&
-            System.currentTimeMillis() - mLastScroll > DELAY &&
-            touchHandler.scroller.isFinished
+              System.currentTimeMillis() - mLastScroll > DELAY &&
+              touchHandler.scroller.isFinished
           ) {
             displayWindow()
           } else {
@@ -226,7 +225,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
           }
         }
       },
-      DELAY
+      DELAY,
     )
   }
 
@@ -303,7 +302,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     data.put(IDEEditor::class.java, this.editor)
     data.put(
       CodeEditor::class.java,
-      editor
+      editor,
     ) // For LSP actions, as they cannot access IDEEditor class
     data.put(File::class.java, editor.file)
     data.put(DiagnosticItem::class.java, getDiagnosticAtCursor())
@@ -311,17 +310,17 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     data.put(
       JavaLanguageServer::class.java,
       ILanguageServerRegistry.getDefault().getServer(JavaLanguageServer.SERVER_ID)
-          as? JavaLanguageServer?
+        as? JavaLanguageServer?,
     )
     data.put(
       KotlinLanguageServer::class.java,
       ILanguageServerRegistry.getDefault().getServer(KotlinLanguageServer.SERVER_ID)
-          as? KotlinLanguageServer?
+        as? KotlinLanguageServer?,
     )
     data.put(
       XMLLanguageServer::class.java,
       ILanguageServerRegistry.getDefault().getServer(XMLLanguageServer.SERVER_ID)
-          as? XMLLanguageServer?
+        as? XMLLanguageServer?,
     )
     return data
   }
@@ -361,7 +360,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     val dp16 = dp8 * 2
     this.list.measure(
       MeasureSpec.makeMeasureSpec(editor.width - dp16 * 2, MeasureSpec.AT_MOST),
-      MeasureSpec.makeMeasureSpec((260 * editor.dpUnit).toInt() - dp16 * 2, MeasureSpec.AT_MOST)
+      MeasureSpec.makeMeasureSpec((260 * editor.dpUnit).toInt() - dp16 * 2, MeasureSpec.AT_MOST),
     )
   }
 
@@ -370,7 +369,7 @@ open class EditorActionsMenu(val editor: IDEEditor) :
     var widest = 0
     val text =
       LayoutInflater.from(editor.context).inflate(layout.layout_popup_menu_item, null)
-          as MaterialButton
+        as MaterialButton
     val dp30 = SizeUtils.dp2px(30f)
     val paddingHorizontal = text.paddingStart + text.paddingEnd
     val drawablePadding = text.iconPadding

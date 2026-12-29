@@ -24,7 +24,7 @@ import androidx.fragment.app.Fragment
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.hasRequiredData
 import com.itsaky.androidide.actions.markInvisible
-import com.itsaky.androidide.uidesigner.R
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.uidesigner.ShowXmlActivity
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.utils.flashError
@@ -59,13 +59,18 @@ class ShowXmlAction(context: Context) : UiDesignerAction() {
   override suspend fun execAction(data: ActionData): Any {
     data.requireActivity().apply {
       val workspace = data.requireWorkspace().workspaceView
-      ViewToXml.generateXml(this, workspace, { result ->
-        val intent = Intent(this, ShowXmlActivity::class.java)
-        intent.putExtra(ShowXmlActivity.KEY_XML, result)
-        startActivity(intent)
-      }) { result, error ->
+      ViewToXml.generateXml(
+        this,
+        workspace,
+        { result ->
+          val intent = Intent(this, ShowXmlActivity::class.java)
+          intent.putExtra(ShowXmlActivity.KEY_XML, result)
+          startActivity(intent)
+        },
+      ) { result, error ->
         if (result == null || error != null) {
-          val message = "${
+          val message =
+            "${
             getString(R.string.msg_generate_xml_failed)
           }: ${error?.cause?.message ?: error?.message ?: "Unknown error"}"
           flashError(message)

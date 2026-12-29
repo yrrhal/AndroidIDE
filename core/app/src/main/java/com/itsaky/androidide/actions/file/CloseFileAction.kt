@@ -19,9 +19,9 @@ package com.itsaky.androidide.actions.file
 
 import android.content.Context
 import androidx.core.content.ContextCompat
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.activities.editor.EditorHandlerActivity
+import com.itsaky.androidide.resources.R
 
 /**
  * Closes the current file.
@@ -38,11 +38,7 @@ class CloseFileAction(context: Context, override val order: Int) : FileTabAction
   }
 
   override fun EditorHandlerActivity.doAction(data: ActionData): Boolean {
-    content.tabs.selectedTabPosition.let { index ->
-      closeFile(index) {
-        invalidateOptionsMenu()
-      }
-    }
+    content.tabs.selectedTabPosition.let { index -> closeFile(index) { invalidateOptionsMenu() } }
     return true
   }
 }

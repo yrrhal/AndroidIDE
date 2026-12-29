@@ -20,7 +20,6 @@ package com.itsaky.androidide.lsp.java.actions.diagnostics
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.requireContext
 import com.itsaky.androidide.actions.requirePath
-import com.itsaky.androidide.lsp.java.R
 import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
 import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.models.DiagnosticCode
@@ -30,10 +29,11 @@ import com.itsaky.androidide.lsp.models.CodeActionKind
 import com.itsaky.androidide.lsp.models.DocumentChange
 import com.itsaky.androidide.lsp.models.TextEdit
 import com.itsaky.androidide.models.Range
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.flashInfo
-import org.slf4j.LoggerFactory
 import java.nio.file.Path
+import org.slf4j.LoggerFactory
 
 /**
  * Analyzes the source file for unresolved names and tries to import all of them at once.

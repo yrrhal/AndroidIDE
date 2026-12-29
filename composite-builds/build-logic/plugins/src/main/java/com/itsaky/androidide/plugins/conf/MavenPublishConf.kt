@@ -24,7 +24,9 @@ import com.vanniktech.maven.publish.GradlePlugin
 import com.vanniktech.maven.publish.JavaLibrary
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
-import com.vanniktech.maven.publish.SonatypeHost.Companion.S01
+import com.vanniktech.maven.publish.SonatypeHost
+import java.io.File
+import java.util.concurrent.Callable
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.publish.PublishingExtension
@@ -32,11 +34,9 @@ import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.api.tasks.Delete
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
-import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.gradle.plugins.signing.SigningExtension
-import java.io.File
-import java.util.concurrent.Callable
 
 private val projectsRequiringMavenLocalForTests = arrayOf(":tooling:plugin")
 private val mavenLocalRepos = hashMapOf<String, String>()
@@ -73,7 +73,6 @@ fun Project.configureMavenPublish() {
   }
 
   configure<MavenPublishBaseExtension> {
-
     project.configureMavenLocal()
 
     pom {
@@ -105,16 +104,18 @@ fun Project.configureMavenPublish() {
     }
 
     coordinates(project.group.toString(), project.name, project.publishingVersion)
-    publishToMavenCentral(host = S01)
+    publishToMavenCentral(host = SonatypeHost.CENTRAL_PORTAL)
     signAllPublications()
 
     project.extensions.configure<SigningExtension> {
-      setRequired(Callable {
-        !project.publishingVersion.endsWith("-SNAPSHOT") &&
-          project.gradle.taskGraph.allTasks.any {
-            it is PublishToMavenRepository && it.repository.name != "buildMavenLocal"
-          }
-      })
+      setRequired(
+        Callable {
+          !project.publishingVersion.endsWith("-SNAPSHOT") &&
+            project.gradle.taskGraph.allTasks.any {
+              it is PublishToMavenRepository && it.repository.name != "buildMavenLocal"
+            }
+        }
+      )
     }
 
     if (plugins.hasPlugin("com.android.library")) {
@@ -140,9 +141,8 @@ private fun Project.configureMavenLocal() {
     }
   }
 
-  tasks.create<Delete>("deleteBuildMavenLocal") {
-    delete(mavenLocalPath)
-  }
+  val deleteBuildMavenLocal =
+    tasks.register<Delete>("deleteBuildMavenLocal") { delete(mavenLocalPath) }
 
   if (project.path in projectsRequiringMavenLocalForTests) {
     tasks.withType<Test> {
@@ -155,8 +155,8 @@ private fun Project.configureMavenLocal() {
   }
 
   afterEvaluate {
-    tasks.getByName("publishAllPublicationsToBuildMavenLocalRepository") {
-      dependsOn(tasks.getByName("deleteBuildMavenLocal"))
+    tasks.named("publishAllPublicationsToBuildMavenLocalRepository") {
+      dependsOn(deleteBuildMavenLocal)
     }
   }
 }

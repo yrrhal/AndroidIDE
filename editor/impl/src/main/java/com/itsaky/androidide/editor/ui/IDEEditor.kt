@@ -30,7 +30,6 @@ import android.view.inputmethod.EditorInfo
 import androidx.annotation.StringRes
 import com.blankj.utilcode.util.FileUtils
 import com.blankj.utilcode.util.SizeUtils
-import com.itsaky.androidide.editor.R.string
 import com.itsaky.androidide.editor.adapters.CompletionListAdapter
 import com.itsaky.androidide.editor.api.IEditor
 import com.itsaky.androidide.editor.api.ILspEditor
@@ -68,6 +67,7 @@ import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.preferences.internal.EditorPreferences
 import com.itsaky.androidide.progress.ICancelChecker
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.syntax.colorschemes.DynamicColorScheme
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.tasks.JobCancelChecker
@@ -87,6 +87,7 @@ import io.github.rosemoe.sora.widget.IDEEditorSearcher
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import io.github.rosemoe.sora.widget.component.EditorBuiltinComponent
 import io.github.rosemoe.sora.widget.component.EditorTextActionWindow
+import java.io.File
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,23 +100,23 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
-import java.io.File
 
 /**
  * [CodeEditor] implementation for the IDE.
  *
  * @author Akash Yadav
  */
-open class IDEEditor @JvmOverloads constructor(
+open class IDEEditor
+@JvmOverloads
+constructor(
   context: Context,
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0,
   defStyleRes: Int = 0,
-  private val editorFeatures: EditorFeatures = EditorFeatures()
+  private val editorFeatures: EditorFeatures = EditorFeatures(),
 ) : CodeEditor(context, attrs, defStyleAttr, defStyleRes), IEditor by editorFeatures, ILspEditor {
 
-  @Suppress("PropertyName")
-  internal var _file: File? = null
+  @Suppress("PropertyName") internal var _file: File? = null
 
   private var _actionsMenu: EditorActionsMenu? = null
   private var _signatureHelpWindow: SignatureHelpWindow? = null
@@ -133,7 +134,8 @@ open class IDEEditor @JvmOverloads constructor(
     }
 
     diagnosticWindow.showDiagnostic(
-      languageClient.getDiagnosticAt(file, cursor.leftLine, cursor.leftColumn))
+      languageClient.getDiagnosticAt(file, cursor.leftLine, cursor.leftColumn)
+    )
   }
 
   /**
@@ -151,37 +153,40 @@ open class IDEEditor @JvmOverloads constructor(
   private val breakpoints = LinkedHashMap<Int, BreakpointState>()
   private var pausedLine: Int? = null
 
-  /**
-   * Listener invoked when the user taps the line gutter to toggle a breakpoint.
-   */
+  /** Listener invoked when the user taps the line gutter to toggle a breakpoint. */
   var onBreakpointToggleListener: OnBreakpointToggleListener? = null
 
-  private val verifiedBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.FILL
-    color = Color.parseColor("#E53935")
-  }
+  private val verifiedBreakpointPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+      color = Color.parseColor("#E53935")
+    }
 
-  private val unverifiedBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.STROKE
-    strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
-    color = Color.parseColor("#EF5350")
-  }
+  private val unverifiedBreakpointPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
+      color = Color.parseColor("#EF5350")
+    }
 
-  private val disabledBreakpointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.STROKE
-    strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
-    color = Color.parseColor("#9E9E9E")
-  }
+  private val disabledBreakpointPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = SizeUtils.dp2px(1.5f).toFloat()
+      color = Color.parseColor("#9E9E9E")
+    }
 
-  private val pausedLineBgPaint = Paint().apply {
-    style = Paint.Style.FILL
-    color = Color.parseColor("#44FFCA28")
-  }
+  private val pausedLineBgPaint =
+    Paint().apply {
+      style = Paint.Style.FILL
+      color = Color.parseColor("#44FFCA28")
+    }
 
-  private val pausedLineGutterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.FILL
-    color = Color.parseColor("#FFCA28")
-  }
+  private val pausedLineGutterPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+      color = Color.parseColor("#FFCA28")
+    }
 
   var languageServer: ILanguageServer? = null
     private set
@@ -189,27 +194,19 @@ open class IDEEditor @JvmOverloads constructor(
   var languageClient: ILanguageClient? = null
     private set
 
-  /**
-   * Whether the cursor position change animation is enabled for the editor.
-   */
+  /** Whether the cursor position change animation is enabled for the editor. */
   var isEnsurePosAnimEnabled = true
 
-  /**
-   * The text searcher for the editor.
-   */
+  /** The text searcher for the editor. */
   lateinit var searcher: IDEEditorSearcher
 
-  /**
-   * The signature help window for the editor.
-   */
+  /** The signature help window for the editor. */
   val signatureHelpWindow: SignatureHelpWindow
     get() {
       return _signatureHelpWindow ?: SignatureHelpWindow(this).also { _signatureHelpWindow = it }
     }
 
-  /**
-   * The diagnostic window for the editor.
-   */
+  /** The diagnostic window for the editor. */
   val diagnosticWindow: DiagnosticWindow
     get() {
       return _diagnosticWindow ?: DiagnosticWindow(this).also { _diagnosticWindow = it }
@@ -221,11 +218,12 @@ open class IDEEditor @JvmOverloads constructor(
 
     internal val log = LoggerFactory.getLogger(IDEEditor::class.java)
 
-    /**
-     * Create input type flags for the editor.
-     */
+    /** Create input type flags for the editor. */
     fun createInputTypeFlags(): Int {
-      var flags = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+      var flags =
+        EditorInfo.TYPE_CLASS_TEXT or
+          EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or
+          EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
       if (EditorPreferences.visiblePasswordFlag) {
         flags = flags or EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
       }
@@ -242,18 +240,14 @@ open class IDEEditor @JvmOverloads constructor(
     }
   }
 
-  /**
-   * Set the file for this editor.
-   */
+  /** Set the file for this editor. */
   fun setFile(file: File?) {
     if (isReleased) {
       return
     }
 
     this._file = file
-    file?.also {
-      dispatchDocumentOpenEvent()
-    }
+    file?.also { dispatchDocumentOpenEvent() }
   }
 
   override fun setLanguageServer(server: ILanguageServer?) {
@@ -292,7 +286,6 @@ open class IDEEditor @JvmOverloads constructor(
         val completion = getComponent(EditorAutoCompletion::class.java)
         completion.requireCompletion()
       }
-
       Command.TRIGGER_PARAMETER_HINTS -> signatureHelp()
       Command.FORMAT_CODE -> formatCodeAsync()
     }
@@ -309,22 +302,21 @@ open class IDEEditor @JvmOverloads constructor(
 
     sigHelpCancelChecker?.also { it.cancel() }
 
-    val cancelChecker = JobCancelChecker().also {
-      this.sigHelpCancelChecker = it
-    }
+    val cancelChecker = JobCancelChecker().also { this.sigHelpCancelChecker = it }
 
-    editorScope.launch(Dispatchers.Default) {
-      cancelChecker.job = coroutineContext[Job]
+    editorScope
+      .launch(Dispatchers.Default) {
+        cancelChecker.job = coroutineContext[Job]
 
-      val help = safeGet("signature help request") {
-        val params = SignatureHelpParams(file.toPath(), cursorLSPPosition, cancelChecker)
-        languageServer.signatureHelp(params)
+        val help =
+          safeGet("signature help request") {
+            val params = SignatureHelpParams(file.toPath(), cursorLSPPosition, cancelChecker)
+            languageServer.signatureHelp(params)
+          }
+
+        withContext(Dispatchers.Main) { showSignatureHelp(help) }
       }
-
-      withContext(Dispatchers.Main) {
-        showSignatureHelp(help)
-      }
-    }.logError("signature help request")
+      .logError("signature help request")
   }
 
   override fun showSignatureHelp(help: SignatureHelp?) {
@@ -342,13 +334,15 @@ open class IDEEditor @JvmOverloads constructor(
     val file = file ?: return
 
     launchCancellableAsyncWithProgress(string.msg_finding_definition) { _, cancelChecker ->
-      val result = safeGet("definition request") {
-        val params = DefinitionParams(file.toPath(), cursorLSPPosition, cancelChecker)
-        languageServer.findDefinition(params)
-      }
+        val result =
+          safeGet("definition request") {
+            val params = DefinitionParams(file.toPath(), cursorLSPPosition, cancelChecker)
+            languageServer.findDefinition(params)
+          }
 
-      onFindDefinitionResult(result)
-    }?.logError("definition request")
+        onFindDefinitionResult(result)
+      }
+      ?.logError("definition request")
   }
 
   override fun findReferences() {
@@ -359,13 +353,15 @@ open class IDEEditor @JvmOverloads constructor(
     val file = file ?: return
 
     launchCancellableAsyncWithProgress(string.msg_finding_references) { _, cancelChecker ->
-      val result = safeGet("references request") {
-        val params = ReferenceParams(file.toPath(), cursorLSPPosition, true, cancelChecker)
-        languageServer.findReferences(params)
-      }
+        val result =
+          safeGet("references request") {
+            val params = ReferenceParams(file.toPath(), cursorLSPPosition, true, cancelChecker)
+            languageServer.findReferences(params)
+          }
 
-      onFindReferencesResult(result)
-    }?.logError("references request")
+        onFindReferencesResult(result)
+      }
+      ?.logError("references request")
   }
 
   override fun expandSelection() {
@@ -376,16 +372,16 @@ open class IDEEditor @JvmOverloads constructor(
     val file = file ?: return
 
     launchCancellableAsyncWithProgress(string.please_wait) { _, _ ->
-      val initialRange = cursorLSPRange
-      val result = safeGet("expand selection request") {
-        val params = ExpandSelectionParams(file.toPath(), initialRange)
-        languageServer.expandSelection(params)
-      } ?: initialRange
+        val initialRange = cursorLSPRange
+        val result =
+          safeGet("expand selection request") {
+            val params = ExpandSelectionParams(file.toPath(), initialRange)
+            languageServer.expandSelection(params)
+          } ?: initialRange
 
-      withContext(Dispatchers.Main) {
-        setSelection(result)
+        withContext(Dispatchers.Main) { setSelection(result) }
       }
-    }?.logError("expand selection request")
+      ?.logError("expand selection request")
   }
 
   override fun ensureWindowsDismissed() {
@@ -403,8 +399,10 @@ open class IDEEditor @JvmOverloads constructor(
   }
 
   // not overridable!
-  final override fun <T : EditorBuiltinComponent?> replaceComponent(clazz: Class<T>,
-    replacement: T & Any) {
+  final override fun <T : EditorBuiltinComponent?> replaceComponent(
+    clazz: Class<T>,
+    replacement: T & Any,
+  ) {
     super.replaceComponent(clazz, replacement)
   }
 
@@ -467,9 +465,7 @@ open class IDEEditor @JvmOverloads constructor(
   }
 
   override fun getExtraArguments(): Bundle {
-    return super.getExtraArguments().apply {
-      putString(IEditor.KEY_FILE, file?.absolutePath)
-    }
+    return super.getExtraArguments().apply { putString(IEditor.KEY_FILE, file?.absolutePath) }
   }
 
   override fun ensurePositionVisible(line: Int, column: Int, noAnimation: Boolean) {
@@ -482,7 +478,8 @@ open class IDEEditor @JvmOverloads constructor(
 
   override fun beginSearchMode() {
     throw UnsupportedOperationException(
-      "Search ActionMode is not supported. Use CodeEditorView.beginSearch() instead.")
+      "Search ActionMode is not supported. Use CodeEditorView.beginSearch() instead."
+    )
   }
 
   override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
@@ -492,9 +489,7 @@ open class IDEEditor @JvmOverloads constructor(
     }
   }
 
-  /**
-   * Analyze the opened file and publish the diagnostics result.
-   */
+  /** Analyze the opened file and publish the diagnostics result. */
   open fun analyze() {
     if (isReleased) {
       return
@@ -506,53 +501,46 @@ open class IDEEditor @JvmOverloads constructor(
     val languageServer = languageServer ?: return
     val file = file ?: return
 
-    editorScope.launch {
-      val result = safeGet("LSP file analysis") { languageServer.analyze(file.toPath()) }
-      languageClient?.publishDiagnostics(result)
-    }.logError("LSP file analysis")
+    editorScope
+      .launch {
+        val result = safeGet("LSP file analysis") { languageServer.analyze(file.toPath()) }
+        languageClient?.publishDiagnostics(result)
+      }
+      .logError("LSP file analysis")
   }
 
-  /**
-   * Mark this editor as NOT modified.
-   */
+  /** Mark this editor as NOT modified. */
   open fun markUnmodified() {
     this.isModified = false
   }
 
-  /**
-   * Mark this editor as modified.
-   */
+  /** Mark this editor as modified. */
   open fun markModified() {
     this.isModified = true
   }
 
-  /**
-   * Notify the language server that the file in this editor is about to be closed.
-   */
+  /** Notify the language server that the file in this editor is about to be closed. */
   open fun notifyClose() {
     if (isReleased) {
       return
     }
-    file ?: run {
-      log.info("Cannot notify language server. File is null.")
-      return
-    }
+    file
+      ?: run {
+        log.info("Cannot notify language server. File is null.")
+        return
+      }
 
     dispatchDocumentCloseEvent()
 
     _actionsMenu?.unsubscribeEvents()
-    selectionChangeRunner?.also {
-      selectionChangeHandler.removeCallbacks(it)
-    }
+    selectionChangeRunner?.also { selectionChangeHandler.removeCallbacks(it) }
 
     selectionChangeRunner = null
 
     ensureWindowsDismissed()
   }
 
-  /**
-   * Called when this editor is selected and visible to the user.
-   */
+  /** Called when this editor is selected and visible to the user. */
   open fun onEditorSelected() {
     if (isReleased) {
       return
@@ -562,9 +550,7 @@ open class IDEEditor @JvmOverloads constructor(
     dispatchDocumentSelectedEvent()
   }
 
-  /**
-   * Dispatches the [DocumentSaveEvent] for this editor.
-   */
+  /** Dispatches the [DocumentSaveEvent] for this editor. */
   open fun dispatchDocumentSaveEvent() {
     markUnmodified()
     if (isReleased) {
@@ -603,8 +589,11 @@ open class IDEEditor @JvmOverloads constructor(
     createLanguage(file) { language ->
       val extension = file.extension
       if (language is TreeSitterLanguage) {
-        IDEColorSchemeProvider.readSchemeAsync(context = context, coroutineScope = editorScope,
-          type = extension) { scheme ->
+        IDEColorSchemeProvider.readSchemeAsync(
+          context = context,
+          coroutineScope = editorScope,
+          type = extension,
+        ) { scheme ->
           applyTreeSitterLang(language, extension, scheme)
         }
       } else {
@@ -614,24 +603,32 @@ open class IDEEditor @JvmOverloads constructor(
   }
 
   /**
-   * Applies the given [TreeSitterLanguage] and the [color scheme][scheme] for the given [file type][type].
+   * Applies the given [TreeSitterLanguage] and the [color scheme][scheme] for the given
+   * [file type][type].
    */
-  open fun applyTreeSitterLang(language: TreeSitterLanguage, type: String,
-    scheme: SchemeAndroidIDE?) {
+  open fun applyTreeSitterLang(
+    language: TreeSitterLanguage,
+    type: String,
+    scheme: SchemeAndroidIDE?,
+  ) {
     applyTreeSitterLangInternal(language, type, scheme)
   }
 
-  private fun applyTreeSitterLangInternal(language: TreeSitterLanguage, type: String,
-    scheme: SchemeAndroidIDE?) {
+  private fun applyTreeSitterLangInternal(
+    language: TreeSitterLanguage,
+    type: String,
+    scheme: SchemeAndroidIDE?,
+  ) {
     if (isReleased) {
       return
     }
-    var finalScheme = if (scheme != null) {
-      scheme
-    } else {
-      log.error("Failed to read current color scheme")
-      SchemeAndroidIDE.newInstance(context)
-    }
+    var finalScheme =
+      if (scheme != null) {
+        scheme
+      } else {
+        log.error("Failed to read current color scheme")
+        SchemeAndroidIDE.newInstance(context)
+      }
 
     if (finalScheme is IDEColorScheme) {
 
@@ -663,42 +660,44 @@ open class IDEEditor @JvmOverloads constructor(
     if (TreeSitterLanguageProvider.hasTsLanguage(file)) {
 
       // lazily create TS languages as they need to read files from assets
-      setupTsLanguageJob = editorScope.launch {
-        callback(TreeSitterLanguageProvider.forFile(file, context))
-      }.also { job ->
-        job.invokeOnCompletion { err ->
-          if (err != null) {
-            log.error("Failed to setup tree sitter language for file: {}", file, err)
-          }
+      setupTsLanguageJob =
+        editorScope
+          .launch { callback(TreeSitterLanguageProvider.forFile(file, context)) }
+          .also { job ->
+            job.invokeOnCompletion { err ->
+              if (err != null) {
+                log.error("Failed to setup tree sitter language for file: {}", file, err)
+              }
 
-          setupTsLanguageJob = null
-        }
-      }
+              setupTsLanguageJob = null
+            }
+          }
 
       return
     }
 
     // 3 -> Check if we have ANTLR4 lexer-based languages for this file,
     //      return the language if we do, otherwise return an empty language
-    val lang = when (FileUtils.getFileExtension(file)) {
-      "gradle" -> GroovyLanguage()
-      "c", "h", "cc", "cpp", "cxx" -> CppLanguage()
-      else -> EmptyLanguage()
-    }
+    val lang =
+      when (FileUtils.getFileExtension(file)) {
+        "gradle" -> GroovyLanguage()
+        "c",
+        "h",
+        "cc",
+        "cpp",
+        "cxx" -> CppLanguage()
+        else -> EmptyLanguage()
+      }
 
     callback(lang)
   }
 
-  /**
-   * Initialize the editor.
-   */
+  /** Initialize the editor. */
   protected open fun initEditor() {
 
     lineNumberMarginLeft = SizeUtils.dp2px(2f).toFloat()
 
-    _actionsMenu = EditorActionsMenu(this).also {
-      it.init()
-    }
+    _actionsMenu = EditorActionsMenu(this).also { it.init() }
 
     markUnmodified()
 
@@ -787,8 +786,8 @@ open class IDEEditor @JvmOverloads constructor(
   }
 
   /**
-   * Updates or clears the [BreakpointState] for a single 0-based [line].
-   * Pass `null` for [state] to remove the breakpoint marker.
+   * Updates or clears the [BreakpointState] for a single 0-based [line]. Pass `null` for [state] to
+   * remove the breakpoint marker.
    */
   fun setBreakpointState(line: Int, state: BreakpointState?) {
     if (line < 0) {
@@ -811,20 +810,19 @@ open class IDEEditor @JvmOverloads constructor(
     if (line < 0) {
       return false
     }
-    val added = if (breakpoints.containsKey(line)) {
-      breakpoints.remove(line)
-      false
-    } else {
-      breakpoints[line] = BreakpointState.UNVERIFIED
-      true
-    }
+    val added =
+      if (breakpoints.containsKey(line)) {
+        breakpoints.remove(line)
+        false
+      } else {
+        breakpoints[line] = BreakpointState.UNVERIFIED
+        true
+      }
     invalidate()
     return added
   }
 
-  /**
-   * Sets the active paused execution line (0-based) or clears it if `null`.
-   */
+  /** Sets the active paused execution line (0-based) or clears it if `null`. */
   fun setPausedLine(line: Int?) {
     if (pausedLine == line) {
       return
@@ -833,21 +831,15 @@ open class IDEEditor @JvmOverloads constructor(
     invalidate()
   }
 
-  /**
-   * Returns the active paused execution line (0-based), or `null` if not paused in this editor.
-   */
+  /** Returns the active paused execution line (0-based), or `null` if not paused in this editor. */
   fun getPausedLine(): Int? = pausedLine
 
-  /**
-   * Clears the active paused execution line highlight.
-   */
+  /** Clears the active paused execution line highlight. */
   fun clearPausedLine() {
     setPausedLine(null)
   }
 
-  /**
-   * Determines whether an editor touch at [x] falls within the line number gutter region.
-   */
+  /** Determines whether an editor touch at [x] falls within the line number gutter region. */
   internal fun isGutterTap(x: Float): Boolean {
     if (!isLineNumberEnabled || x < 0f) {
       return false
@@ -883,8 +875,10 @@ open class IDEEditor @JvmOverloads constructor(
     val lastVisible = lastVisibleLine.coerceIn(firstVisible, currentLineCount - 1)
     val gutterRight = measureTextRegionOffset()
     val scrollY = offsetY.toFloat()
-    val radius = (rowHeight * 0.24f).coerceIn(SizeUtils.dp2px(3f).toFloat(), SizeUtils.dp2px(6f).toFloat())
-    val markerCenterX = (lineNumberMarginLeft + radius + SizeUtils.dp2px(1f)).coerceAtMost(gutterRight - radius)
+    val radius =
+      (rowHeight * 0.24f).coerceIn(SizeUtils.dp2px(3f).toFloat(), SizeUtils.dp2px(6f).toFloat())
+    val markerCenterX =
+      (lineNumberMarginLeft + radius + SizeUtils.dp2px(1f)).coerceAtMost(gutterRight - radius)
 
     if (activePausedLine != null && activePausedLine in firstVisible..lastVisible) {
       val row = rowIndexForLine(activePausedLine)
@@ -906,11 +900,12 @@ open class IDEEditor @JvmOverloads constructor(
           continue
         }
         val centerY = (getRowTop(row) + getRowBottom(row)) * 0.5f - scrollY
-        val paint = when (state) {
-          BreakpointState.VERIFIED -> verifiedBreakpointPaint
-          BreakpointState.UNVERIFIED -> unverifiedBreakpointPaint
-          BreakpointState.DISABLED -> disabledBreakpointPaint
-        }
+        val paint =
+          when (state) {
+            BreakpointState.VERIFIED -> verifiedBreakpointPaint
+            BreakpointState.UNVERIFIED -> unverifiedBreakpointPaint
+            BreakpointState.DISABLED -> disabledBreakpointPaint
+          }
         canvas.drawCircle(markerCenterX, centerY, radius, paint)
       }
     }
@@ -928,68 +923,75 @@ open class IDEEditor @JvmOverloads constructor(
     }
   }
 
-  private inline fun launchCancellableAsyncWithProgress(@StringRes message: Int,
-    crossinline action: suspend CoroutineScope.(flashbar: Flashbar, cancelChecker: ICancelChecker) -> Unit): Job? {
+  private inline fun launchCancellableAsyncWithProgress(
+    @StringRes message: Int,
+    crossinline action:
+      suspend CoroutineScope.(flashbar: Flashbar, cancelChecker: ICancelChecker) -> Unit,
+  ): Job? {
     if (isReleased) {
       return null
     }
 
-    return editorScope.launchAsyncWithProgress(configureFlashbar = { builder, cancelChecker ->
-      configureFlashbar(builder, message, cancelChecker)
-    }, action = action)
+    return editorScope.launchAsyncWithProgress(
+      configureFlashbar = { builder, cancelChecker ->
+        configureFlashbar(builder, message, cancelChecker)
+      },
+      action = action,
+    )
   }
 
-  protected open suspend fun onFindDefinitionResult(
-    result: DefinitionResult?,
-  ) = withContext(Dispatchers.Main) {
-
-    if (isReleased) {
-      return@withContext
-    }
-
-    val languageClient = languageClient ?: run {
-      log.error("No language client found to handle the definitions result")
-      return@withContext
-    }
-
-    if (result == null) {
-      log.error("Invalid definitions result from language server (null)")
-      flashError(string.msg_no_definition)
-      return@withContext
-    }
-
-    val locations = result.locations
-    if (locations.isEmpty()) {
-      log.error("No definitions found")
-      flashError(string.msg_no_definition)
-      return@withContext
-    }
-
-    if (locations.size != 1) {
-      languageClient.showLocations(locations)
-      return@withContext
-    }
-
-    val (file1, range) = locations[0]
-    if (DocumentUtils.isSameFile(file1, file!!.toPath())) {
-      setSelection(range)
-      return@withContext
-    }
-
-    languageClient.showDocument(ShowDocumentParams(file1, range))
-  }
-
-  protected open suspend fun onFindReferencesResult(result: ReferenceResult?) =
+  protected open suspend fun onFindDefinitionResult(result: DefinitionResult?) =
     withContext(Dispatchers.Main) {
-
       if (isReleased) {
         return@withContext
       }
 
-      val languageClient = languageClient ?: run {
-        log.error("No language client found to handle the references result")
+      val languageClient =
+        languageClient
+          ?: run {
+            log.error("No language client found to handle the definitions result")
+            return@withContext
+          }
+
+      if (result == null) {
+        log.error("Invalid definitions result from language server (null)")
+        flashError(string.msg_no_definition)
         return@withContext
       }
+
+      val locations = result.locations
+      if (locations.isEmpty()) {
+        log.error("No definitions found")
+        flashError(string.msg_no_definition)
+        return@withContext
+      }
+
+      if (locations.size != 1) {
+        languageClient.showLocations(locations)
+        return@withContext
+      }
+
+      val (file1, range) = locations[0]
+      if (DocumentUtils.isSameFile(file1, file!!.toPath())) {
+        setSelection(range)
+        return@withContext
+      }
+
+      languageClient.showDocument(ShowDocumentParams(file1, range))
+    }
+
+  protected open suspend fun onFindReferencesResult(result: ReferenceResult?) =
+    withContext(Dispatchers.Main) {
+      if (isReleased) {
+        return@withContext
+      }
+
+      val languageClient =
+        languageClient
+          ?: run {
+            log.error("No language client found to handle the references result")
+            return@withContext
+          }
 
       if (result == null) {
         log.error("Invalid references result from language server (null)")
@@ -1048,11 +1050,22 @@ open class IDEEditor @JvmOverloads constructor(
     }
     val start = event.changeStart
     val end = event.changeEnd
-    val changeRange = Range(Position(start.line, start.column, start.index),
-      Position(end.line, end.column, end.index))
+    val changeRange =
+      Range(
+        Position(start.line, start.column, start.index),
+        Position(end.line, end.column, end.index),
+      )
     val changedText = event.changedText.toString()
-    val changeEvent = DocumentChangeEvent(file, changedText, text.toString(), ++fileVersion, type,
-      changeDelta, changeRange)
+    val changeEvent =
+      DocumentChangeEvent(
+        file,
+        changedText,
+        text.toString(),
+        ++fileVersion,
+        type,
+        changeDelta,
+        changeRange,
+      )
 
     eventDispatcher.dispatch(changeEvent)
   }
@@ -1077,11 +1090,8 @@ open class IDEEditor @JvmOverloads constructor(
   /**
    * Checks if the content change event should trigger signature help. Signature help trigger
    * characters are :
-   *
-   *
-   *  * `'('` (parentheses)
-   *  * `','` (comma)
-   *
+   * * `'('` (parentheses)
+   * * `','` (comma)
    *
    * @param event The content change event.
    */
@@ -1105,13 +1115,16 @@ open class IDEEditor @JvmOverloads constructor(
     }
   }
 
-  private fun configureFlashbar(builder: Flashbar.Builder, @StringRes message: Int,
-    cancelChecker: ICancelChecker) {
-    builder.message(message).primaryActionText(android.R.string.cancel)
-      .primaryActionTapListener { bar: Flashbar ->
-        cancelChecker.cancel()
-        bar.dismiss()
-      }
+  private fun configureFlashbar(
+    builder: Flashbar.Builder,
+    @StringRes message: Int,
+    cancelChecker: ICancelChecker,
+  ) {
+    builder.message(message).primaryActionText(android.R.string.cancel).primaryActionTapListener {
+      bar: Flashbar ->
+      cancelChecker.cancel()
+      bar.dismiss()
+    }
   }
 
   private inline fun <T> safeGet(name: String, action: () -> T): T? {

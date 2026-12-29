@@ -30,9 +30,10 @@ import android.widget.LinearLayout
 import androidx.core.view.updateMarginsRelative
 import androidx.core.view.updatePaddingRelative
 import com.blankj.utilcode.util.SizeUtils
+import com.google.android.material.R as MaterialR
 import com.google.android.material.textview.MaterialTextView
 import com.itsaky.androidide.inflater.IView
-import com.itsaky.androidide.uidesigner.R
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.resolveAttr
 
 /**
@@ -46,7 +47,7 @@ constructor(
   context: Context,
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0,
-  defStyleRes: Int = 0
+  defStyleRes: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr, defStyleRes) {
 
   private val textToIView = mutableMapOf<HierarchyText, IView>()
@@ -64,7 +65,7 @@ constructor(
   init {
     orientation = VERTICAL
 
-    paint.color = context.resolveAttr(R.attr.colorOutline)
+    paint.color = context.resolveAttr(MaterialR.attr.colorOutline)
     paint.strokeWidth = SizeUtils.dp2px(1f).toFloat()
     paint.isAntiAlias = true
   }
@@ -131,7 +132,7 @@ constructor(
         mid - pointRadius,
         left + pointRadius,
         mid + pointRadius,
-        paint
+        paint,
       )
 
       val endY = pY + (h * view.childCount)
@@ -163,7 +164,7 @@ constructor(
           updateMarginsRelative(start = depth * offset)
         }
       setBackgroundResource(R.drawable.bg_ripple)
-      setTextAppearance(R.style.TextAppearance_Material3_BodyMedium)
+      setTextAppearance(MaterialR.style.TextAppearance_Material3_BodyMedium)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
       updatePaddingRelative(start = offset, end = offset)
     }

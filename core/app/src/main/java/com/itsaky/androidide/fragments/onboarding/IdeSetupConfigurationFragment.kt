@@ -42,10 +42,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import com.github.appintro.SlidePolicy
-import com.itsaky.androidide.R
 import com.itsaky.androidide.app.configuration.IDEBuildConfigProvider
 import com.itsaky.androidide.databinding.LayoutOnboardngSetupConfigBinding
 import com.itsaky.androidide.models.IdeSetupArgument
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.ConnectionInfo
@@ -53,9 +53,7 @@ import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.getConnectionInfo
 
-/**
- * @author Akash Yadav
- */
+/** @author Akash Yadav */
 class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
 
   private var _content: LayoutOnboardngSetupConfigBinding? = null
@@ -70,14 +68,21 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
     @JvmStatic
     fun newInstance(context: Context): IdeSetupConfigurationFragment {
       return IdeSetupConfigurationFragment().also {
-        it.arguments = Bundle().apply {
-          putCharSequence(KEY_ONBOARDING_TITLE, context.getString(R.string.title_install_tools))
-          putCharSequence(KEY_ONBOARDING_SUBTITLE,
-            context.getString(R.string.subtitle_install_tools))
-          putCharSequence(KEY_ONBOARDING_EXTRA_INFO,
-            Html.fromHtml(context.getString(R.string.msg_install_tools),
-              Html.FROM_HTML_MODE_COMPACT))
-        }
+        it.arguments =
+          Bundle().apply {
+            putCharSequence(KEY_ONBOARDING_TITLE, context.getString(R.string.title_install_tools))
+            putCharSequence(
+              KEY_ONBOARDING_SUBTITLE,
+              context.getString(R.string.subtitle_install_tools),
+            )
+            putCharSequence(
+              KEY_ONBOARDING_EXTRA_INFO,
+              Html.fromHtml(
+                context.getString(R.string.msg_install_tools),
+                Html.FROM_HTML_MODE_COMPACT,
+              ),
+            )
+          }
       }
     }
   }
@@ -94,29 +99,36 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
 
       autoInstallSwitch.setOnCheckedChangeListener { button, isChecked ->
         button.setText(
-          if (isChecked) R.string.action_auto_install else R.string.action_manual_install)
+          if (isChecked) R.string.action_auto_install else R.string.action_manual_install
+        )
         sdkVersionLayout.isEnabled = isChecked
         jdkVersionLayout.isEnabled = isChecked
         installGit.isEnabled = isChecked
         installOpenssh.isEnabled = isChecked
       }
 
-      val compatibleSdks = SdkVersion.forCpuArch(IDEBuildConfigProvider.getInstance().cpuArch)
-        .ifEmpty { SdkVersion.entries }
+      val compatibleSdks =
+        SdkVersion.forCpuArch(IDEBuildConfigProvider.getInstance().cpuArch).ifEmpty {
+          SdkVersion.entries
+        }
       val sdkVersions = compatibleSdks.map { it.displayName }.reversed()
       sdkVersion.setText(sdkVersions[0])
-      sdkVersion.setAdapter(ArrayAdapter(
-        requireContext(),
-        com.google.android.material.R.layout.m3_auto_complete_simple_item,
-        sdkVersions)
+      sdkVersion.setAdapter(
+        ArrayAdapter(
+          requireContext(),
+          com.google.android.material.R.layout.m3_auto_complete_simple_item,
+          sdkVersions,
+        )
       )
 
       val jdkVersions = JdkVersion.entries.map { "JDK ${it.version}" }
       jdkVersion.setText(jdkVersions[0])
-      jdkVersion.setAdapter(ArrayAdapter(
-        requireContext(),
-        com.google.android.material.R.layout.m3_auto_complete_simple_item,
-        jdkVersions)
+      jdkVersion.setAdapter(
+        ArrayAdapter(
+          requireContext(),
+          com.google.android.material.R.layout.m3_auto_complete_simple_item,
+          jdkVersions,
+        )
       )
     }
 
@@ -128,10 +140,14 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
   fun buildIdeSetupArguments(): Array<String> {
     val args = mutableListOf<String>()
     args.setArgument(IdeSetupArgument.INSTALL_DIR, Environment.HOME.absolutePath)
-    args.setArgument(IdeSetupArgument.SDK_VERSION,
-      SdkVersion.fromDisplayName(content.sdkVersion.text).version)
-    args.setArgument(IdeSetupArgument.JDK_VERSION,
-      JdkVersion.fromDisplayName(content.jdkVersion.text).version)
+    args.setArgument(
+      IdeSetupArgument.SDK_VERSION,
+      SdkVersion.fromDisplayName(content.sdkVersion.text).version,
+    )
+    args.setArgument(
+      IdeSetupArgument.JDK_VERSION,
+      JdkVersion.fromDisplayName(content.jdkVersion.text).version,
+    )
     args.setArgument(IdeSetupArgument.ASSUME_YES)
     if (content.installGit.isChecked) {
       args.setArgument(IdeSetupArgument.WITH_GIT)
@@ -221,25 +237,24 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
           openNetworkSettings(widget.context)
         }
       },
-      Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+      Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
     )
 
     content.noConnection.root.apply {
       text = msg
       movementMethod = LinkMovementMethod.getInstance()
       isVisible = true
-      setOnClickListener {
-        openNetworkSettings(it.context)
-      }
+      setOnClickListener { openNetworkSettings(it.context) }
     }
   }
 
   private fun openNetworkSettings(context: Context) {
-    val intents = arrayOf(
-      Intent(Settings.ACTION_WIRELESS_SETTINGS),
-      Intent(Settings.ACTION_WIFI_SETTINGS),
-      Intent(Settings.ACTION_SETTINGS)
-    )
+    val intents =
+      arrayOf(
+        Intent(Settings.ACTION_WIRELESS_SETTINGS),
+        Intent(Settings.ACTION_WIFI_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+      )
     for (intent in intents) {
       try {
         context.startActivity(intent)
@@ -269,50 +284,55 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
     networkStateChangeCallback?.also {
       try {
         connectivityManager.unregisterNetworkCallback(it)
-      } catch (_: IllegalArgumentException) { /*ignored*/
+      } catch (_: IllegalArgumentException) {
+        /*ignored*/
       }
     }
 
-    networkStateChangeCallback = object : NetworkCallback() {
+    networkStateChangeCallback =
+      object : NetworkCallback() {
 
-      override fun onCapabilitiesChanged(
-        network: Network,
-        networkCapabilities: NetworkCapabilities
-      ) {
-        updateConnectionStatus(networkCapabilities)
+        override fun onCapabilitiesChanged(
+          network: Network,
+          networkCapabilities: NetworkCapabilities,
+        ) {
+          updateConnectionStatus(networkCapabilities)
+        }
+
+        override fun onLost(network: Network) {
+          updateConnectionStatus(ConnectionInfo.UNKNOWN)
+        }
       }
 
-      override fun onLost(network: Network) {
-        updateConnectionStatus(ConnectionInfo.UNKNOWN)
-      }
-    }
-
-    val networkRequest = NetworkRequest.Builder()
-      .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-      .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-      .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-      .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-      .build()
+    val networkRequest =
+      NetworkRequest.Builder()
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        .build()
     connectivityManager.registerNetworkCallback(networkRequest, networkStateChangeCallback!!)
 
     backgroundDataRestrictionReceiver?.also {
       try {
         requireContext().unregisterReceiver(it)
-      } catch (err: Throwable) { /*ignored*/
+      } catch (err: Throwable) {
+        /*ignored*/
       }
     }
 
-    backgroundDataRestrictionReceiver = object : BroadcastReceiver() {
-      override fun onReceive(context: Context?, intent: Intent?) {
-        updateConnectionStatus()
+    backgroundDataRestrictionReceiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+          updateConnectionStatus()
+        }
       }
-    }
 
     ContextCompat.registerReceiver(
       requireContext(),
       backgroundDataRestrictionReceiver!!,
       IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
-      ContextCompat.RECEIVER_NOT_EXPORTED
+      ContextCompat.RECEIVER_NOT_EXPORTED,
     )
   }
 
@@ -320,7 +340,8 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
     networkStateChangeCallback?.also {
       try {
         requireContext().getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(it)
-      } catch (_: IllegalArgumentException) { /*ignored*/
+      } catch (_: IllegalArgumentException) {
+        /*ignored*/
       }
       networkStateChangeCallback = null
     }
@@ -330,5 +351,4 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
       backgroundDataRestrictionReceiver = null
     }
   }
-
 }

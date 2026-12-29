@@ -21,10 +21,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.requireContext
 import com.itsaky.androidide.activities.PreferencesActivity
+import com.itsaky.androidide.resources.R
 import kotlin.reflect.KClass
 
 /**
@@ -32,7 +32,8 @@ import kotlin.reflect.KClass
  *
  * @author Akash Yadav
  */
-class PreferencesSidebarAction(context: Context, override val order: Int) : AbstractSidebarAction() {
+class PreferencesSidebarAction(context: Context, override val order: Int) :
+  AbstractSidebarAction() {
 
   override val id: String = "ide.editor.sidebar.preferences"
 

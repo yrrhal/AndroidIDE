@@ -17,12 +17,12 @@
 
 package com.itsaky.androidide.templates.impl.bottomNavActivity
 
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.templates.Language.Kotlin
 import com.itsaky.androidide.templates.base.AndroidModuleTemplateBuilder
 import com.itsaky.androidide.templates.base.models.Dependency
 import com.itsaky.androidide.templates.base.modules.android.defaultAppModule
 import com.itsaky.androidide.templates.base.util.AndroidModuleResManager.ResourceType.NAVIGATION
-import com.itsaky.androidide.templates.impl.R
 import com.itsaky.androidide.templates.impl.base.createRecipe
 import com.itsaky.androidide.templates.impl.base.emptyThemesAndColors
 import com.itsaky.androidide.templates.impl.base.navFragmentSrcJava
@@ -40,8 +40,11 @@ fun bottomNavActivityProject() = baseProjectImpl {
   defaultAppModule {
     recipe = createRecipe {
       sources {
-        writeMainActivity(this, ktSrc = ::bottomNavActivitySrcKt,
-          javaSrc = ::bottomNavActivitySrcJava)
+        writeMainActivity(
+          this,
+          ktSrc = ::bottomNavActivitySrcKt,
+          javaSrc = ::bottomNavActivitySrcJava,
+        )
       }
 
       res {
@@ -52,7 +55,7 @@ fun bottomNavActivityProject() = baseProjectImpl {
             idPrefix = "navigation_",
             labelPrefix = "title_",
             startDestination = "home",
-            screens = listOf("home", "dashboard", "notifications")
+            screens = listOf("home", "dashboard", "notifications"),
           )
         }
 
@@ -90,19 +93,14 @@ fun AndroidModuleTemplateBuilder.bottomNavActivityProjectKt() {
       writeKtSrc("${data.packageName}.ui.home", "HomeFragment") {
         navFragmentSrcKt("home", blankLineBeforeBindingImport = false)
       }
-      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") {
-        navViewModelSrcKt("home")
-      }
+      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") { navViewModelSrcKt("home") }
 
-      writeKtSrc("${data.packageName}.ui.notifications",
-        "NotificationsFragment") {
+      writeKtSrc("${data.packageName}.ui.notifications", "NotificationsFragment") {
         navFragmentSrcKt("notifications", blankLineBeforeBindingImport = false)
       }
-      writeKtSrc("${data.packageName}.ui.notifications",
-        "NotificationsViewModel") {
+      writeKtSrc("${data.packageName}.ui.notifications", "NotificationsViewModel") {
         navViewModelSrcKt("notifications")
       }
-
     }
   }
 }
@@ -122,22 +120,15 @@ private fun AndroidModuleTemplateBuilder.bottomNavActivityProjectJava() {
         navViewModelSrcJava("dashboard")
       }
 
-      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") {
-        navFragmentSrcJava("home")
-      }
-      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") {
-        navViewModelSrcJava("home")
-      }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") { navFragmentSrcJava("home") }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") { navViewModelSrcJava("home") }
 
-      writeJavaSrc("${data.packageName}.ui.notifications",
-        "NotificationsFragment") {
+      writeJavaSrc("${data.packageName}.ui.notifications", "NotificationsFragment") {
         navFragmentSrcJava("notifications")
       }
-      writeJavaSrc("${data.packageName}.ui.notifications",
-        "NotificationsViewModel") {
+      writeJavaSrc("${data.packageName}.ui.notifications", "NotificationsViewModel") {
         navViewModelSrcJava("notifications")
       }
-
     }
   }
 }

@@ -17,12 +17,12 @@
 
 package com.itsaky.androidide.templates.impl.navDrawerActivity
 
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.templates.Language.Kotlin
 import com.itsaky.androidide.templates.base.AndroidModuleTemplateBuilder
 import com.itsaky.androidide.templates.base.models.Dependency
 import com.itsaky.androidide.templates.base.modules.android.defaultAppModule
 import com.itsaky.androidide.templates.base.util.AndroidModuleResManager.ResourceType.NAVIGATION
-import com.itsaky.androidide.templates.impl.R
 import com.itsaky.androidide.templates.impl.base.createRecipe
 import com.itsaky.androidide.templates.impl.base.emptyThemesAndColors
 import com.itsaky.androidide.templates.impl.base.navFragmentSrcJava
@@ -40,8 +40,11 @@ fun navDrawerActivityProject() = baseProjectImpl {
   defaultAppModule {
     recipe = createRecipe {
       sources {
-        writeMainActivity(this, ktSrc = ::navDrawerActivitySrcKt,
-          javaSrc = ::navDrawerActivitySrcJava)
+        writeMainActivity(
+          this,
+          ktSrc = ::navDrawerActivitySrcKt,
+          javaSrc = ::navDrawerActivitySrcJava,
+        )
       }
 
       res {
@@ -52,7 +55,7 @@ fun navDrawerActivityProject() = baseProjectImpl {
             idPrefix = "nav_",
             labelPrefix = "menu_",
             startDestination = "home",
-            screens = listOf("home", "gallery", "slideshow")
+            screens = listOf("home", "gallery", "slideshow"),
           )
         }
 
@@ -93,12 +96,8 @@ private fun AndroidModuleTemplateBuilder.navDrawerActivityProjectJava() {
         navViewModelSrcJava("gallery")
       }
 
-      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") {
-        navFragmentSrcJava("home")
-      }
-      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") {
-        navViewModelSrcJava("home")
-      }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") { navFragmentSrcJava("home") }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") { navViewModelSrcJava("home") }
 
       writeJavaSrc("${data.packageName}.ui.slideshow", "SlideshowFragment") {
         navFragmentSrcJava("slideshow")
@@ -128,9 +127,7 @@ private fun AndroidModuleTemplateBuilder.navDrawerActivityProjectKt() {
       writeKtSrc("${data.packageName}.ui.home", "HomeFragment") {
         navFragmentSrcKt("home", blankLineBeforeBindingImport = true)
       }
-      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") {
-        navViewModelSrcKt("home")
-      }
+      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") { navViewModelSrcKt("home") }
 
       writeKtSrc("${data.packageName}.ui.slideshow", "SlideshowFragment") {
         navFragmentSrcKt("slideshow", blankLineBeforeBindingImport = true)

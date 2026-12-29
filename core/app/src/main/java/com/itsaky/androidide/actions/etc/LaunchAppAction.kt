@@ -20,13 +20,13 @@ package com.itsaky.androidide.actions.etc
 import android.content.Context
 import android.view.MenuItem
 import androidx.core.content.ContextCompat
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.EditorActivityAction
 import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.actions.openApplicationModuleChooser
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.android.androidAppProjects
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.IntentUtils
 import com.itsaky.androidide.utils.flashError
 import org.slf4j.LoggerFactory
@@ -52,18 +52,17 @@ class LaunchAppAction(context: Context, override val order: Int) : EditorActivit
 
   override fun prepare(data: ActionData) {
     super.prepare(data)
-    data.getActivity() ?: run {
-      markInvisible()
-      return
-    }
+    data.getActivity()
+      ?: run {
+        markInvisible()
+        return
+      }
 
     visible = true
 
-    enabled = IProjectManager.getInstance()
-      .getWorkspace()
-      ?.androidAppProjects()
-      ?.iterator()
-      ?.hasNext() == true
+    enabled =
+      IProjectManager.getInstance().getWorkspace()?.androidAppProjects()?.iterator()?.hasNext() ==
+        true
   }
 
   override suspend fun execAction(data: ActionData) {

@@ -17,12 +17,12 @@
 
 package com.itsaky.androidide.templates.impl.basicActivity
 
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.templates.ProjectTemplate
 import com.itsaky.androidide.templates.base.AndroidModuleTemplateBuilder
 import com.itsaky.androidide.templates.base.modules.android.defaultAppModule
 import com.itsaky.androidide.templates.base.util.AndroidModuleResManager.ResourceType.LAYOUT
 import com.itsaky.androidide.templates.base.util.SourceWriter
-import com.itsaky.androidide.templates.impl.R
 import com.itsaky.androidide.templates.impl.base.createRecipe
 import com.itsaky.androidide.templates.impl.base.emptyThemesAndColors
 import com.itsaky.androidide.templates.impl.base.writeMainActivity
@@ -34,9 +34,7 @@ fun basicActivityProject(): ProjectTemplate {
     thumb = R.drawable.template_basic_activity
     defaultAppModule {
       recipe = createRecipe {
-        sources {
-          writeBasicActivitySrc(this)
-        }
+        sources { writeBasicActivitySrc(this) }
 
         res {
           writeBasicActivityLayout()
@@ -47,11 +45,8 @@ fun basicActivityProject(): ProjectTemplate {
   }
 }
 
-private fun AndroidModuleTemplateBuilder.writeBasicActivitySrc(
-  writer: SourceWriter
-) {
-  writeMainActivity(writer = writer, ktSrc = ::basicActivitySrcKt,
-    javaSrc = ::basicActivitySrcJava)
+private fun AndroidModuleTemplateBuilder.writeBasicActivitySrc(writer: SourceWriter) {
+  writeMainActivity(writer = writer, ktSrc = ::basicActivitySrcKt, javaSrc = ::basicActivitySrcJava)
 }
 
 internal fun AndroidModuleTemplateBuilder.writeBasicActivityLayout() {

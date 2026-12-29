@@ -21,8 +21,8 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.preference.Preference
-import com.itsaky.androidide.R
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.resources.R.drawable
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.resources.localization.LocaleProvider
@@ -36,7 +36,7 @@ class GeneralPreferencesScreen(
   override val key: String = "idepref_general",
   override val title: Int = string.title_general,
   override val summary: Int? = string.idepref_general_summary,
-  override val children: List<IPreference> = mutableListOf()
+  override val children: List<IPreference> = mutableListOf(),
 ) : IPreferenceScreen() {
 
   init {
@@ -77,23 +77,24 @@ class UiMode(
   override val key: String = GeneralPreferences.UI_MODE,
   override val title: Int = R.string.idepref_general_uiMode,
   override val summary: Int? = R.string.idepref_general_uiMode_summary,
-  override val icon: Int? = R.drawable.ic_ui_mode
+  override val icon: Int? = R.drawable.ic_ui_mode,
 ) : SingleChoicePreference() {
 
-  @IgnoredOnParcel
-  override val dialogCancellable = true
+  @IgnoredOnParcel override val dialogCancellable = true
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
     val context = preference.context
     val currentUiMode = GeneralPreferences.uiMode
 
     return Array(3) { index ->
-      val (label, mode) = when (index) {
-        0 -> context.getString(R.string.uiMode_light) to AppCompatDelegate.MODE_NIGHT_NO
-        1 -> context.getString(R.string.uiMode_dark) to AppCompatDelegate.MODE_NIGHT_YES
-        2 -> context.getString(R.string.uiMode_system) to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-        else -> throw IllegalStateException("Invalid index")
-      }
+      val (label, mode) =
+        when (index) {
+          0 -> context.getString(R.string.uiMode_light) to AppCompatDelegate.MODE_NIGHT_NO
+          1 -> context.getString(R.string.uiMode_dark) to AppCompatDelegate.MODE_NIGHT_YES
+          2 ->
+            context.getString(R.string.uiMode_system) to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+          else -> throw IllegalStateException("Invalid index")
+        }
 
       PreferenceChoices.Entry(label, currentUiMode == mode, mode)
     }
@@ -102,7 +103,7 @@ class UiMode(
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
     GeneralPreferences.uiMode = (entry?.data as? Int?) ?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
   }
@@ -113,11 +114,10 @@ class ThemeSelector(
   override val key: String = GeneralPreferences.SELECTED_THEME,
   override val title: Int = R.string.idepref_general_themeSelector_title,
   override val summary: Int? = R.string.idepref_general_themeSelector_summary,
-  override val icon: Int? = R.drawable.ic_color_scheme
+  override val icon: Int? = R.drawable.ic_color_scheme,
 ) : SingleChoicePreference() {
 
-  @IgnoredOnParcel
-  private val themes = IDETheme.entries
+  @IgnoredOnParcel private val themes = IDETheme.entries
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
     val context = preference.context
@@ -127,7 +127,7 @@ class ThemeSelector(
       PreferenceChoices.Entry(
         label = ContextCompat.getString(context, ideTheme.title),
         _isChecked = currentTheme.name == ideTheme.name,
-        data = ideTheme
+        data = ideTheme,
       )
     }
   }
@@ -135,7 +135,7 @@ class ThemeSelector(
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
     GeneralPreferences.selectedTheme = (entry?.data as? IDETheme?)?.name ?: IDETheme.DEFAULT.name
   }
@@ -146,7 +146,7 @@ class LocaleSelector(
   override val key: String = GeneralPreferences.SELECTED_LOCALE,
   override val title: Int = R.string.idepref_general_localeSelector_title,
   override val summary: Int? = R.string.idepref_general_localeSelector_summary,
-  override val icon: Int? = R.drawable.ic_translate
+  override val icon: Int? = R.drawable.ic_translate,
 ) : SingleChoicePreference() {
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
@@ -158,7 +158,7 @@ class LocaleSelector(
         PreferenceChoices.Entry(
           label = ContextCompat.getString(context, R.string.locale_system_default),
           _isChecked = GeneralPreferences.selectedLocale == null,
-          data = 0
+          data = 0,
         )
       } else {
         val localeKey = supportedLocales[index - 1]
@@ -166,7 +166,7 @@ class LocaleSelector(
         PreferenceChoices.Entry(
           label = locale.getDisplayName(locale),
           _isChecked = currentLocale == localeKey,
-          data = localeKey
+          data = localeKey,
         )
       }
     }
@@ -175,11 +175,10 @@ class LocaleSelector(
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
-    GeneralPreferences.selectedLocale = entry?.data?.let { localeKey ->
-      if (localeKey is Int) null else localeKey as String
-    }
+    GeneralPreferences.selectedLocale =
+      entry?.data?.let { localeKey -> if (localeKey is Int) null else localeKey as String }
   }
 }
 
@@ -188,7 +187,7 @@ class OpenLastProject(
   override val key: String = GeneralPreferences.OPEN_PROJECTS,
   override val title: Int = string.title_open_projects,
   override val summary: Int? = string.msg_open_projects,
-  override val icon: Int? = drawable.ic_open_project
+  override val icon: Int? = drawable.ic_open_project,
 ) : SwitchPreference() {
 
   override fun onCreatePreference(context: Context): Preference {
@@ -198,8 +197,8 @@ class OpenLastProject(
   }
 
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
-    GeneralPreferences.autoOpenProjects = newValue as Boolean?
-      ?: GeneralPreferences.autoOpenProjects
+    GeneralPreferences.autoOpenProjects =
+      newValue as Boolean? ?: GeneralPreferences.autoOpenProjects
     return true
   }
 }
@@ -210,7 +209,7 @@ class ConfirmProjectOpen(
   override val title: Int = string.title_confirm_project_open,
   override val summary: Int? = string.msg_confirm_project_open,
   override val icon: Int? = drawable.ic_open_project,
-  override val dependency: String? = GeneralPreferences.OPEN_PROJECTS
+  override val dependency: String? = GeneralPreferences.OPEN_PROJECTS,
 ) : SwitchPreference() {
 
   override fun onCreatePreference(context: Context): Preference {
@@ -220,8 +219,8 @@ class ConfirmProjectOpen(
   }
 
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
-    GeneralPreferences.confirmProjectOpen = newValue as Boolean?
-      ?: GeneralPreferences.confirmProjectOpen
+    GeneralPreferences.confirmProjectOpen =
+      newValue as Boolean? ?: GeneralPreferences.confirmProjectOpen
     return true
   }
 }

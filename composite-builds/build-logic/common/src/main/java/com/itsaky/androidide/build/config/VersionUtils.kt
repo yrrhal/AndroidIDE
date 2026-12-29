@@ -29,14 +29,14 @@ import javax.xml.xpath.XPathFactory
 object VersionUtils {
 
   /**
-   * The Sonatype snapshots repository.
+   * The Maven Central Portal snapshots repository.
    */
-  const val SONATYPE_SNAPSHOTS_REPO = "https://s01.oss.sonatype.org/content/repositories/snapshots/"
+  const val CENTRAL_PORTAL_SNAPSHOTS_REPO = "https://central.sonatype.com/repository/maven-snapshots/"
 
   /**
-   * The Sonatype release repository.
+   * The Maven Central release repository.
    */
-  const val SONATYPE_PUBLIC_REPO = "https://s01.oss.sonatype.org/content/groups/public/"
+  const val MAVEN_CENTRAL_REPO = "https://repo1.maven.org/maven2/"
 
   /**
    * The latest integration version name.
@@ -49,7 +49,7 @@ object VersionUtils {
   private var cachedVersion: String? = null
 
   /**
-   * Gets the latest snapshot version of the given artifact from the Sonatype snapshots repository.
+   * Gets the latest snapshot version of the given artifact from the Maven Central Portal snapshots repository.
    */
   @JvmStatic
   fun getLatestSnapshotVersion(artifact: String): String {
@@ -59,7 +59,7 @@ object VersionUtils {
     }
 
     val groupId = BuildConfig.packageName.replace('.', '/')
-    val moduleMetadata = "$SONATYPE_SNAPSHOTS_REPO/$groupId/${artifact}/maven-metadata.xml"
+    val moduleMetadata = "${CENTRAL_PORTAL_SNAPSHOTS_REPO.trimEnd('/')}/$groupId/${artifact}/maven-metadata.xml"
     return try {
        BufferedInputStream(URI.create(moduleMetadata).toURL().openStream()).use { inputStream ->
         val builderFactory = DocumentBuilderFactory.newInstance()

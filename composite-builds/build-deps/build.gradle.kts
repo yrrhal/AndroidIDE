@@ -15,7 +15,7 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import com.android.build.gradle.BaseExtension
+import com.android.build.api.dsl.LibraryExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
@@ -26,11 +26,19 @@ plugins {
 
 subprojects {
   plugins.withId("com.android.library") {
-    extensions.getByType(BaseExtension::class.java).apply {
-      compileSdkVersion(34)
+    extensions.getByType(LibraryExtension::class.java).apply {
+      compileSdk = 35
 
       defaultConfig {
         minSdk = 26
+      }
+
+      lint {
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk = 28
+      }
+
+      testOptions {
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
       }

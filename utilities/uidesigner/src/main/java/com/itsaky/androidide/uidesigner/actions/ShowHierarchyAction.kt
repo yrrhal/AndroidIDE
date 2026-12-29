@@ -23,8 +23,8 @@ import androidx.fragment.app.Fragment
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.hasRequiredData
 import com.itsaky.androidide.actions.markInvisible
-import com.itsaky.androidide.uidesigner.R
-import com.itsaky.androidide.uidesigner.R.string
+import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.resources.R.string
 
 /**
  * Open the drawers which contains the layout hierarchy.

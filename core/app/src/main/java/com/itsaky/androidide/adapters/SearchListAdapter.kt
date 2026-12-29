@@ -21,12 +21,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView.Adapter
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import com.blankj.utilcode.util.ThreadUtils
-import com.itsaky.androidide.R
 import com.itsaky.androidide.adapters.SearchListAdapter.VH
 import com.itsaky.androidide.databinding.LayoutSearchResultGroupBinding
 import com.itsaky.androidide.databinding.LayoutSearchResultItemBinding
 import com.itsaky.androidide.models.FileExtension
 import com.itsaky.androidide.models.SearchResult
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.syntax.highlighters.JavaHighlighter
 import com.itsaky.androidide.utils.resolveAttr
@@ -37,13 +37,13 @@ class SearchListAdapter(
   private val results: Map<File, List<SearchResult>?>,
   private val onFileClick: (File) -> Unit,
   private val onMatchClick: (SearchResult) -> Unit,
-  private val keys: List<File>
+  private val keys: List<File>,
 ) : Adapter<VH>() {
 
   constructor(
     results: Map<File, List<SearchResult>?>,
     onFileClick: (File) -> Unit,
-    onMatchClick: (SearchResult) -> Unit
+    onMatchClick: (SearchResult) -> Unit,
   ) : this(results, onFileClick, onMatchClick, results.keys.toList())
 
   override fun onCreateViewHolder(p1: ViewGroup, p2: Int): VH {
@@ -54,7 +54,7 @@ class SearchListAdapter(
     val binding = p1.binding
     val file = keys[p2]
     val matches = results[file] ?: listOf()
-    val color = binding.icon.context.resolveAttr(R.attr.colorPrimary)
+    val color = binding.icon.context.resolveAttr(com.google.android.material.R.attr.colorPrimary)
     binding.title.text = file.name
     binding.icon.setImageResource(FileExtension.Factory.forFile(file).icon)
     binding.icon.setColorFilter(color, SRC_ATOP)
@@ -94,5 +94,6 @@ class SearchListAdapter(
   }
 
   class VH(val binding: LayoutSearchResultGroupBinding) : ViewHolder(binding.root)
+
   class ChildVH(val binding: LayoutSearchResultItemBinding) : ViewHolder(binding.root)
 }

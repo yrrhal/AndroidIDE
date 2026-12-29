@@ -88,7 +88,9 @@ public class ColorPickerView extends LinearLayout {
   public ColorPickerView(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
     super(context, attrs, defStyleAttr, defStyleRes);
 
-    this.DEFAULT_COLOR = ContextCompat.getColor(context, R.color.color_picker_default_color);
+    this.DEFAULT_COLOR =
+        ContextCompat.getColor(
+            context, com.itsaky.androidide.resources.R.color.color_picker_default_color);
 
     this.binding = LayoutColorPickerBinding.inflate(LayoutInflater.from(context));
 
@@ -138,14 +140,11 @@ public class ColorPickerView extends LinearLayout {
     this.mPickListener = listener;
   }
 
-  /**
-   * A TextWatcher that is used to listen for text updates in the hex color input field.
-   */
+  /** A TextWatcher that is used to listen for text updates in the hex color input field. */
   private class ColorTextWatcher implements TextWatcher {
 
     @Override
-    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-    }
+    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
     @Override
     public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -159,8 +158,7 @@ public class ColorPickerView extends LinearLayout {
     }
 
     @Override
-    public void afterTextChanged(Editable s) {
-    }
+    public void afterTextChanged(Editable s) {}
   }
 
   /**
@@ -183,7 +181,7 @@ public class ColorPickerView extends LinearLayout {
     /**
      * Called when the user picks a color using the 'Pick' button.
      *
-     * @param color   The integer value of the color.
+     * @param color The integer value of the color.
      * @param hexCode The hex color code of the color.
      */
     void onPick(int color, String hexCode);
@@ -219,9 +217,7 @@ public class ColorPickerView extends LinearLayout {
     return argb(alpha, red, green, blue);
   }
 
-  /**
-   * Call this method to update the preview of the current color.
-   */
+  /** Call this method to update the preview of the current color. */
   private void updatePreview() {
     this.binding.colorPreview.setBackgroundColor(getColor());
   }

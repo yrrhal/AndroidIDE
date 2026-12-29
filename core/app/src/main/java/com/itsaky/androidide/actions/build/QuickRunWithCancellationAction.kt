@@ -22,7 +22,7 @@ import android.graphics.ColorFilter
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import androidx.core.content.ContextCompat
-import com.itsaky.androidide.R.string
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.BaseBuildAction
 import com.itsaky.androidide.actions.getContext
@@ -99,7 +99,7 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     return data.getContext()?.let {
       PorterDuffColorFilter(it.resolveAttr(
         if (data.isBuildInProgress())
-          R.attr.colorError
+          com.google.android.material.R.attr.colorError
         else R.attr.colorSuccess
       ), PorterDuff.Mode.SRC_ATOP)
     }
@@ -223,7 +223,7 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     log.info("Sending build cancellation request...")
     val builder = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (builder?.isToolingServerStarted() != true) {
-      flashError(com.itsaky.androidide.projects.R.string.msg_tooling_server_unavailable)
+      flashError(com.itsaky.androidide.resources.R.string.msg_tooling_server_unavailable)
       return false
     }
 

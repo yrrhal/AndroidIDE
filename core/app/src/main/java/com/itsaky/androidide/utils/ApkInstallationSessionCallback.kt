@@ -17,8 +17,8 @@
 
 package com.itsaky.androidide.utils
 
-import com.itsaky.androidide.R.string
 import com.itsaky.androidide.activities.editor.BaseEditorActivity
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.ui.EditorBottomSheet
 import org.slf4j.LoggerFactory
 
@@ -64,12 +64,17 @@ class ApkInstallationSessionCallback(private var activity: BaseEditorActivity?) 
   fun destroy() {
     if (this.sessionId != -1) {
       this.activity?.packageManager?.packageInstaller?.let { packageInstaller ->
-        packageInstaller.mySessions.find { session -> session.sessionId == this.sessionId }
+        packageInstaller.mySessions
+          .find { session -> session.sessionId == this.sessionId }
           ?.also { info ->
             try {
               packageInstaller.abandonSession(info.sessionId)
             } catch (ex: Exception) {
-              log.error("Failed to abandon session {} : {}", info.sessionId, ex.cause?.message ?: ex.message)
+              log.error(
+                "Failed to abandon session {} : {}",
+                info.sessionId,
+                ex.cause?.message ?: ex.message,
+              )
             }
           }
       }

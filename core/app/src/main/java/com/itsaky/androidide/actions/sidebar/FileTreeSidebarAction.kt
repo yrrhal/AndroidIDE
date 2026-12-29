@@ -20,8 +20,8 @@ package com.itsaky.androidide.actions.sidebar
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.R
 import com.itsaky.androidide.fragments.sidebar.FileTreeFragment
+import com.itsaky.androidide.resources.R
 import kotlin.reflect.KClass
 
 /**
@@ -32,7 +32,7 @@ import kotlin.reflect.KClass
 class FileTreeSidebarAction(context: Context, override val order: Int) : AbstractSidebarAction() {
 
   companion object {
-    const val ID ="ide.editor.sidebar.fileTree"
+    const val ID = "ide.editor.sidebar.fileTree"
   }
 
   override val id: String = ID

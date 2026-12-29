@@ -21,11 +21,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.requireContext
 import com.itsaky.androidide.activities.TerminalActivity
 import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.resources.R
 import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY
 import java.util.Objects
 import kotlin.reflect.KClass
@@ -51,17 +51,18 @@ class TerminalSidebarAction(context: Context, override val order: Int) : Abstrac
 
     fun startTerminalActivity(data: ActionData, isFailsafe: Boolean) {
       val context = data.requireContext()
-      val intent = Intent(context, TerminalActivity::class.java).apply {
-        putExtra(
-          TERMUX_ACTIVITY.EXTRA_SESSION_WORKING_DIR,
-          Objects.requireNonNull(IProjectManager.getInstance().projectDirPath)
-        )
-        putExtra(
-          TERMUX_ACTIVITY.EXTRA_SESSION_NAME,
-          IProjectManager.getInstance().getWorkspace()?.getRootProject()?.name
-        )
-        putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, isFailsafe)
-      }
+      val intent =
+        Intent(context, TerminalActivity::class.java).apply {
+          putExtra(
+            TERMUX_ACTIVITY.EXTRA_SESSION_WORKING_DIR,
+            Objects.requireNonNull(IProjectManager.getInstance().projectDirPath),
+          )
+          putExtra(
+            TERMUX_ACTIVITY.EXTRA_SESSION_NAME,
+            IProjectManager.getInstance().getWorkspace()?.getRootProject()?.name,
+          )
+          putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, isFailsafe)
+        }
       context.startActivity(intent)
     }
   }

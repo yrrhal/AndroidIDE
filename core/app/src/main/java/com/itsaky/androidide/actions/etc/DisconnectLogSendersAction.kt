@@ -19,10 +19,10 @@ package com.itsaky.androidide.actions.etc
 
 import android.content.Context
 import androidx.core.content.ContextCompat
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.EditorActivityAction
 import com.itsaky.androidide.actions.markInvisible
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.services.log.lookupLogService
 
 /**
@@ -30,7 +30,8 @@ import com.itsaky.androidide.services.log.lookupLogService
  *
  * @author Akash Yadav
  */
-class DisconnectLogSendersAction(context: Context, override val order: Int) : EditorActivityAction() {
+class DisconnectLogSendersAction(context: Context, override val order: Int) :
+  EditorActivityAction() {
 
   override val id: String = "ide.editor.service.logreceiver.disconnectSenders"
 
@@ -41,10 +42,11 @@ class DisconnectLogSendersAction(context: Context, override val order: Int) : Ed
 
   override fun prepare(data: ActionData) {
     super.prepare(data)
-    data.getActivity() ?: run {
-      markInvisible()
-      return
-    }
+    data.getActivity()
+      ?: run {
+        markInvisible()
+        return
+      }
 
     val receiverService = lookupLogService()
     if (receiverService == null) {

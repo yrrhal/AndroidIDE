@@ -20,7 +20,7 @@ package com.itsaky.androidide.uidesigner.actions
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.uidesigner.R
+import com.itsaky.androidide.resources.R
 
 /**
  * Undo action for UI Designer.
@@ -28,20 +28,20 @@ import com.itsaky.androidide.uidesigner.R
  * @author Akash Yadav
  */
 class UndoAction(context: Context) : UiDesignerAction() {
-  
+
   override val id: String = "ide.uidesigner.undo"
-  
+
   init {
     label = context.getString(R.string.undo)
     icon = ContextCompat.getDrawable(context, R.drawable.ic_undo)
   }
-  
+
   override fun prepare(data: ActionData) {
     super.prepare(data)
     visible = true
     enabled = data.requireWorkspace().undoManager.canUndo()
   }
-  
+
   override suspend fun execAction(data: ActionData): Any {
     data.requireWorkspace().undoManager.undo()
     data.requireActivity().invalidateOptionsMenu()

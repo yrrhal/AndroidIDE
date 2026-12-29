@@ -19,10 +19,11 @@ package com.itsaky.androidide.fragments.output
 import android.os.Bundle
 import android.view.View
 import com.blankj.utilcode.util.ThreadUtils
-import com.itsaky.androidide.R
+import com.itsaky.androidide.resources.R
 
 class BuildOutputFragment : NonEditableEditorFragment() {
   private val unsavedLines: MutableList<String> = ArrayList()
+
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
     emptyStateViewModel.emptyMessage.value = getString(R.string.msg_emptyview_buildoutput)
@@ -53,11 +54,12 @@ class BuildOutputFragment : NonEditableEditorFragment() {
         unsavedLines.add(output)
         return@runOnUiThread
       }
-      val message = if (output.endsWith("\n")) {
-        output
-      } else {
-        "$output\n"
-      }
+      val message =
+        if (output.endsWith("\n")) {
+          output
+        } else {
+          "$output\n"
+        }
       editor.append(message)
       emptyStateViewModel.isEmpty.value = false
     }

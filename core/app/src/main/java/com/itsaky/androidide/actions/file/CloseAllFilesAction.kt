@@ -19,9 +19,9 @@ package com.itsaky.androidide.actions.file
 
 import android.content.Context
 import androidx.core.content.ContextCompat
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.activities.editor.EditorHandlerActivity
+import com.itsaky.androidide.resources.R
 
 /**
  * Closes all opened files.
@@ -38,9 +38,7 @@ class CloseAllFilesAction(context: Context, override val order: Int) : FileTabAc
   }
 
   override fun EditorHandlerActivity.doAction(data: ActionData): Boolean {
-    closeAll {
-      invalidateOptionsMenu()
-    }
+    closeAll { invalidateOptionsMenu() }
     return true
   }
 }

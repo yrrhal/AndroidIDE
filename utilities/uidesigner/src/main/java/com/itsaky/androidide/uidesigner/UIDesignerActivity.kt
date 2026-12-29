@@ -34,6 +34,7 @@ import com.itsaky.androidide.actions.ActionItem.Location.UI_DESIGNER_TOOLBAR
 import com.itsaky.androidide.actions.ActionsRegistry
 import com.itsaky.androidide.actions.FillMenuParams
 import com.itsaky.androidide.app.BaseIDEActivity
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.uidesigner.actions.clearUiDesignerActions
 import com.itsaky.androidide.uidesigner.actions.registerUiDesignerActions
 import com.itsaky.androidide.uidesigner.databinding.ActivityUiDesignerBinding
@@ -41,8 +42,8 @@ import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The UI Designer activity allows the user to design XML layouts with a drag-n-drop interface.
@@ -77,11 +78,9 @@ class UIDesignerActivity : BaseIDEActivity() {
           return
         }
 
-        ViewToXml.generateXml(
-          frag.requireContext(),
-          frag.workspaceView,
-          ::onXmlGenerated
-        ) { result, error ->
+        ViewToXml.generateXml(frag.requireContext(), frag.workspaceView, ::onXmlGenerated) {
+          result,
+          error ->
           if (result != null && error == null) {
             return@generateXml
           }
@@ -135,12 +134,12 @@ class UIDesignerActivity : BaseIDEActivity() {
     supportActionBar?.title = viewModel.file.nameWithoutExtension
 
     ActionBarDrawerToggle(
-      this,
-      binding!!.root,
-      binding!!.toolbar,
-      R.string.app_name,
-      R.string.app_name
-    )
+        this,
+        binding!!.root,
+        binding!!.toolbar,
+        R.string.app_name,
+        R.string.app_name,
+      )
       .apply {
         binding!!.root.addDrawerListener(this)
         syncState()

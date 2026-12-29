@@ -29,6 +29,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.FloatRange
 import androidx.annotation.StringRes
 import com.blankj.utilcode.util.ThreadUtils
+import com.google.android.material.R as MaterialR
 import com.itsaky.androidide.flashbar.Flashbar
 import com.itsaky.androidide.flashbar.Flashbar.Gravity.TOP
 import com.itsaky.androidide.resources.R
@@ -48,8 +49,8 @@ const val COLOR_INFO = Color.DKGRAY
 fun Activity.flashbarBuilder(
   gravity: Flashbar.Gravity = TOP,
   duration: Long = DURATION_SHORT,
-  backgroundColor: Int = resolveAttr(R.attr.colorPrimaryContainer),
-  messageColor: Int = resolveAttr(R.attr.colorOnPrimaryContainer)
+  backgroundColor: Int = resolveAttr(MaterialR.attr.colorPrimaryContainer),
+  messageColor: Int = resolveAttr(MaterialR.attr.colorOnPrimaryContainer),
 ): Flashbar.Builder {
   return Flashbar.Builder(this)
     .gravity(gravity)
@@ -106,10 +107,11 @@ fun Activity.flashInfo(@StringRes msg: Int) {
 @JvmOverloads
 fun <R : Any?> Activity.flashProgress(
   configure: (Flashbar.Builder.() -> Unit)? = null,
-  action: (Flashbar) -> R
-) : R {
-  val builder = flashbarBuilder(gravity = TOP, duration = DURATION_INDEFINITE)
-    .showProgress(Flashbar.ProgressPosition.LEFT)
+  action: (Flashbar) -> R,
+): R {
+  val builder =
+    flashbarBuilder(gravity = TOP, duration = DURATION_INDEFINITE)
+      .showProgress(Flashbar.ProgressPosition.LEFT)
 
   configure?.invoke(builder)
 
@@ -148,7 +150,7 @@ fun Flashbar.Builder.withIcon(
   @FloatRange(from = 0.0, to = 1.0) scale: Float = 1.0f,
   @ColorInt colorFilter: Int = -1,
   colorFilterMode: PorterDuff.Mode = SRC_ATOP,
-  scaleType: ScaleType = FIT_CENTER
+  scaleType: ScaleType = FIT_CENTER,
 ): Flashbar.Builder {
   return showIcon(scale = scale, scaleType = scaleType).icon(icon).also {
     if (colorFilter != -1) {

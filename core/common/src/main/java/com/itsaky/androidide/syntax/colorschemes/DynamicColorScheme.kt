@@ -18,7 +18,7 @@
 package com.itsaky.androidide.syntax.colorschemes
 
 import android.content.Context
-import com.itsaky.androidide.common.R.attr
+import com.google.android.material.R.attr
 import com.itsaky.androidide.utils.isSystemInDarkMode
 import com.itsaky.androidide.utils.resolveAttr
 

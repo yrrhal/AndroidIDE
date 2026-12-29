@@ -24,12 +24,12 @@ import com.itsaky.androidide.inflater.IViewGroup
 import com.itsaky.androidide.inflater.internal.ViewGroupImpl
 import com.itsaky.androidide.inflater.internal.ViewImpl
 import com.itsaky.androidide.lsp.xml.utils.XMLBuilder
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.tasks.executeAsyncProvideError
-import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.utils.DialogUtils
-import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
+import org.slf4j.LoggerFactory
 
 /**
  * Generates XML code for [IView].
@@ -46,7 +46,7 @@ object ViewToXml {
     context: Context,
     workspace: ViewGroupImpl,
     onGenerated: (String) -> Unit = {},
-    onFailure: (result: String?, error: Throwable?) -> Unit
+    onFailure: (result: String?, error: Throwable?) -> Unit,
   ) {
     context.apply {
       val future: CompletableFuture<String?> =
@@ -64,17 +64,18 @@ object ViewToXml {
           }
 
           return@executeAsyncProvideError generateXml(workspace[0] as ViewImpl)
-        }) { _, _ -> }
+        }) { _, _ ->
+        }
 
       val progress =
         DialogUtils.newProgressDialog(
-          this,
-          getString(R.string.title_generating_xml),
-          getString(R.string.please_wait),
-          false
-        ) { _, _ ->
-          future.cancel(true)
-        }
+            this,
+            getString(R.string.title_generating_xml),
+            getString(R.string.please_wait),
+            false,
+          ) { _, _ ->
+            future.cancel(true)
+          }
           .show()
 
       future.whenComplete { result, error ->

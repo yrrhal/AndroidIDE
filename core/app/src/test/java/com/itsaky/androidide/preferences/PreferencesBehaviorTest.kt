@@ -42,6 +42,7 @@ import com.itsaky.androidide.ui.themes.IDETheme
 import com.itsaky.androidide.utils.Environment
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +51,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.S])
@@ -95,13 +95,15 @@ class PreferencesBehaviorTest {
   private fun seedColorSchemes() {
     val schemesDir = File(Environment.ANDROIDIDE_UI, "editor/schemes")
     val defaultDir = File(schemesDir, EditorPreferences.DEFAULT_COLOR_SCHEME).apply { mkdirs() }
-    File(defaultDir, "scheme.prop").writeText(
-      "scheme.name=Default Scheme\nscheme.version=1\nscheme.isDark=false\nscheme.file=scheme.json\n"
-    )
+    File(defaultDir, "scheme.prop")
+      .writeText(
+        "scheme.name=Default Scheme\nscheme.version=1\nscheme.isDark=false\nscheme.file=scheme.json\n"
+      )
     val draculaDir = File(schemesDir, "dracula").apply { mkdirs() }
-    File(draculaDir, "scheme.prop").writeText(
-      "scheme.name=Dracula\nscheme.version=1\nscheme.isDark=true\nscheme.file=scheme.json\n"
-    )
+    File(draculaDir, "scheme.prop")
+      .writeText(
+        "scheme.name=Dracula\nscheme.version=1\nscheme.isDark=true\nscheme.file=scheme.json\n"
+      )
     IDEColorSchemeProvider.init()
   }
 
@@ -112,7 +114,7 @@ class PreferencesBehaviorTest {
     flushMainLooper()
 
     assertThat(activity.supportActionBar?.title?.toString())
-      .isEqualTo(activity.getString(R.string.ide_preferences))
+      .isEqualTo(activity.getString(string.ide_preferences))
 
     openPreferenceScreen(activity, "idepref_editor")
     assertThat(activity.supportActionBar?.title?.toString())
@@ -136,16 +138,18 @@ class PreferencesBehaviorTest {
     activity.onBackPressedDispatcher.onBackPressed()
     flushMainLooper()
     assertThat(activity.supportActionBar?.title?.toString())
-      .isEqualTo(activity.getString(R.string.ide_preferences))
+      .isEqualTo(activity.getString(string.ide_preferences))
   }
 
   @Test
   fun `developer options are flattened directly under root category`() {
     val devOpts = DeveloperOptionsPreferences()
-    assertThat(devOpts.children.map { it.key }).containsExactly(
-      DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_DUMPLOGS,
-      DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_ENABLE_LOGSENDER
-    ).inOrder()
+    assertThat(devOpts.children.map { it.key })
+      .containsExactly(
+        DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_DUMPLOGS,
+        DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_ENABLE_LOGSENDER,
+      )
+      .inOrder()
     assertThat(devOpts.children.any { it is IPreferenceScreen }).isFalse()
 
     val activity = Robolectric.buildActivity(PreferencesActivity::class.java).setup().get()
@@ -183,7 +187,9 @@ class PreferencesBehaviorTest {
     val openLast =
       generalFragment.findPreference<AndroidXSwitchPreference>(GeneralPreferences.OPEN_PROJECTS)!!
     val confirmOpen =
-      generalFragment.findPreference<AndroidXSwitchPreference>(GeneralPreferences.CONFIRM_PROJECT_OPEN)!!
+      generalFragment.findPreference<AndroidXSwitchPreference>(
+        GeneralPreferences.CONFIRM_PROJECT_OPEN
+      )!!
 
     assertThat(confirmOpen.dependency).isEqualTo(GeneralPreferences.OPEN_PROJECTS)
     assertThat(openLast.isChecked).isTrue()
@@ -201,12 +207,14 @@ class PreferencesBehaviorTest {
     TermuxAppSharedPreferences.build(activity, true).isSoftKeyboardEnabled = true
     openPreferenceScreen(activity, "ide.preferences.terminal")
     val termuxFragment = currentFragment(activity)
-    val softKbd = termuxFragment.findPreference<AndroidXSwitchPreference>(
-      "ide.preferences.terminal.keyboard.softKeyboardEnabled"
-    )!!
-    val softKbdOnlyIfNoHard = termuxFragment.findPreference<AndroidXSwitchPreference>(
-      "ide.preferences.terminal.keyboard.softKbdOnlyIfNoHardKbd"
-    )!!
+    val softKbd =
+      termuxFragment.findPreference<AndroidXSwitchPreference>(
+        "ide.preferences.terminal.keyboard.softKeyboardEnabled"
+      )!!
+    val softKbdOnlyIfNoHard =
+      termuxFragment.findPreference<AndroidXSwitchPreference>(
+        "ide.preferences.terminal.keyboard.softKbdOnlyIfNoHardKbd"
+      )!!
 
     assertThat(softKbdOnlyIfNoHard.dependency)
       .isEqualTo("ide.preferences.terminal.keyboard.softKeyboardEnabled")
@@ -230,18 +238,17 @@ class PreferencesBehaviorTest {
 
     // 1. UiMode
     val uiModePref = fragment.findPreference<Preference>(GeneralPreferences.UI_MODE)!!
-    assertThat(uiModePref.summary?.toString()).isEqualTo(activity.getString(R.string.uiMode_system))
+    assertThat(uiModePref.summary?.toString()).isEqualTo(activity.getString(string.uiMode_system))
     uiModePref.performClick()
     val uiModeDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
     uiModeDialog.listView.performItemClick(uiModeDialog.listView.getChildAt(1), 1, 1L)
     uiModeDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
-    assertThat(uiModePref.summary?.toString()).isEqualTo(activity.getString(R.string.uiMode_dark))
+    assertThat(uiModePref.summary?.toString()).isEqualTo(activity.getString(string.uiMode_dark))
 
     // 2. ThemeSelector
     val themePref = fragment.findPreference<Preference>(GeneralPreferences.SELECTED_THEME)!!
-    assertThat(themePref.summary?.toString())
-      .isEqualTo(activity.getString(IDETheme.DEFAULT.title))
+    assertThat(themePref.summary?.toString()).isEqualTo(activity.getString(IDETheme.DEFAULT.title))
     themePref.performClick()
     val themeDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
     val targetThemeIndex = IDETheme.entries.indexOfFirst { it != IDETheme.DEFAULT }
@@ -254,14 +261,14 @@ class PreferencesBehaviorTest {
     // 3. LocaleSelector
     val localePref = fragment.findPreference<Preference>(GeneralPreferences.SELECTED_LOCALE)!!
     assertThat(localePref.summary?.toString())
-      .isEqualTo(activity.getString(R.string.locale_system_default))
+      .isEqualTo(activity.getString(string.locale_system_default))
     localePref.performClick()
     val localeDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
     localeDialog.listView.performItemClick(null, 1, 1L)
     localeDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(localePref.summary?.toString())
-      .isNotEqualTo(activity.getString(R.string.locale_system_default))
+      .isNotEqualTo(activity.getString(string.locale_system_default))
     assertThat(localePref.summary?.toString()).isNotEmpty()
   }
 
@@ -304,9 +311,10 @@ class PreferencesBehaviorTest {
     assertThat(schemePref.summary?.toString()).isEqualTo("Default Scheme")
     schemePref.performClick()
     val schemeDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    val draculaIdx = (0 until schemeDialog.listView.adapter.count).first { idx ->
-      schemeDialog.listView.adapter.getItem(idx).toString() == "Dracula"
-    }
+    val draculaIdx =
+      (0 until schemeDialog.listView.adapter.count).first { idx ->
+        schemeDialog.listView.adapter.getItem(idx).toString() == "Dracula"
+      }
     schemeDialog.listView.performItemClick(null, draculaIdx, draculaIdx.toLong())
     schemeDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
@@ -352,16 +360,20 @@ class PreferencesBehaviorTest {
       .isEqualTo(activity.getString(string.idepref_summary_not_set))
     gradleDistPref.performClick()
     val distDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    distDialog.findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
-      .editText!!.setText("/opt/gradle-8.8")
+    distDialog
+      .findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
+      .editText!!
+      .setText("/opt/gradle-8.8")
     distDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(gradleDistPref.summary?.toString()).isEqualTo("/opt/gradle-8.8")
 
     gradleDistPref.performClick()
     val clearDistDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    clearDistDialog.findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
-      .editText!!.setText("   ")
+    clearDistDialog
+      .findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
+      .editText!!
+      .setText("   ")
     clearDistDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(gradleDistPref.summary?.toString())
@@ -370,7 +382,7 @@ class PreferencesBehaviorTest {
     // 10. GradleJDKVersionPreference preserves custom formatted summary
     val jdkPref = fragment.findPreference<Preference>(BuildPreferences.PREF_JAVA_HOME)!!
     assertThat(jdkPref.summary?.toString())
-      .isEqualTo(activity.getString(R.string.idepref_jdkVersion_summary, "<unknown>"))
+      .isEqualTo(activity.getString(string.idepref_jdkVersion_summary, "<unknown>"))
   }
 
   @Test
@@ -387,8 +399,10 @@ class PreferencesBehaviorTest {
     assertThat(maxLineWidthPref.summary?.toString()).isEqualTo("80")
     maxLineWidthPref.performClick()
     val maxLineDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    maxLineDialog.findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
-      .editText!!.setText("120")
+    maxLineDialog
+      .findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
+      .editText!!
+      .setText("120")
     maxLineDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(maxLineWidthPref.summary?.toString()).isEqualTo("120")
@@ -398,8 +412,10 @@ class PreferencesBehaviorTest {
     assertThat(preservedPref.summary?.toString()).isEqualTo("2")
     preservedPref.performClick()
     val preservedDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    preservedDialog.findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
-      .editText!!.setText("4")
+    preservedDialog
+      .findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
+      .editText!!
+      .setText("4")
     preservedDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(preservedPref.summary?.toString()).isEqualTo("4")
@@ -410,8 +426,10 @@ class PreferencesBehaviorTest {
     assertThat(indentPref.summary?.toString()).isEqualTo("2")
     indentPref.performClick()
     val indentDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-    indentDialog.findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
-      .editText!!.setText("6")
+    indentDialog
+      .findViewById<TextInputLayout>(com.itsaky.androidide.preferences.R.id.name)!!
+      .editText!!
+      .setText("6")
     indentDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     flushMainLooper()
     assertThat(indentPref.summary?.toString()).isEqualTo("6")
@@ -439,9 +457,8 @@ class PreferencesBehaviorTest {
     val termuxFragment = currentFragment(activity)
 
     // 15. TermuxDebuggingLogLevelPreference preserves custom log level summary
-    val logLevelPref = termuxFragment.findPreference<Preference>(
-      "ide.preferences.terminal.debugging.logLevel"
-    )!!
+    val logLevelPref =
+      termuxFragment.findPreference<Preference>("ide.preferences.terminal.debugging.logLevel")!!
     assertThat(logLevelPref.summary?.toString())
       .isEqualTo(Logger.getLogLevelLabel(activity, Logger.LOG_LEVEL_NORMAL, true))
     logLevelPref.performClick()

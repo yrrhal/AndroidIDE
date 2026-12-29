@@ -20,12 +20,12 @@ import android.os.Bundle
 import android.view.View
 import androidx.core.graphics.Insets
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.R
 import com.itsaky.androidide.app.EdgeToEdgeIDEActivity
 import com.itsaky.androidide.databinding.ActivityPreferencesBinding
 import com.itsaky.androidide.fragments.IDEPreferencesFragment
-import com.itsaky.androidide.preferences.addRootPreferences
 import com.itsaky.androidide.preferences.IDEPreferences as prefs
+import com.itsaky.androidide.preferences.addRootPreferences
+import com.itsaky.androidide.resources.R
 
 class PreferencesActivity : EdgeToEdgeIDEActivity() {
 
@@ -33,9 +33,7 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
   private val binding: ActivityPreferencesBinding
     get() = checkNotNull(_binding) { "Activity has been destroyed" }
 
-  private val rootFragment by lazy {
-    IDEPreferencesFragment()
-  }
+  private val rootFragment by lazy { IDEPreferencesFragment() }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -45,9 +43,7 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
 
     binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-    supportFragmentManager.addOnBackStackChangedListener {
-      updateToolbarTitle()
-    }
+    supportFragmentManager.addOnBackStackChangedListener { updateToolbarTitle() }
     updateToolbarTitle()
 
     if (savedInstanceState != null) {
@@ -59,10 +55,7 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
     prefs.addRootPreferences()
 
     val args = Bundle()
-    args.putParcelableArrayList(
-      IDEPreferencesFragment.EXTRA_CHILDREN,
-      ArrayList(prefs.children)
-    )
+    args.putParcelableArrayList(IDEPreferencesFragment.EXTRA_CHILDREN, ArrayList(prefs.children))
     args.putInt(IDEPreferencesFragment.EXTRA_TITLE, R.string.ide_preferences)
 
     rootFragment.arguments = args
@@ -71,10 +64,9 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
 
   private fun updateToolbarTitle() {
     val currentFragment = supportFragmentManager.findFragmentById(binding.fragmentContainer.id)
-    val titleRes = currentFragment?.arguments
-      ?.getInt(IDEPreferencesFragment.EXTRA_TITLE, 0)
-      ?.takeIf { it != 0 }
-      ?: R.string.ide_preferences
+    val titleRes =
+      currentFragment?.arguments?.getInt(IDEPreferencesFragment.EXTRA_TITLE, 0)?.takeIf { it != 0 }
+        ?: R.string.ide_preferences
     supportActionBar?.setTitle(titleRes)
   }
 
@@ -84,7 +76,7 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
       toolbar.paddingLeft + insets.left,
       toolbar.paddingTop,
       toolbar.paddingRight + insets.right,
-      toolbar.paddingBottom
+      toolbar.paddingBottom,
     )
 
     val fragmentContainer: View = binding.fragmentContainerParent
@@ -92,14 +84,12 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
       fragmentContainer.paddingLeft + insets.left,
       fragmentContainer.paddingTop,
       fragmentContainer.paddingRight + insets.right,
-      fragmentContainer.paddingBottom
+      fragmentContainer.paddingBottom,
     )
   }
 
   override fun bindLayout(): View {
-    _binding = ActivityPreferencesBinding.inflate(
-      layoutInflater
-    )
+    _binding = ActivityPreferencesBinding.inflate(layoutInflater)
     return binding.root
   }
 

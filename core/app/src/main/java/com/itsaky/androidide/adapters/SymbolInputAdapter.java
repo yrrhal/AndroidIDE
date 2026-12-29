@@ -24,7 +24,6 @@ import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
-import com.itsaky.androidide.R;
 import com.itsaky.androidide.databinding.LayoutSymbolItemBinding;
 import com.itsaky.androidide.editor.ui.IDEEditor;
 import com.itsaky.androidide.models.Symbol;
@@ -95,7 +94,8 @@ public class SymbolInputAdapter extends RecyclerView.Adapter<SymbolInputAdapter.
     final Symbol symbol = symbols.get(position);
     holder.binding.symbol.setText(symbol.getLabel());
     holder.binding.symbol.setTextColor(
-        resolveAttr(holder.binding.symbol.getContext(), R.attr.colorOnSurface));
+        resolveAttr(
+            holder.binding.symbol.getContext(), com.google.android.material.R.attr.colorOnSurface));
     holder.binding.symbol.setOnClickListener(
         __ -> insertSymbol(symbol.getCommit(), symbol.getOffset()));
   }

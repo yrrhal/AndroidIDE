@@ -17,22 +17,28 @@
 
 package com.itsaky.androidide.preferences
 
-import com.itsaky.androidide.R
 import com.itsaky.androidide.preferences.internal.DevOpsPreferences
+import com.itsaky.androidide.resources.R
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
 internal class DumpLogsPreference(
   override val key: String = DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_DUMPLOGS,
   override val title: Int = R.string.idepref_devOptions_dumpLogs_title,
-  override val summary: Int? = R.string.idepref_devOptions_dumpLogs_summary) :
-  SwitchPreference(setValue = DevOpsPreferences::dumpLogs::set,
-    getValue = DevOpsPreferences::dumpLogs::get)
+  override val summary: Int? = R.string.idepref_devOptions_dumpLogs_summary,
+) :
+  SwitchPreference(
+    setValue = DevOpsPreferences::dumpLogs::set,
+    getValue = DevOpsPreferences::dumpLogs::get,
+  )
 
 @Parcelize
 internal class EnableLogSenderPreference(
   override val key: String = DevOpsPreferences.KEY_DEVOPTS_DEBUGGING_ENABLE_LOGSENDER,
   override val title: Int = R.string.idepref_devOptions_enableLogsender_title,
-  override val summary: Int? = R.string.idepref_devOptions_enableLogsender_summary) :
-  SwitchPreference(setValue = DevOpsPreferences::logsenderEnabled::set,
-    getValue = DevOpsPreferences::logsenderEnabled::get)
+  override val summary: Int? = R.string.idepref_devOptions_enableLogsender_summary,
+) :
+  SwitchPreference(
+    setValue = DevOpsPreferences::logsenderEnabled::set,
+    getValue = DevOpsPreferences::logsenderEnabled::get,
+  )

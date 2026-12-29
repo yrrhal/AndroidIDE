@@ -20,7 +20,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
-import com.itsaky.androidide.common.R
+import com.google.android.material.R
 import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.ui.themes.IThemeManager
 import com.itsaky.androidide.utils.resolveAttr
@@ -40,9 +40,7 @@ abstract class BaseIDEActivity : AppCompatActivity() {
   open val statusBarColor: Int
     get() = resolveAttr(R.attr.colorSurface)
 
-  /**
-   * [CoroutineScope] for executing tasks with the [Default][Dispatchers.Default] dispatcher.
-   */
+  /** [CoroutineScope] for executing tasks with the [Default][Dispatchers.Default] dispatcher. */
   val activityScope = CoroutineScope(Dispatchers.Default)
 
   override fun onCreate(savedInstanceState: Bundle?) {

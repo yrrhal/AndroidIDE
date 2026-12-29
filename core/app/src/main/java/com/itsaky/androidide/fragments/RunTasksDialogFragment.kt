@@ -37,16 +37,16 @@ import com.blankj.utilcode.util.ThreadUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.transition.MaterialSharedAxis
-import com.itsaky.androidide.R.string
 import com.itsaky.androidide.adapters.RunTasksListAdapter
 import com.itsaky.androidide.databinding.LayoutRunTaskBinding
 import com.itsaky.androidide.databinding.LayoutRunTaskDialogBinding
 import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.models.Checkable
-import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.GradleProject
+import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.builder.BuildService
 import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.tooling.api.models.GradleTask
 import com.itsaky.androidide.utils.SingleTextWatcher
@@ -83,23 +83,26 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
   }
 
   override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-    val dialog = object : BottomSheetDialog(requireContext(), theme) {
-      override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        findViewById<View>(com.google.android.material.R.id.container)?.apply {
-          doOnApplyWindowInsets { view, insets, _, margins ->
-            insets.getInsets(statusBars() or navigationBars()).apply {
-              view.updateLayoutParams<MarginLayoutParams> { updateMargins(top = margins.top + top) }
-              run.tasks.apply {
-                updatePadding(bottom = bottom)
-                clipToPadding = false
-                clipChildren = false
+    val dialog =
+      object : BottomSheetDialog(requireContext(), theme) {
+        override fun onAttachedToWindow() {
+          super.onAttachedToWindow()
+          findViewById<View>(com.google.android.material.R.id.container)?.apply {
+            doOnApplyWindowInsets { view, insets, _, margins ->
+              insets.getInsets(statusBars() or navigationBars()).apply {
+                view.updateLayoutParams<MarginLayoutParams> {
+                  updateMargins(top = margins.top + top)
+                }
+                run.tasks.apply {
+                  updatePadding(bottom = bottom)
+                  clipToPadding = false
+                  clipChildren = false
+                }
               }
             }
           }
         }
       }
-    }
     dialog.behavior.peekHeight = (getWindowHeight() * 0.7).toInt()
     return dialog
   }
@@ -107,7 +110,7 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = LayoutRunTaskDialogBinding.inflate(inflater, container, false)
     this.run = this.binding.run
@@ -133,6 +136,7 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
         val searchRunner = Runnable {
           viewModel.query = run.searchInput.editText?.text?.toString() ?: ""
         }
+
         override fun afterTextChanged(s: Editable?) {
           ThreadUtils.getMainHandler().removeCallbacks(searchRunner)
           ThreadUtils.runOnUiThreadDelayed(searchRunner, SEARCH_DELAY)
@@ -177,14 +181,14 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
     viewModel.displayedChild = CHILD_LOADING
 
     executeAsync({
-      val workspace = IProjectManager.getInstance().getWorkspace()
-        ?: return@executeAsync emptyList<Checkable<GradleTask>>()
+      val workspace =
+        IProjectManager.getInstance().getWorkspace()
+          ?: return@executeAsync emptyList<Checkable<GradleTask>>()
 
-      return@executeAsync workspace.getSubProjects()
+      return@executeAsync workspace
+        .getSubProjects()
         .flatMap<GradleProject, GradleTask> { it.tasks }
-        .map<GradleTask, Checkable<GradleTask>> {
-          Checkable<GradleTask>(false, it)
-        }
+        .map<GradleTask, Checkable<GradleTask>> { Checkable<GradleTask>(false, it) }
     }) { tasks ->
       viewModel.tasks = tasks ?: emptyList()
       viewModel.displayedChild =
@@ -203,13 +207,14 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
   }
 
   private fun getWindowHeight(): Int {
-    val height = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      activity?.windowManager?.currentWindowMetrics?.bounds?.height()!!
-    } else {
-      val displayMetrics = DisplayMetrics()
-      activity?.windowManager?.defaultDisplay?.getMetrics(displayMetrics)
-      displayMetrics.heightPixels
-    }
+    val height =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity?.windowManager?.currentWindowMetrics?.bounds?.height()!!
+      } else {
+        val displayMetrics = DisplayMetrics()
+        activity?.windowManager?.defaultDisplay?.getMetrics(displayMetrics)
+        displayMetrics.heightPixels
+      }
     return height
   }
 }

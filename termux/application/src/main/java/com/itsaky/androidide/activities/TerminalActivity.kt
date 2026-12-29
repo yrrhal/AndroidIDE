@@ -25,6 +25,7 @@ import android.util.Log
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import com.itsaky.androidide.resources.R as ResourcesR
 import com.itsaky.androidide.terminal.IdeTerminalSessionClient
 import com.itsaky.androidide.terminal.IdesetupSession
 import com.itsaky.androidide.utils.Environment
@@ -36,13 +37,12 @@ import com.termux.shared.file.FileUtils
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession
 import org.slf4j.LoggerFactory
 
-/**
- * @author Akash Yadav
- */
+/** @author Akash Yadav */
 class TerminalActivity : TermuxActivity() {
 
   override val navigationBarColor: Int
     get() = ContextCompat.getColor(this, android.R.color.black)
+
   override val statusBarColor: Int
     get() = ContextCompat.getColor(this, android.R.color.black)
 
@@ -62,14 +62,12 @@ class TerminalActivity : TermuxActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    val controller = WindowCompat.getInsetsController(
-      window, window.decorView)
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.isAppearanceLightNavigationBars = false
     controller.isAppearanceLightStatusBars = false
     super.onCreate(savedInstanceState)
 
-    canAddNewSessions = savedInstanceState?.getBoolean(
-      KEY_TERMINAL_CAN_ADD_SESSIONS, true) ?: true
+    canAddNewSessions = savedInstanceState?.getBoolean(KEY_TERMINAL_CAN_ADD_SESSIONS, true) ?: true
   }
 
   override fun onCreateTerminalSessionClient(): TermuxTerminalSessionActivityClient {
@@ -89,12 +87,12 @@ class TerminalActivity : TermuxActivity() {
   override fun onCreateNewSession(
     isFailsafe: Boolean,
     sessionName: String?,
-    workingDirectory: String?
+    workingDirectory: String?,
   ) {
     if (canAddNewSessions) {
       super.onCreateNewSession(isFailsafe, sessionName, workingDirectory)
     } else {
-      flashError(R.string.msg_terminal_new_sessions_disabled)
+      flashError(ResourcesR.string.msg_terminal_new_sessions_disabled)
     }
   }
 
@@ -103,7 +101,7 @@ class TerminalActivity : TermuxActivity() {
     workingDir: String?,
     sessionName: String?,
     existingSession: TermuxSession?,
-    launchFailsafe: Boolean
+    launchFailsafe: Boolean,
   ) {
     if (intent != null) {
       val runIdesetup = intent.getBooleanExtra(EXTRA_ONBOARDING_RUN_IDESETUP, false)
@@ -119,36 +117,42 @@ class TerminalActivity : TermuxActivity() {
       workingDir,
       sessionName,
       existingSession,
-      launchFailsafe
+      launchFailsafe,
     )
   }
 
   private fun addIdesetupSession(args: Array<String>) {
-    val script = IdesetupSession.createScript(this) ?: run {
-      log.error("Failed to add idesetup session. Cannot create script.")
-      flashError(R.string.msg_cannot_create_terminal_session)
-      return
-    }
+    val script =
+      IdesetupSession.createScript(this)
+        ?: run {
+          log.error("Failed to add idesetup session. Cannot create script.")
+          flashError(ResourcesR.string.msg_cannot_create_terminal_session)
+          return
+        }
 
     Log.d("IdeSetupConfig", "buildIdeSetupArguments: ${args.joinToString(separator = " ")}")
 
-    val session = termuxService?.createTermuxSession(
-      /* executablePath = */ script.absolutePath,
-      /* arguments = */ args,
-      /* stdin = */ null,
-      /* workingDirectory = */ Environment.HOME.absolutePath,
-      /* isFailSafe = */ false,
-      /* sessionName = */ "IDE setup"
-    ) { IdesetupSession.wrap(it, script) }
-
-    session ?: run {
-      val error = FileUtils.deleteFile("idesetupScript", script.absolutePath, true)
-      if (error != null) {
-        log.error(error.errorLogString)
+    val session =
+      termuxService?.createTermuxSession(
+        /* executablePath = */ script.absolutePath,
+        /* arguments = */ args,
+        /* stdin = */ null,
+        /* workingDirectory = */ Environment.HOME.absolutePath,
+        /* isFailSafe = */ false,
+        /* sessionName = */ "IDE setup",
+      ) {
+        IdesetupSession.wrap(it, script)
       }
-      flashError(R.string.msg_cannot_create_terminal_session)
-      return
-    }
+
+    session
+      ?: run {
+        val error = FileUtils.deleteFile("idesetupScript", script.absolutePath, true)
+        if (error != null) {
+          log.error(error.errorLogString)
+        }
+        flashError(ResourcesR.string.msg_cannot_create_terminal_session)
+        return
+      }
 
     termuxTerminalSessionClient.setCurrentSession(session.terminalSession)
   }

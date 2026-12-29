@@ -22,6 +22,7 @@ import android.graphics.PorterDuff.Mode.SRC_ATOP
 import android.graphics.PorterDuffColorFilter
 import androidx.core.content.ContextCompat
 import androidx.preference.Preference
+import com.google.android.material.R
 import com.itsaky.androidide.utils.resolveAttr
 
 /**

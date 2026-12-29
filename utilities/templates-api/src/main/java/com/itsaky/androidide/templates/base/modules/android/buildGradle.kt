@@ -31,15 +31,12 @@ private val AndroidModuleTemplateBuilder.androidPlugin: String
     else "com.android.application"
   }
 
-fun AndroidModuleTemplateBuilder.buildGradleSrc(isComposeModule: Boolean
-): String {
-  return if (data.useKts) buildGradleSrcKts(
-    isComposeModule) else buildGradleSrcGroovy(isComposeModule)
+fun AndroidModuleTemplateBuilder.buildGradleSrc(isComposeModule: Boolean): String {
+  return if (data.useKts) buildGradleSrcKts(isComposeModule)
+  else buildGradleSrcGroovy(isComposeModule)
 }
 
-private fun AndroidModuleTemplateBuilder.buildGradleSrcKts(
-  isComposeModule: Boolean
-): String {
+private fun AndroidModuleTemplateBuilder.buildGradleSrcKts(isComposeModule: Boolean): String {
   return """
 plugins {
     id("$androidPlugin")
@@ -85,9 +82,7 @@ ${dependencies()}
 """
 }
 
-private fun AndroidModuleTemplateBuilder.buildGradleSrcGroovy(
-  isComposeModule: Boolean
-): String {
+private fun AndroidModuleTemplateBuilder.buildGradleSrcGroovy(isComposeModule: Boolean): String {
   return """
 plugins {
     id '$androidPlugin'
@@ -133,29 +128,31 @@ ${dependencies()}
 """
 }
 
-fun composeConfigGroovy(): String
-= """
+fun composeConfigGroovy(): String =
+  """
     composeOptions {
         kotlinCompilerExtensionVersion '$compose_kotlinCompilerExtensionVersion'
     }
-    packagingOptions {
+    packaging {
         resources {
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
         }
     }
-""".trim()
+"""
+    .trim()
 
-fun composeConfigKts(): String
-  = """
+fun composeConfigKts(): String =
+  """
     composeOptions {
         kotlinCompilerExtensionVersion = "$compose_kotlinCompilerExtensionVersion"
     }
-    packagingOptions {
+    packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-""".trim()
+"""
+    .trim()
 
 private fun ModuleTemplateBuilder.ktJvmTarget(): String {
   if (data.language != Kotlin) {

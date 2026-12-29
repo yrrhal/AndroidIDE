@@ -20,22 +20,22 @@ package com.itsaky.androidide.actions.filetree
 import android.content.Context
 import android.view.LayoutInflater
 import com.blankj.utilcode.util.FileUtils
-import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
 import com.itsaky.androidide.actions.requireFile
 import com.itsaky.androidide.adapters.viewholders.FileTreeViewHolder
 import com.itsaky.androidide.eventbus.events.file.FileRenameEvent
 import com.itsaky.androidide.preferences.databinding.LayoutDialogTextInputBinding
 import com.itsaky.androidide.projects.FileManager
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.tasks.launchAsyncWithProgress
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.FlashType
 import com.itsaky.androidide.utils.flashMessage
 import com.unnamed.b.atv.model.TreeNode
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
-import java.io.File
 
 /**
  * Action to rename the selected file.
@@ -46,7 +46,7 @@ class RenameAction(context: Context, override val order: Int) :
   BaseFileTreeAction(
     context,
     labelRes = R.string.rename_file,
-    iconRes = R.drawable.ic_file_rename
+    iconRes = R.drawable.ic_file_rename,
   ) {
 
   override val id: String = "ide.editor.fileTree.rename"
@@ -69,38 +69,40 @@ class RenameAction(context: Context, override val order: Int) :
       _ ->
       dialogInterface.dismiss()
       actionScope.launchAsyncWithProgress(
-          configureFlashbar = { builder, cancelChecker ->
-            builder.message(com.itsaky.androidide.resources.R.string.please_wait)
-          },
-          action = { _, _ ->
-            val name: String = binding.name.editText!!.text.toString().trim()
-            val renamed = name.length in 1..40 && FileUtils.rename(file, name)
+        configureFlashbar = { builder, cancelChecker ->
+          builder.message(com.itsaky.androidide.resources.R.string.please_wait)
+        },
+        action = { _, _ ->
+          val name: String = binding.name.editText!!.text.toString().trim()
+          val renamed = name.length in 1..40 && FileUtils.rename(file, name)
 
-            if (renamed) {
-              notifyFileRenamed(file, name, context)
+          if (renamed) {
+            notifyFileRenamed(file, name, context)
+          }
+
+          withContext(Dispatchers.Main) {
+            flashMessage(
+              if (renamed) com.itsaky.androidide.resources.R.string.renamed
+              else com.itsaky.androidide.resources.R.string.rename_failed,
+              if (renamed) FlashType.SUCCESS else FlashType.ERROR,
+            )
+            if (!renamed) {
+              return@withContext
             }
 
-            withContext(Dispatchers.Main) {
-              flashMessage(
-                  if (renamed) com.itsaky.androidide.resources.R.string.renamed
-                  else com.itsaky.androidide.resources.R.string.rename_failed,
-                  if (renamed) FlashType.SUCCESS else FlashType.ERROR)
-              if (!renamed) {
-                return@withContext
-              }
-
-              if (lastHeld != null) {
-                val parent = lastHeld.parent
-                parent.deleteChild(lastHeld)
-                val node = TreeNode(File(file.parentFile, name))
-                node.viewHolder = FileTreeViewHolder(context)
-                parent.addChild(node)
-                requestExpandNode(parent)
-              } else {
-                requestFileListing()
-              }
+            if (lastHeld != null) {
+              val parent = lastHeld.parent
+              parent.deleteChild(lastHeld)
+              val node = TreeNode(File(file.parentFile, name))
+              node.viewHolder = FileTreeViewHolder(context)
+              parent.addChild(node)
+              requestExpandNode(parent)
+            } else {
+              requestFileListing()
             }
-          })
+          }
+        },
+      )
     }
     builder.create().show()
   }

@@ -20,7 +20,6 @@ package com.itsaky.androidide.preferences
 import android.view.LayoutInflater
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.itsaky.androidide.R
 import com.itsaky.androidide.databinding.LayoutTextSizeSliderBinding
 import com.itsaky.androidide.editor.schemes.IDEColorScheme
 import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
@@ -43,11 +42,12 @@ import com.itsaky.androidide.preferences.internal.EditorPreferences.USE_ICU
 import com.itsaky.androidide.preferences.internal.EditorPreferences.USE_MAGNIFER
 import com.itsaky.androidide.preferences.internal.EditorPreferences.USE_SOFT_TAB
 import com.itsaky.androidide.preferences.internal.EditorPreferences.WORD_WRAP
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.resources.R.drawable
 import com.itsaky.androidide.resources.R.string
+import kotlin.reflect.KMutableProperty0
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
-import kotlin.reflect.KMutableProperty0
 
 @Parcelize
 class EditorPreferencesScreen(
@@ -137,7 +137,7 @@ private class TextSize(
   private fun changeTextSize(
     preference: Preference,
     binding: LayoutTextSizeSliderBinding,
-    size: Float
+    size: Float,
   ) {
     EditorPreferences.fontSize = size
     binding.slider.value = size
@@ -151,8 +151,11 @@ private class FontLigatures(
   override val title: Int = string.idepref_editor_ligatures_title,
   override val summary: Int? = string.idepref_editor_ligatures_summary,
   override val icon: Int? = drawable.ic_font_ligatures,
-) : SwitchPreference(setValue = EditorPreferences::fontLigatures::set,
-  getValue = EditorPreferences::fontLigatures::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::fontLigatures::set,
+    getValue = EditorPreferences::fontLigatures::get,
+  )
 
 @Parcelize
 private class UseSoftTab(
@@ -160,8 +163,11 @@ private class UseSoftTab(
   override val title: Int = string.idepref_editor_useSoftTabs_title,
   override val summary: Int? = string.idepref_editor_useSoftTabs_summary,
   override val icon: Int? = drawable.ic_space,
-) : SwitchPreference(setValue = EditorPreferences::useSoftTab::set,
-  getValue = EditorPreferences::useSoftTab::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::useSoftTab::set,
+    getValue = EditorPreferences::useSoftTab::get,
+  )
 
 @Parcelize
 private class TabSize(
@@ -171,11 +177,9 @@ private class TabSize(
   override val icon: Int? = drawable.ic_tab,
 ) : SingleChoicePreference() {
 
-  @IgnoredOnParcel
-  override val dialogCancellable = true
+  @IgnoredOnParcel override val dialogCancellable = true
 
-  @IgnoredOnParcel
-  private val tabSizes = intArrayOf(2, 4, 6, 8)
+  @IgnoredOnParcel private val tabSizes = intArrayOf(2, 4, 6, 8)
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
     val currentTabSize = EditorPreferences.tabSize
@@ -183,7 +187,7 @@ private class TabSize(
       PreferenceChoices.Entry(
         label = tabSizes[index].toString(),
         _isChecked = currentTabSize == tabSizes[index],
-        data = tabSizes[index]
+        data = tabSizes[index],
       )
     }
   }
@@ -191,7 +195,7 @@ private class TabSize(
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
     EditorPreferences.tabSize = (entry?.data as? Int?) ?: 4
   }
@@ -202,14 +206,12 @@ private class ColorSchemePreference(
   override val key: String = COLOR_SCHEME,
   override val title: Int = R.string.idepref_editor_colorScheme,
   override val summary: Int? = R.string.idepref_editor_colorScheme_summary,
-  override val icon: Int? = R.drawable.ic_color_scheme
+  override val icon: Int? = R.drawable.ic_color_scheme,
 ) : SingleChoicePreference() {
 
-  @IgnoredOnParcel
-  override val dialogCancellable = true
+  @IgnoredOnParcel override val dialogCancellable = true
 
-  @IgnoredOnParcel
-  private val schemes = IDEColorSchemeProvider.list()
+  @IgnoredOnParcel private val schemes = IDEColorSchemeProvider.list()
 
   override fun getEntries(preference: Preference): Array<PreferenceChoices.Entry> {
     val currentColorScheme = EditorPreferences.colorScheme
@@ -217,7 +219,7 @@ private class ColorSchemePreference(
       PreferenceChoices.Entry(
         schemes[index].name,
         currentColorScheme == schemes[index].key,
-        schemes[index]
+        schemes[index],
       )
     }
   }
@@ -225,7 +227,7 @@ private class ColorSchemePreference(
   override fun onChoiceConfirmed(
     preference: Preference,
     entry: PreferenceChoices.Entry?,
-    position: Int
+    position: Int,
   ) {
     EditorPreferences.colorScheme = (entry?.data as? IDEColorScheme?)?.key ?: DEFAULT_COLOR_SCHEME
   }
@@ -245,7 +247,7 @@ private class NonPrintablePaintingFlags(
       "Trailing" to EditorPreferences::drawTrailingWs,
       "Inner" to EditorPreferences::drawInnerWs,
       "Empty lines" to EditorPreferences::drawEmptyLineWs,
-      "Line breaks" to EditorPreferences::drawLineBreak
+      "Line breaks" to EditorPreferences::drawLineBreak,
     )
   }
 }
@@ -256,8 +258,11 @@ private class WordWrap(
   override val title: Int = string.idepref_editor_word_wrap_title,
   override val summary: Int? = string.idepref_editor_word_wrap_summary,
   override val icon: Int? = drawable.ic_wrap_text,
-) : SwitchPreference(setValue = EditorPreferences::wordwrap::set,
-  getValue = EditorPreferences::wordwrap::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::wordwrap::set,
+    getValue = EditorPreferences::wordwrap::get,
+  )
 
 @Parcelize
 private class UseMagnifier(
@@ -265,8 +270,11 @@ private class UseMagnifier(
   override val title: Int = string.idepref_editor_use_magnifier_title,
   override val summary: Int? = string.idepref_editor_use_magnifier_summary,
   override val icon: Int? = drawable.ic_loupe,
-) : SwitchPreference(setValue = EditorPreferences::useMagnifier::set,
-  getValue = EditorPreferences::useMagnifier::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::useMagnifier::set,
+    getValue = EditorPreferences::useMagnifier::get,
+  )
 
 @Parcelize
 private class AutoSave(
@@ -274,8 +282,11 @@ private class AutoSave(
   override val title: Int = string.idepref_editor_autoSave_title,
   override val summary: Int? = string.idepref_editor_autoSave_summary,
   override val icon: Int? = drawable.ic_save,
-) : SwitchPreference(setValue = EditorPreferences::autoSave::set,
-  getValue = EditorPreferences::autoSave::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::autoSave::set,
+    getValue = EditorPreferences::autoSave::get,
+  )
 
 @Parcelize
 private class CompletionsMatchLower(
@@ -283,10 +294,11 @@ private class CompletionsMatchLower(
   override val title: Int = string.idepref_java_matchLower_title,
   override val summary: Int? = string.idepref_java_matchLower_summary,
   override val icon: Int? = drawable.ic_text_lower,
-) : SwitchPreference(
-  setValue = EditorPreferences::completionsMatchLower::set,
-  getValue = EditorPreferences::completionsMatchLower::get
-)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::completionsMatchLower::set,
+    getValue = EditorPreferences::completionsMatchLower::get,
+  )
 
 @Parcelize
 private class VisibiblePasswordFlag(
@@ -294,8 +306,11 @@ private class VisibiblePasswordFlag(
   override val title: Int = string.idepref_visiblePassword_title,
   override val summary: Int? = string.idepref_visiblePassword_summary,
   override val icon: Int? = drawable.ic_password_input,
-) : SwitchPreference(setValue = EditorPreferences::visiblePasswordFlag::set,
-  getValue = EditorPreferences::visiblePasswordFlag::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::visiblePasswordFlag::set,
+    getValue = EditorPreferences::visiblePasswordFlag::get,
+  )
 
 @Parcelize
 private class UseICU(
@@ -303,8 +318,11 @@ private class UseICU(
   override val title: Int = string.idepref_useIcu_title,
   override val summary: Int? = string.idepref_useIcu_summary,
   override val icon: Int? = drawable.ic_expand_selection,
-) : SwitchPreference(setValue = EditorPreferences::useIcu::set,
-  getValue = EditorPreferences::useIcu::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::useIcu::set,
+    getValue = EditorPreferences::useIcu::get,
+  )
 
 @Parcelize
 private class UseCustomFont(
@@ -312,42 +330,56 @@ private class UseCustomFont(
   override val title: Int = string.idepref_customFont_title,
   override val summary: Int? = string.idepref_customFont_summary,
   override val icon: Int? = drawable.ic_custom_font,
-) : SwitchPreference(setValue = EditorPreferences::useCustomFont::set,
-  getValue = EditorPreferences::useCustomFont::get)
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::useCustomFont::set,
+    getValue = EditorPreferences::useCustomFont::get,
+  )
 
 @Parcelize
 private class DeleteEmptyLines(
   override val key: String = DELETE_EMPTY_LINES,
   override val title: Int = R.string.idepref_deleteEmptyLines_title,
   override val summary: Int? = R.string.idepref_deleteEmptyLines_summary,
-  override val icon: Int? = drawable.ic_backspace
-) : SwitchPreference(setValue = EditorPreferences::deleteEmptyLines::set,
-  getValue = EditorPreferences::deleteEmptyLines::get)
+  override val icon: Int? = drawable.ic_backspace,
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::deleteEmptyLines::set,
+    getValue = EditorPreferences::deleteEmptyLines::get,
+  )
 
 @Parcelize
 private class DeleteTabs(
   override val key: String = DELETE_TABS_ON_BACKSPACE,
   override val title: Int = R.string.idepref_deleteTabs_title,
   override val summary: Int? = R.string.idepref_deleteTabs_summary,
-  override val icon: Int? = drawable.ic_backspace
+  override val icon: Int? = drawable.ic_backspace,
 ) :
-  SwitchPreference(setValue = EditorPreferences::deleteTabsOnBackspace::set,
-    getValue = EditorPreferences::deleteTabsOnBackspace::get)
+  SwitchPreference(
+    setValue = EditorPreferences::deleteTabsOnBackspace::set,
+    getValue = EditorPreferences::deleteTabsOnBackspace::get,
+  )
 
 @Parcelize
 private class StickyScrollEnabled(
   override val key: String = STICKY_SCROLL_ENABLED,
   override val title: Int = R.string.idepref_editor_stickScroll_title,
   override val summary: Int? = R.string.idepref_editor_stickyScroll_summary,
-  override val icon: Int? = drawable.ic_sticky_scroll
-) : SwitchPreference(setValue = EditorPreferences::stickyScrollEnabled::set,
-  getValue = EditorPreferences::stickyScrollEnabled::get)
+  override val icon: Int? = drawable.ic_sticky_scroll,
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::stickyScrollEnabled::set,
+    getValue = EditorPreferences::stickyScrollEnabled::get,
+  )
 
 @Parcelize
 private class PinLineNumbersEnabled(
   override val key: String = PIN_LINE_NUMBERS,
   override val title: Int = R.string.idepref_editor_pinLineNumbers_title,
   override val summary: Int? = R.string.idepref_editor_pinLineNumbers_summary,
-  override val icon: Int? = drawable.ic_pin
-) : SwitchPreference(setValue = EditorPreferences::pinLineNumbers::set,
-  getValue = EditorPreferences::pinLineNumbers::get)
+  override val icon: Int? = drawable.ic_pin,
+) :
+  SwitchPreference(
+    setValue = EditorPreferences::pinLineNumbers::set,
+    getValue = EditorPreferences::pinLineNumbers::get,
+  )

@@ -25,30 +25,24 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
-/**
- * Generates the Gradle init script for AndroidIDE.
- */
+/** Generates the Gradle init script for AndroidIDE. */
 abstract class GenerateInitScriptTask : DefaultTask() {
 
-  @get:Input
-  abstract val downloadVersion: Property<String>
+  @get:Input abstract val downloadVersion: Property<String>
 
-  @get:Input
-  abstract val mavenGroupId: Property<String>
+  @get:Input abstract val mavenGroupId: Property<String>
 
-  @get:OutputDirectory
-  abstract val outputDir: DirectoryProperty
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
   @TaskAction
   fun generate() {
 
-    val outFile = this.outputDir.file("data/common/androidide.init.gradle")
-      .also {
+    val outFile =
+      this.outputDir.file("data/common/androidide.init.gradle").also {
         it.get().asFile.parentFile.mkdirs()
       }
 
     outFile.get().asFile.bufferedWriter().use {
-
       it.write(
         """
       initscript {
@@ -57,12 +51,12 @@ abstract class GenerateInitScriptTask : DefaultTask() {
               // Always specify the snapshots repository first
               maven {
                   // Add snapshots repository for AndroidIDE CI builds
-                  url "${VersionUtils.SONATYPE_SNAPSHOTS_REPO}"
+                  url "${VersionUtils.CENTRAL_PORTAL_SNAPSHOTS_REPO}"
               }
               
               maven {
                   // Add public repository for AndroidIDE release builds
-                  url "${VersionUtils.SONATYPE_PUBLIC_REPO}"
+                  url "${VersionUtils.MAVEN_CENTRAL_REPO}"
               }
               
               mavenCentral()
@@ -82,5 +76,4 @@ abstract class GenerateInitScriptTask : DefaultTask() {
       )
     }
   }
-
 }

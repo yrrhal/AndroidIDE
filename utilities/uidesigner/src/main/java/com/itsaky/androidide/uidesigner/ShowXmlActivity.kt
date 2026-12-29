@@ -26,6 +26,7 @@ import com.itsaky.androidide.editor.language.treesitter.XMLLanguage
 import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
 import com.itsaky.androidide.editor.ui.IDEEditor
 import com.itsaky.androidide.preferences.internal.EditorPreferences
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.uidesigner.databinding.ActivityShowXmlBinding
 import com.itsaky.androidide.utils.flashInfo
@@ -72,7 +73,7 @@ class ShowXmlActivity : BaseIDEActivity() {
       IDEColorSchemeProvider.readSchemeAsync(
         context = this,
         coroutineScope = activityScope,
-        type = XMLLanguage.TS_TYPE
+        type = XMLLanguage.TS_TYPE,
       ) {
         if (it == null) {
           log.error("Unable to load color sheme")

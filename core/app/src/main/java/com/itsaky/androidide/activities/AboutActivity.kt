@@ -31,7 +31,6 @@ import androidx.core.view.updatePaddingRelative
 import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.BuildConfig
-import com.itsaky.androidide.R
 import com.itsaky.androidide.adapters.SimpleIconTitleDescriptionAdapter
 import com.itsaky.androidide.app.BaseApplication
 import com.itsaky.androidide.app.EdgeToEdgeIDEActivity
@@ -40,6 +39,7 @@ import com.itsaky.androidide.buildinfo.BuildInfo
 import com.itsaky.androidide.databinding.ActivityAboutBinding
 import com.itsaky.androidide.models.IconTitleDescriptionItem
 import com.itsaky.androidide.models.SimpleIconTitleDescriptionItem
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.BuildInfoUtils
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.utils.resolveAttr
@@ -48,9 +48,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
 
   private var _binding: ActivityAboutBinding? = null
   private val binding: ActivityAboutBinding
-    get() = checkNotNull(_binding) {
-      "Activity has been destroyed"
-    }
+    get() = checkNotNull(_binding) { "Activity has been destroyed" }
 
   override fun bindLayout(): View {
     _binding = ActivityAboutBinding.inflate(layoutInflater)
@@ -72,7 +70,6 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
     super.onCreate(savedInstanceState)
 
     binding.apply {
-
       setSupportActionBar(toolbar)
       supportActionBar!!.setDisplayHomeAsUpEnabled(true)
       supportActionBar!!.setTitle(R.string.about)
@@ -107,7 +104,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
         paddingStart + insets.left,
         paddingTop,
         paddingEnd + insets.right,
-        paddingBottom
+        paddingBottom,
       )
     }
   }
@@ -131,7 +128,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_WEBSITE,
           R.drawable.ic_website,
           R.string.about_option_website,
-          BuildInfo.PROJECT_SITE
+          BuildInfo.PROJECT_SITE,
         )
       )
       add(
@@ -140,7 +137,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_EMAIL,
           R.drawable.ic_email,
           R.string.about_option_email,
-          BaseApplication.EMAIL
+          BaseApplication.EMAIL,
         )
       )
       add(
@@ -149,7 +146,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_TG_GROUP,
           R.drawable.ic_telegram,
           R.string.discussions_on_telegram,
-          BaseApplication.TELEGRAM_GROUP_URL
+          BaseApplication.TELEGRAM_GROUP_URL,
         )
       )
       add(
@@ -158,7 +155,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_TG_CHANNEL,
           R.drawable.ic_telegram,
           R.string.official_tg_channel,
-          BaseApplication.TELEGRAM_CHANNEL_URL
+          BaseApplication.TELEGRAM_CHANNEL_URL,
         )
       )
     }
@@ -172,7 +169,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_CONTRIBUTE,
           R.drawable.ic_code,
           R.string.title_contribute,
-          R.string.summary_contribute
+          R.string.summary_contribute,
         )
       )
       add(
@@ -181,7 +178,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
           ACTION_CONTRIBUTORS,
           R.drawable.ic_heart_outline,
           R.string.title_contributors,
-          R.string.summary_contributors
+          R.string.summary_contributors,
         )
       )
     }
@@ -192,13 +189,13 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
     id: Int,
     @DrawableRes icon: Int,
     @StringRes title: Int,
-    description: CharSequence
+    description: CharSequence,
   ): SimpleIconTitleDescriptionItem {
     return SimpleIconTitleDescriptionItem(
       id,
       ContextCompat.getDrawable(context, icon),
       ContextCompat.getString(context, title),
-      description
+      description,
     )
   }
 
@@ -228,35 +225,31 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
 
   private fun appendBuildType(
     builder: SpannableStringBuilder,
-    @ColorInt
-    colorPositive: Int,
-    @ColorInt
-    colorNegative: Int
+    @ColorInt colorPositive: Int,
+    @ColorInt colorNegative: Int,
   ) {
     @Suppress("KotlinConstantConditions")
-    var color = if (BuildConfig.BUILD_TYPE != "release") {
-      colorNegative
-    } else {
-      colorPositive
-    }
+    var color =
+      if (BuildConfig.BUILD_TYPE != "release") {
+        colorNegative
+      } else {
+        colorPositive
+      }
 
     builder.append("(")
     appendForegroundSpan(builder, BuildConfig.BUILD_TYPE, color)
 
     val isOfficialBuild = BuildInfoUtils.isOfficialBuild(this)
 
-    color = if (isOfficialBuild) {
-      colorPositive
-    } else {
-      colorNegative
-    }
+    color =
+      if (isOfficialBuild) {
+        colorPositive
+      } else {
+        colorNegative
+      }
 
     builder.append("/")
-    appendForegroundSpan(
-      builder,
-      BuildInfoUtils.getBuildType(this).lowercase(),
-      color
-    )
+    appendForegroundSpan(builder, BuildInfoUtils.getBuildType(this).lowercase(), color)
 
     builder.append(")")
   }
@@ -264,12 +257,12 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
   private fun appendForegroundSpan(
     builder: SpannableStringBuilder,
     text: CharSequence,
-    color: Int
+    color: Int,
   ) {
     builder.append(
       text,
       ForegroundColorSpan(color),
-      SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE
+      SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE,
     )
   }
 
@@ -280,7 +273,7 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
 
   class AboutSocialItemsAdapter(
     items: List<IconTitleDescriptionItem>,
-    private val onClickListener: (SimpleIconTitleDescriptionItem) -> Unit
+    private val onClickListener: (SimpleIconTitleDescriptionItem) -> Unit,
   ) : SimpleIconTitleDescriptionAdapter(items) {
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -289,18 +282,22 @@ class AboutActivity : EdgeToEdgeIDEActivity() {
       val item = getItem(position) as SimpleIconTitleDescriptionItem
       val dp8 = SizeUtils.dp2px(8f)
       binding.icon.updatePaddingRelative(dp8, dp8, dp8, dp8)
-      binding.title.setTextAppearance(R.style.TextAppearance_Material3_TitleSmall)
+      binding.title.setTextAppearance(
+        com.google.android.material.R.style.TextAppearance_Material3_TitleSmall
+      )
 
       binding.description.maxLines = 3
-      binding.description.setTextAppearance(R.style.TextAppearance_Material3_BodySmall)
-      binding.description.setTextColor(binding.description.context.resolveAttr(R.attr.colorPrimary))
+      binding.description.setTextAppearance(
+        com.google.android.material.R.style.TextAppearance_Material3_BodySmall
+      )
+      binding.description.setTextColor(
+        binding.description.context.resolveAttr(com.google.android.material.R.attr.colorPrimary)
+      )
 
       binding.root.isClickable = true
       binding.root.isFocusable = true
       binding.root.setBackgroundResource(R.drawable.bg_ripple)
-      binding.root.setOnClickListener {
-        onClickListener(item)
-      }
+      binding.root.setOnClickListener { onClickListener(item) }
     }
   }
 }
