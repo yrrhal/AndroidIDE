@@ -75,6 +75,9 @@ buildscript {
   repositories { mavenCentral() }
   dependencies {
     classpath("com.mooltiverse.oss.nyx:gradle:2.5.2")
+    // Nyx 2.5.2 pulls in bcprov-jdk18on:1.75 on the settings classloader, which shadows
+    // AGP 8.5.0's bcprov-jdk18on:1.77 and causes NoSuchFieldError (xmss_SHAKE128_512ph)
+    // during APK signing/keystore validation.
     classpath("org.bouncycastle:bcprov-jdk18on:1.77")
   }
 }

@@ -23,8 +23,10 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.GitCloneHelper
 import com.itsaky.androidide.utils.RecentProjectsManager
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -242,7 +244,6 @@ class MainFragment : BaseFragment() {
             }
             null
           }
-
         try {
           git?.close()
         } finally {
@@ -310,19 +311,20 @@ class MainFragment : BaseFragment() {
       return
     }
 
-    val rawMessage = error.localizedMessage ?: error.javaClass.simpleName
-    val safeMessage =
+    val context = requireContext()
+    val mapped = UserFacingErrorMapper.map(context, error, ErrorContext.GIT_CLONE)
+    val safeError =
       if (secretToRedact.isNotEmpty()) {
-        rawMessage.replace(secretToRedact, "***")
+        mapped.copy(
+          summary = mapped.summary.replace(secretToRedact, "***"),
+          recoveryHint = mapped.recoveryHint?.replace(secretToRedact, "***"),
+          technicalDetails = mapped.technicalDetails?.replace(secretToRedact, "***"),
+        )
       } else {
-        rawMessage
+        mapped
       }
 
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_failed)
-    builder.setMessage(safeMessage)
-    builder.setPositiveButton(android.R.string.ok, null)
-    builder.show()
+    DialogUtils.newErrorDialog(context = context, error = safeError).show()
   }
 
   class GitCloneProgressMonitor(val progress: LinearProgressIndicator, val message: TextView) :

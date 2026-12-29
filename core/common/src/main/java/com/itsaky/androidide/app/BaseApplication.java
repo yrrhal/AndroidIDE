@@ -17,22 +17,26 @@
 package com.itsaky.androidide.app;
 
 import android.app.Application;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import com.blankj.utilcode.util.ThrowableUtils;
 import com.itsaky.androidide.buildinfo.BuildInfo;
-import com.itsaky.androidide.common.R;
 import com.itsaky.androidide.managers.PreferenceManager;
 import com.itsaky.androidide.managers.ToolsManager;
 import com.itsaky.androidide.utils.Environment;
+import com.itsaky.androidide.utils.ErrorContext;
 import com.itsaky.androidide.utils.FileUtil;
 import com.itsaky.androidide.utils.FlashbarUtilsKt;
 import com.itsaky.androidide.utils.JavaCharacter;
+import com.itsaky.androidide.utils.UserFacingErrorMapper;
 import com.itsaky.androidide.utils.VMUtils;
 import java.io.File;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class BaseApplication extends Application {
+
+  private static final Logger log = LoggerFactory.getLogger(BaseApplication.class);
 
   public static final String NOTIFICATION_GRADLE_BUILD_SERVICE = "17571";
   public static final String NOTIFICATION_DEBUGGER_SERVICE = "17572";
@@ -65,7 +69,8 @@ public class BaseApplication extends Application {
   }
 
   public void writeException(Throwable th) {
-    FileUtil.writeFile(new File(FileUtil.getExternalStorageDir(), "idelog.txt").getAbsolutePath(),
+    FileUtil.writeFile(
+        new File(FileUtil.getExternalStorageDir(), "idelog.txt").getAbsolutePath(),
         ThrowableUtils.getFullStackTrace(th));
   }
 
@@ -126,10 +131,11 @@ public class BaseApplication extends Application {
     } catch (Throwable th) {
       if (pkg != null) {
         openUrl(url);
-      } else if (th instanceof ActivityNotFoundException) {
-        FlashbarUtilsKt.flashError(R.string.msg_app_unavailable_for_intent);
       } else {
-        FlashbarUtilsKt.flashError(th.getMessage());
+        log.error("Failed to open URL: {}", url, th);
+        FlashbarUtilsKt.flashError(
+            UserFacingErrorMapper.map(this, th, ErrorContext.OPEN_EXTERNAL_APP)
+                .formatCompactMessage());
       }
     }
   }
