@@ -146,9 +146,23 @@ subprojects {
 
   project.version = rootProject.version
 
-  plugins.withId("com.android.application") { configureAndroidModule(libs.androidx.libDesugaring) }
-  plugins.withId("com.android.library") { configureAndroidModule(libs.androidx.libDesugaring) }
-  plugins.withId("java-library") { configureJavaModule() }
+  plugins.withId("com.android.application") {
+    configureAndroidModule(
+      libs.androidx.libDesugaring,
+      libs.tests.junit.asProvider(),
+      libs.tests.google.truth,
+    )
+  }
+  plugins.withId("com.android.library") {
+    configureAndroidModule(
+      libs.androidx.libDesugaring,
+      libs.tests.junit.asProvider(),
+      libs.tests.google.truth,
+    )
+  }
+  plugins.withId("java-library") {
+    configureJavaModule(libs.tests.junit.asProvider(), libs.tests.google.truth)
+  }
   plugins.withId("com.vanniktech.maven.publish.base") { configureMavenPublish() }
 
   plugins.withId("com.gradle.plugin-publish") {

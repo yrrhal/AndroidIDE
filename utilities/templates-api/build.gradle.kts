@@ -15,7 +15,6 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 plugins {
@@ -23,11 +22,7 @@ plugins {
   id("org.jetbrains.kotlin.android")
 }
 
-
-
-android {
-  namespace = "${BuildConfig.packageName}.templates"
-}
+android { namespace = "${BuildConfig.packageName}.templates" }
 
 dependencies {
   api(libs.composite.javapoet)
@@ -42,4 +37,7 @@ dependencies {
   api(libs.androidx.annotation)
   api(libs.androidx.appcompat)
   api(libs.google.material)
+
+  testImplementation(libs.tests.robolectric)
+  testImplementation(libs.tests.mockk)
 }

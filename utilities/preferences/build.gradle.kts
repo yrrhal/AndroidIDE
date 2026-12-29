@@ -15,7 +15,6 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 plugins {
@@ -24,11 +23,7 @@ plugins {
   id("kotlin-parcelize")
 }
 
-
-
-android {
-  namespace = "${BuildConfig.packageName}.preferences"
-}
+android { namespace = "${BuildConfig.packageName}.preferences" }
 
 dependencies {
   implementation(projects.core.common)
@@ -39,4 +34,7 @@ dependencies {
   implementation(libs.androidx.annotation)
   implementation(libs.androidx.preference)
   implementation(libs.google.material)
+
+  testImplementation(libs.tests.robolectric)
+  testImplementation(libs.tests.mockk)
 }

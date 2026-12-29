@@ -19,10 +19,15 @@ package com.itsaky.androidide.plugins.conf
 
 import com.itsaky.androidide.build.config.BuildConfig
 import org.gradle.api.Project
+import org.gradle.api.artifacts.MinimalExternalModuleDependency
 import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.provider.Provider
 import org.gradle.kotlin.dsl.configure
 
-fun Project.configureJavaModule() {
+fun Project.configureJavaModule(
+  junitDep: Provider<MinimalExternalModuleDependency>,
+  truthDep: Provider<MinimalExternalModuleDependency>,
+) {
   assert(plugins.hasPlugin("java-library")) {
     "${javaClass.simpleName} can only be applied to Java library projects."
   }
@@ -31,4 +36,7 @@ fun Project.configureJavaModule() {
     sourceCompatibility = BuildConfig.javaVersion
     targetCompatibility = BuildConfig.javaVersion
   }
+
+  dependencies.add("testImplementation", junitDep)
+  dependencies.add("testImplementation", truthDep)
 }
