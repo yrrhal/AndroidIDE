@@ -28,11 +28,12 @@ import com.itsaky.androidide.tooling.events.configuration.ProjectConfigurationSt
 import com.itsaky.androidide.tooling.events.task.TaskStartEvent
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
-import org.slf4j.LoggerFactory
 import java.lang.ref.WeakReference
+import org.slf4j.LoggerFactory
 
 /**
  * Handles events received from [GradleBuildService] updates [EditorHandlerActivity].
+ *
  * @author Akash Yadav
  */
 class EditorBuildEventListener : GradleBuildService.EventListener {
@@ -47,6 +48,7 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
 
   private val _activity: EditorHandlerActivity?
     get() = activityReference.get()
+
   private val activity: EditorHandlerActivity
     get() = checkNotNull(activityReference.get()) { "Activity reference has been destroyed!" }
 
@@ -64,21 +66,22 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
     checkActivity("prepareBuild") ?: return
 
     val isFirstBuild = GeneralPreferences.isFirstBuild
-    activity
-      .setStatus(
-        activity.getString(if (isFirstBuild) string.preparing_first else string.preparing)
-      )
+    activity.setStatus(
+      activity.getString(if (isFirstBuild) string.preparing_first else string.preparing)
+    )
 
     if (isFirstBuild) {
       activity.showFirstBuildNotice()
     }
 
+    activity.dismissRecoveryFlashbar()
     activity.editorViewModel.isBuildInProgress = true
     activity.content.bottomSheet.clearBuildOutput()
 
     if (buildInfo.tasks.isNotEmpty()) {
       activity.content.bottomSheet.appendBuildOut(
-        activity.getString(R.string.title_run_tasks) + " : " + buildInfo.tasks)
+        activity.getString(R.string.title_run_tasks) + " : " + buildInfo.tasks
+      )
     }
   }
 
@@ -120,6 +123,22 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
     if (line!!.contains("BUILD SUCCESSFUL") || line.contains("BUILD FAILED")) {
       activity.setStatus(line)
     }
+  }
+
+  override fun onServerStartFailed(error: Throwable) {
+    checkActivity("onServerStartFailed") ?: return
+
+    activity.editorViewModel.isBuildInProgress = false
+    activity.editorViewModel.isInitializing = false
+    activity.onToolingServerStartFailed(error)
+  }
+
+  override fun onServerExited(exitCode: Int) {
+    checkActivity("onServerExited") ?: return
+
+    activity.editorViewModel.isBuildInProgress = false
+    activity.editorViewModel.isInitializing = false
+    activity.onToolingServerExited(exitCode)
   }
 
   private fun analyzeCurrentFile() {
