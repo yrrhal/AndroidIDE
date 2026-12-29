@@ -286,8 +286,6 @@
   <string name="msg_installing_apk">APK ইনস্টল করা হচ্ছে...</string>
   <string name="msg_action_open_application">তুমি কি অ্যাপ্লিকেশনটি খুলতে চাও?</string>
   <string name="title_gradle_service_notification_channel">AndroidIDE Gradle build পরিষেবা</string>
-  <string name="msg_hex_color_code">হেক্স কালার কোড</string>
-  <string name="msg_color_picker_pick">বেছে নিন</string>
   <string name="msg_chmod_exec">নির্বাহযোগ্য অনুমতি গুলি  সেট করা হচ্ছে…</string>
   <string name="msg_linking">%1$s কে %2$s এর সাথে সংযুক্ত করা হচ্ছে</string>
   <string name="msg_extracting_hooks">হুক লাইব্রেরি গুলি নেওয়া হচ্ছে…</string>

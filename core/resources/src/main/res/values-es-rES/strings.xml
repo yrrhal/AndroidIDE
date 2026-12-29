@@ -285,8 +285,6 @@
   <string name="msg_installing_apk">Instalando APK...</string>
   <string name="msg_action_open_application">¿Quieres abrir la aplicación?</string>
   <string name="title_gradle_service_notification_channel">Servicio de compilación de Gradle de AndroidIDE</string>
-  <string name="msg_hex_color_code">Código de color HEX</string>
-  <string name="msg_color_picker_pick">Elegir</string>
   <string name="msg_chmod_exec">Configurando permisos ejecutables…</string>
   <string name="msg_linking">Vinculando %1$s a %2$s</string>
   <string name="msg_extracting_hooks">Extrayendo hook libraries...</string>

@@ -285,8 +285,6 @@
   <string name="msg_installing_apk">Instalez APK…</string>
   <string name="msg_action_open_application">Doriți să deschideți aplicația?</string>
   <string name="title_gradle_service_notification_channel">AndroidIDE Gradle build service</string>
-  <string name="msg_hex_color_code">Culoarea Hex</string>
-  <string name="msg_color_picker_pick">Alege</string>
   <string name="msg_chmod_exec">Setarea permisiunilor executabile…</string>
   <string name="msg_linking">Leg %1$s cu %2$s</string>
   <string name="msg_extracting_hooks">Extragerea bibliotecilor de cârlige (hook)…</string>
