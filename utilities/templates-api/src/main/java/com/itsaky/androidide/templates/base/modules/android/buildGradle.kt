@@ -31,15 +31,12 @@ private val AndroidModuleTemplateBuilder.androidPlugin: String
     else "com.android.application"
   }
 
-fun AndroidModuleTemplateBuilder.buildGradleSrc(isComposeModule: Boolean
-): String {
-  return if (data.useKts) buildGradleSrcKts(
-    isComposeModule) else buildGradleSrcGroovy(isComposeModule)
+fun AndroidModuleTemplateBuilder.buildGradleSrc(isComposeModule: Boolean): String {
+  return if (data.useKts) buildGradleSrcKts(isComposeModule)
+  else buildGradleSrcGroovy(isComposeModule)
 }
 
-private fun AndroidModuleTemplateBuilder.buildGradleSrcKts(
-  isComposeModule: Boolean
-): String {
+private fun AndroidModuleTemplateBuilder.buildGradleSrcKts(isComposeModule: Boolean): String {
   return """
 plugins {
     id("$androidPlugin")
@@ -85,9 +82,7 @@ ${dependencies()}
 """
 }
 
-private fun AndroidModuleTemplateBuilder.buildGradleSrcGroovy(
-  isComposeModule: Boolean
-): String {
+private fun AndroidModuleTemplateBuilder.buildGradleSrcGroovy(isComposeModule: Boolean): String {
   return """
 plugins {
     id '$androidPlugin'
@@ -133,8 +128,8 @@ ${dependencies()}
 """
 }
 
-fun composeConfigGroovy(): String
-= """
+fun composeConfigGroovy(): String =
+  """
     composeOptions {
         kotlinCompilerExtensionVersion '$compose_kotlinCompilerExtensionVersion'
     }
@@ -143,10 +138,11 @@ fun composeConfigGroovy(): String
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
         }
     }
-""".trim()
+"""
+    .trim()
 
-fun composeConfigKts(): String
-  = """
+fun composeConfigKts(): String =
+  """
     composeOptions {
         kotlinCompilerExtensionVersion = "$compose_kotlinCompilerExtensionVersion"
     }
@@ -155,7 +151,8 @@ fun composeConfigKts(): String
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-""".trim()
+"""
+    .trim()
 
 private fun ModuleTemplateBuilder.ktJvmTarget(): String {
   if (data.language != Kotlin) {
@@ -168,16 +165,18 @@ private fun ModuleTemplateBuilder.ktJvmTarget(): String {
 private fun ModuleTemplateBuilder.ktJvmTargetKts(): String {
   return """
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    kotlinOptions.jvmTarget = "${data.versions.javaTarget}"
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget("${data.versions.javaTarget}"))
+    }
 }
 """
 }
 
 private fun ModuleTemplateBuilder.ktJvmTargetGroovy(): String {
   return """
-tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
-  kotlinOptions {
-    jvmTarget = "${data.versions.javaTarget}"
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget("${data.versions.javaTarget}"))
   }
 }
 """

@@ -15,34 +15,26 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 plugins {
   id("com.android.library")
   id("kotlin-android")
-  id("kotlin-kapt")
+  alias(libs.plugins.ksp)
 }
 
 android {
   namespace = "${BuildConfig.packageName}.lsp.java"
 
   sourceSets {
-    getByName("androidTest") {
-      assets.srcDirs(rootProject.file("utilities/framework-stubs/libs"))
-    }
+    getByName("androidTest") { assets.srcDirs(rootProject.file("utilities/framework-stubs/libs")) }
   }
 }
 
-kapt {
-  arguments {
-    arg("eventBusIndex", "${BuildConfig.packageName}.events.LspJavaEventsIndex")
-  }
-}
+ksp { arg("eventBusIndex", "${BuildConfig.packageName}.events.LspJavaEventsIndex") }
 
 dependencies {
-  kapt(projects.annotation.processors)
-  kapt(libs.google.auto.service)
+  ksp(projects.annotation.processorsKsp)
 
   api(projects.core.indexingApi)
 
@@ -75,7 +67,7 @@ dependencies {
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.common.kotlin)
-  
+
   testImplementation(projects.testing.commonTest)
   testImplementation(projects.testing.lspTest)
 

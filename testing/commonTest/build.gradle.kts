@@ -15,18 +15,15 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 @Suppress("JavaPluginLanguageLevel")
 plugins {
   id("java-library")
-  id("kotlin-kapt")
   id("org.jetbrains.kotlin.jvm")
+  alias(libs.plugins.ksp)
 }
 
-
-
 dependencies {
-  kapt(libs.google.auto.service)
+  ksp(libs.google.auto.service.ksp)
   api(libs.google.auto.service.annotations)
 
   api(libs.tests.junit)

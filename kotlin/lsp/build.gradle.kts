@@ -20,7 +20,7 @@ import com.itsaky.androidide.build.config.BuildConfig
 plugins {
   id("com.android.library")
   id("kotlin-android")
-  id("kotlin-kapt")
+  alias(libs.plugins.ksp)
 }
 
 android {
@@ -28,24 +28,21 @@ android {
 
   packaging {
     resources {
-      excludes += setOf(
-        "META-INF/versions/9/previous-compilation-data.bin",
-        "META-INF/native-image/**",
-        "META-INF/LICENSE*",
-        "META-INF/NOTICE*"
-      )
+      excludes +=
+        setOf(
+          "META-INF/versions/9/previous-compilation-data.bin",
+          "META-INF/native-image/**",
+          "META-INF/LICENSE*",
+          "META-INF/NOTICE*",
+        )
     }
   }
 }
 
-kapt {
-  arguments {
-    arg("eventBusIndex", "${BuildConfig.packageName}.events.LspKotlinEventsIndex")
-  }
-}
+ksp { arg("eventBusIndex", "${BuildConfig.packageName}.events.LspKotlinEventsIndex") }
 
 dependencies {
-  kapt(projects.annotation.processors)
+  ksp(projects.annotation.processorsKsp)
 
   implementation(libs.androidx.annotation)
   implementation(libs.androidx.core.ktx)

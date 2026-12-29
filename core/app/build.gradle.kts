@@ -25,15 +25,13 @@ plugins {
   id("com.itsaky.androidide.core-app")
   id("com.android.application")
   id("kotlin-android")
-  id("kotlin-kapt")
+  alias(libs.plugins.ksp)
   id("kotlin-parcelize")
   id("androidx.navigation.safeargs.kotlin")
   id("com.itsaky.androidide.desugaring")
 }
 
-apply {
-  plugin(AndroidIDEAssetsPlugin::class.java)
-}
+apply { plugin(AndroidIDEAssetsPlugin::class.java) }
 
 buildscript {
   dependencies {
@@ -50,15 +48,9 @@ android {
     vectorDrawables.useSupportLibrary = true
   }
 
-  androidResources {
-    generateLocaleConfig = true
-  }
+  androidResources { generateLocaleConfig = true }
 
-  buildTypes {
-    release {
-      isShrinkResources = true
-    }
-  }
+  buildTypes { release { isShrinkResources = true } }
 
   lint {
     abortOnError = false
@@ -67,17 +59,11 @@ android {
   }
 }
 
-kapt {
-  arguments {
-    arg("eventBusIndex", "${BuildConfig.packageName}.events.AppEventsIndex")
-  }
-}
+ksp { arg("eventBusIndex", "${BuildConfig.packageName}.events.AppEventsIndex") }
 
 desugaring {
   replacements {
-    includePackage(
-      "org.eclipse.jgit",
-    )
+    includePackage("org.eclipse.jgit")
 
     applyJavaIOReplacements()
   }
@@ -87,9 +73,8 @@ dependencies {
   debugImplementation(libs.common.leakcanary)
 
   // Annotation processors
-  kapt(libs.common.glide.ap)
-  kapt(libs.google.auto.service)
-  kapt(projects.annotation.processors)
+  ksp(libs.google.auto.service.ksp)
+  ksp(projects.annotation.processorsKsp)
 
   implementation(libs.common.editor)
   implementation(libs.common.utilcode)

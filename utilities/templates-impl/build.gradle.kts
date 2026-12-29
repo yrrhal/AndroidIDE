@@ -15,23 +15,18 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 plugins {
   id("com.android.library")
   id("org.jetbrains.kotlin.android")
-  id("kotlin-kapt")
+  alias(libs.plugins.ksp)
 }
 
-
-
-android {
-  namespace = "${BuildConfig.packageName}.templates.impl"
-}
+android { namespace = "${BuildConfig.packageName}.templates.impl" }
 
 dependencies {
-  kapt(libs.google.auto.service)
+  ksp(libs.google.auto.service.ksp)
 
   api(projects.utilities.templatesApi)
 

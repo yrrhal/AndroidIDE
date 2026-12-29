@@ -15,27 +15,22 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import com.itsaky.androidide.build.config.BuildConfig
 
 @Suppress("JavaPluginLanguageLevel")
 plugins {
   id("com.github.johnrengelman.shadow") version "8.1.1"
   id("java-library")
-  id("kotlin-kapt")
   id("org.jetbrains.kotlin.jvm")
+  alias(libs.plugins.ksp)
 }
-
-
 
 tasks.withType<Jar> {
   manifest { attributes("Main-Class" to "${BuildConfig.packageName}.tooling.impl.Main") }
 }
 
 tasks.register("deleteExistingJarFiles") {
-  delete {
-    delete(project.layout.buildDirectory.dir("libs"))
-  }
+  delete { delete(project.layout.buildDirectory.dir("libs")) }
 }
 
 tasks.register("copyJar") {
@@ -56,12 +51,10 @@ project.tasks.getByName("jar") {
   finalizedBy("shadowJar")
 }
 
-project.tasks.getByName("shadowJar") {
-  finalizedBy("copyJar")
-}
+project.tasks.getByName("shadowJar") { finalizedBy("copyJar") }
 
 dependencies {
-  kapt(libs.google.auto.service)
+  ksp(libs.google.auto.service.ksp)
 
   api(projects.tooling.api)
 

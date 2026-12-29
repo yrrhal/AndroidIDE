@@ -15,19 +15,16 @@
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
-import com.itsaky.androidide.build.config.BuildConfig
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
   kotlin("jvm")
-  kotlin("kapt")
+  alias(libs.plugins.ksp)
 }
 
-
-
 dependencies {
-  kapt(libs.google.auto.service)
+  ksp(libs.google.auto.service.ksp)
   implementation(libs.google.auto.service.annotations)
 
   implementation(kotlin("stdlib"))
@@ -37,17 +34,20 @@ dependencies {
   implementation(libs.androidx.annotation)
   implementation(libs.common.javapoet)
   implementation(libs.common.ksp)
+
+  testImplementation(libs.tests.junit)
+  testImplementation(libs.tests.google.truth)
+  testImplementation(libs.tests.mockk)
+  testImplementation(projects.event.eventbus)
 }
 
-sourceSets.main {
-  java.srcDirs("src/main/kotlin")
-}
+sourceSets.main { java.srcDirs("src/main/kotlin") }
 
 java {
   sourceCompatibility = JavaVersion.VERSION_17
   targetCompatibility = JavaVersion.VERSION_17
 }
 
-tasks.withType<KotlinCompile> {
-  kotlinOptions.jvmTarget = "17"
+tasks.withType<KotlinCompile>().configureEach {
+  compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }

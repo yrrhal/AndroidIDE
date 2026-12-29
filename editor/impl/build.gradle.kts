@@ -17,68 +17,57 @@
 
 import com.itsaky.androidide.build.config.BuildConfig
 
-
 plugins {
-    id("com.android.library")
-    id("kotlin-android")
-    id("kotlin-kapt")
-    id("com.google.devtools.ksp") version libs.versions.ksp
+  id("com.android.library")
+  id("kotlin-android")
+  alias(libs.plugins.ksp)
 }
 
+android { namespace = "${BuildConfig.packageName}.editor" }
 
-
-android {
-    namespace = "${BuildConfig.packageName}.editor"
-}
-
-kapt {
-    arguments {
-        arg ("eventBusIndex", "${BuildConfig.packageName}.events.EditorEventsIndex")
-    }
-}
+ksp { arg("eventBusIndex", "${BuildConfig.packageName}.events.EditorEventsIndex") }
 
 dependencies {
-    ksp(projects.annotation.processorsKsp)
-    kapt(projects.annotation.processors)
-    
-    api(libs.androidide.ts)
-    api(libs.androidide.ts.java)
-    api(libs.androidide.ts.json)
-    api(libs.androidide.ts.kotlin)
-    api(libs.androidide.ts.log)
-    api(libs.androidide.ts.xml)
-    api(libs.androidx.collection)
-    api(libs.common.editor)
-    
-    api(projects.editor.api)
-    api(projects.editor.treesitter)
+  ksp(projects.annotation.processorsKsp)
 
-    implementation(libs.androidx.annotation)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.tracing)
-    implementation(libs.androidx.tracing.ktx)
+  api(libs.androidide.ts)
+  api(libs.androidide.ts.java)
+  api(libs.androidide.ts.json)
+  api(libs.androidide.ts.kotlin)
+  api(libs.androidide.ts.log)
+  api(libs.androidide.ts.xml)
+  api(libs.androidx.collection)
+  api(libs.common.editor)
 
-    implementation(libs.common.utilcode)
-    implementation(libs.composite.jdt)
-    
-    implementation(libs.google.material)
+  api(projects.editor.api)
+  api(projects.editor.treesitter)
 
-    implementation(projects.annotation.annotations)
-    implementation(projects.core.actions)
-    implementation(projects.core.common)
-    implementation(projects.core.lspApi)
-    implementation(projects.core.resources)
-    implementation(projects.editor.lexers)
-    implementation(projects.event.eventbusAndroid)
-    implementation(projects.event.eventbusEvents)
-    implementation(projects.java.lsp)
-    implementation(projects.kotlin.lsp)
-    implementation(projects.utilities.shared)
-    implementation(projects.xml.lsp)
+  implementation(libs.androidx.annotation)
+  implementation(libs.androidx.appcompat)
+  implementation(libs.androidx.constraintlayout)
+  implementation(libs.androidx.tracing)
+  implementation(libs.androidx.tracing.ktx)
 
-    testImplementation(libs.tests.junit)
-    testImplementation(libs.tests.google.truth)
-    testImplementation(libs.tests.mockk)
-    testImplementation(libs.tests.robolectric)
+  implementation(libs.common.utilcode)
+  implementation(libs.composite.jdt)
+
+  implementation(libs.google.material)
+
+  implementation(projects.annotation.annotations)
+  implementation(projects.core.actions)
+  implementation(projects.core.common)
+  implementation(projects.core.lspApi)
+  implementation(projects.core.resources)
+  implementation(projects.editor.lexers)
+  implementation(projects.event.eventbusAndroid)
+  implementation(projects.event.eventbusEvents)
+  implementation(projects.java.lsp)
+  implementation(projects.kotlin.lsp)
+  implementation(projects.utilities.shared)
+  implementation(projects.xml.lsp)
+
+  testImplementation(libs.tests.junit)
+  testImplementation(libs.tests.google.truth)
+  testImplementation(libs.tests.mockk)
+  testImplementation(libs.tests.robolectric)
 }

@@ -17,30 +17,20 @@
 
 import com.itsaky.androidide.build.config.BuildConfig
 
-
 plugins {
   id("com.android.library")
   id("kotlin-android")
   id("kotlin-parcelize")
-  id("kotlin-kapt")
+  alias(libs.plugins.ksp)
 }
 
+android { namespace = "${BuildConfig.packageName}.projects" }
 
-
-android {
-  namespace = "${BuildConfig.packageName}.projects"
-}
-
-kapt {
-  arguments {
-    arg("eventBusIndex", "${BuildConfig.packageName}.events.ProjectsApiEventsIndex")
-  }
-}
+ksp { arg("eventBusIndex", "${BuildConfig.packageName}.events.ProjectsApiEventsIndex") }
 
 dependencies {
-
-  kapt(projects.annotation.processors)
-  kapt(libs.google.auto.service)
+  ksp(projects.annotation.processorsKsp)
+  ksp(libs.google.auto.service.ksp)
 
   api(projects.event.eventbus)
   api(projects.event.eventbusEvents)
