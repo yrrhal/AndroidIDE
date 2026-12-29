@@ -16,10 +16,8 @@
  */
 package com.itsaky.androidide.editor.adapters
 
-import android.content.res.Resources
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +36,7 @@ import com.itsaky.androidide.lsp.models.CompletionItemKind.METHOD
 import com.itsaky.androidide.lsp.models.MemberCompletionData
 import com.itsaky.androidide.lsp.models.MethodCompletionData
 import com.itsaky.androidide.preferences.internal.EditorPreferences
+import com.itsaky.androidide.resources.R.dimen.min_touch_target_size
 import com.itsaky.androidide.resources.R.string.msg_api_info_deprecated
 import com.itsaky.androidide.resources.R.string.msg_api_info_removed
 import com.itsaky.androidide.resources.R.string.msg_api_info_since
@@ -56,12 +55,7 @@ import com.itsaky.androidide.lsp.models.CompletionItem as LspCompletionItem
 class CompletionListAdapter : EditorCompletionAdapter() {
 
   override fun getItemHeight(): Int {
-    return TypedValue.applyDimension(
-      TypedValue.COMPLEX_UNIT_DIP,
-      40f,
-      Resources.getSystem().displayMetrics
-    )
-      .toInt()
+    return context.resources.getDimensionPixelSize(min_touch_target_size)
   }
 
   override fun getView(
