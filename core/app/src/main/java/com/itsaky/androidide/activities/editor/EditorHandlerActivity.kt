@@ -44,6 +44,8 @@ import com.itsaky.androidide.editor.language.treesitter.XMLLanguage
 import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
 import com.itsaky.androidide.editor.ui.IDEEditor
 import com.itsaky.androidide.eventbus.events.editor.DocumentChangeEvent
+import com.itsaky.androidide.eventbus.events.file.FileCreationEvent
+import com.itsaky.androidide.eventbus.events.file.FileDeletionEvent
 import com.itsaky.androidide.eventbus.events.file.FileRenameEvent
 import com.itsaky.androidide.interfaces.IEditorHandler
 import com.itsaky.androidide.models.FileExtension
@@ -51,11 +53,14 @@ import com.itsaky.androidide.models.OpenedFile
 import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.models.SaveResult
+import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
 import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.ui.CodeEditorView
+import com.itsaky.androidide.ui.QuickOpenDialog
 import com.itsaky.androidide.utils.DialogUtils.newYesNoDialog
 import com.itsaky.androidide.utils.IntentUtils.openImage
+import com.itsaky.androidide.utils.ProjectFileIndex
 import com.itsaky.androidide.utils.UniqueNameBuilder
 import com.itsaky.androidide.utils.flashSuccess
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +87,34 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
   override fun doCloseAll(runAfter: () -> Unit) {
     closeAll(runAfter)
+  }
+
+  override fun doShowQuickOpenDialog() {
+    showQuickOpenDialog()
+  }
+
+  fun showQuickOpenDialog() {
+    val projectDir = try {
+      IProjectManager.getInstance().projectDir
+    } catch (_: Throwable) {
+      null
+    } ?: return
+
+    if (!projectDir.exists() || !projectDir.isDirectory) {
+      return
+    }
+
+    val openedFilePaths = editorViewModel.getOpenedFiles().mapTo(HashSet()) { it.absolutePath }
+    val recentFilePaths = editorViewModel.getRecentFiles()
+
+    QuickOpenDialog.show(
+      activity = this,
+      projectDir = projectDir,
+      fileCache = editorViewModel.projectFileCache,
+      openedFiles = openedFilePaths,
+      recentFiles = recentFilePaths,
+      onFileSelected = { file -> openFile(file) },
+    )
   }
 
   override fun provideCurrentEditor(): CodeEditorView? {
@@ -188,11 +221,45 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   private fun onReadOpenedFilesCache(cache: OpenedFilesCache?) {
-    cache ?: return
+    if (cache == null) {
+      openStartupEntryFileIfNeeded()
+      return
+    }
     cache.allFiles.forEach { file ->
       openFile(File(file.filePath), file.selection)
     }
     openFile(File(cache.selectedFile))
+  }
+
+  private fun openStartupEntryFileIfNeeded() {
+    if (editorViewModel.getOpenedFileCount() > 0) {
+      return
+    }
+
+    val projectDir = try {
+      IProjectManager.getInstance().projectDir
+    } catch (_: Throwable) {
+      null
+    } ?: return
+
+    if (!projectDir.exists() || !projectDir.isDirectory) {
+      return
+    }
+
+    val projectDirPath = projectDir.absolutePath
+    if (!editorViewModel.shouldAttemptEntryFileOpen(projectDirPath)) {
+      return
+    }
+    editorViewModel.markEntryFileOpenAttempted(projectDirPath)
+
+    editorActivityScope.launch(Dispatchers.IO) {
+      val entryFile = ProjectFileIndex.findEntryFile(projectDir) ?: return@launch
+      withContext(Dispatchers.Main) {
+        if (!isFinishing && !isDestroyed && !isDestroying && editorViewModel.getOpenedFileCount() == 0) {
+          openFile(entryFile)
+        }
+      }
+    }
   }
 
   override fun onPrepareOptionsMenu(menu: Menu): Boolean {
@@ -299,6 +366,10 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     val tab = content.tabs.getTabAt(index)
     if (tab != null && index >= 0 && !tab.isSelected) {
       tab.select()
+    }
+
+    if (index >= 0) {
+      editorViewModel.recordRecentFile(file)
     }
 
     editorViewModel.startDrawerOpened = false
@@ -634,8 +705,23 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     builder.show()
   }
 
+  @Suppress("UNUSED_PARAMETER")
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  fun onFileCreated(event: FileCreationEvent) {
+    editorViewModel.projectFileCache.invalidate()
+  }
+
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  fun onFileDeleted(event: FileDeletionEvent) {
+    editorViewModel.projectFileCache.invalidate()
+    editorViewModel.onFileDeletedInRecents(event.file)
+  }
+
   @Subscribe(threadMode = ThreadMode.MAIN)
   fun onFileRenamed(event: FileRenameEvent) {
+    editorViewModel.projectFileCache.invalidate()
+    editorViewModel.onFileRenamedInRecents(event.file, event.newFile)
+
     val index = findIndexOfEditorByFile(event.file)
     if (index < 0 || index >= content.tabs.tabCount) {
       return

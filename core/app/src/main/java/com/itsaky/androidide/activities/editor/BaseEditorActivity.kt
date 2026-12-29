@@ -460,7 +460,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     memoryUsageWatcher.startWatching()
 
     try {
-      getFileTreeFragment()?.listProjectFiles()
+      getFileTreeFragment()?.refreshIfDirty()
     } catch (th: Throwable) {
       log.error("Failed to update files list", th)
       flashError(string.msg_failed_list_files)
@@ -500,6 +500,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     editorView.onEditorSelected()
 
     editorViewModel.setCurrentFile(position, editorView.file)
+    editorViewModel.recordRecentFile(editorView.file)
     refreshSymbolInput(editorView)
     invalidateOptionsMenu()
   }
@@ -697,8 +698,15 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     }
   }
 
+  protected open fun doShowQuickOpenDialog() {}
+
   private fun setupNoEditorView() {
     content.noEditorSummary.movementMethod = LinkMovementMethod()
+    val quickOpenSpan: ClickableSpan = object : ClickableSpan() {
+      override fun onClick(widget: View) {
+        doShowQuickOpenDialog()
+      }
+    }
     val filesSpan: ClickableSpan = object : ClickableSpan() {
       override fun onClick(widget: View) {
         binding.root.openDrawer(GravityCompat.START)
@@ -710,6 +718,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
       }
     }
     val sb = SpannableStringBuilder()
+    appendClickableSpan(sb, string.msg_quick_open_files, quickOpenSpan)
     appendClickableSpan(sb, string.msg_drawer_for_files, filesSpan)
     appendClickableSpan(sb, string.msg_swipe_for_output, bottomSheetSpan)
     content.noEditorSummary.text = sb
