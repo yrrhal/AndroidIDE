@@ -20,15 +20,18 @@ package com.itsaky.androidide.activities.editor
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CheckBox
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import com.blankj.utilcode.util.SizeUtils
 import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.R
 import com.itsaky.androidide.R.string
+import com.itsaky.androidide.adapters.SearchListAdapter
 import com.itsaky.androidide.databinding.LayoutSearchProjectBinding
 import com.itsaky.androidide.flashbar.Flashbar
 import com.itsaky.androidide.fragments.sheets.ProgressSheet
@@ -38,6 +41,7 @@ import com.itsaky.androidide.handlers.LspHandler.destroyLanguageServers
 import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.lsp.IDELanguageClientImpl
 import com.itsaky.androidide.lsp.java.utils.CancelChecker
+import com.itsaky.androidide.models.SearchResult
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.projects.GradleProject
 import com.itsaky.androidide.projects.builder.BuildService
@@ -56,10 +60,13 @@ import com.itsaky.androidide.tooling.api.messages.result.TaskExecutionResult.Fai
 import com.itsaky.androidide.tooling.api.messages.result.TaskExecutionResult.Failure.PROJECT_NOT_FOUND
 import com.itsaky.androidide.tooling.api.models.BuildVariantInfo
 import com.itsaky.androidide.tooling.api.models.mapToSelectedVariants
+import com.itsaky.androidide.ui.CodeEditorView
 import com.itsaky.androidide.utils.DURATION_INDEFINITE
 import com.itsaky.androidide.utils.DialogUtils.newMaterialDialogBuilder
+import com.itsaky.androidide.utils.ProjectReplaceEngine
 import com.itsaky.androidide.utils.RecursiveFileSearcher
 import com.itsaky.androidide.utils.flashError
+import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.utils.flashbarBuilder
 import com.itsaky.androidide.utils.resolveAttr
 import com.itsaky.androidide.utils.showOnUiThread
@@ -67,9 +74,11 @@ import com.itsaky.androidide.utils.withIcon
 import com.itsaky.androidide.viewmodel.BuildVariantsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 import java.util.stream.Collectors
 
 /** @author Akash Yadav */
@@ -552,36 +561,60 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     }
   }
 
+  protected open fun getOpenEditorForFile(file: File): CodeEditorView? = null
+
+  protected open fun getOpenFileContentsSnapshot(): Map<File, String> = emptyMap()
+
+  open fun showFindInProjectDialog(replaceMode: Boolean = false): Boolean {
+    val dialog = createFindInProjectDialog(replaceMode) ?: return false
+    dialog.show()
+    return true
+  }
+
   protected open fun createFindInProjectDialog(): AlertDialog? {
+    return createFindInProjectDialog(replaceMode = false)
+  }
+
+  protected open fun createFindInProjectDialog(replaceMode: Boolean): AlertDialog? {
     val manager = ProjectManagerImpl.getInstance()
-    if (manager.getWorkspace() == null) {
-      log.warn("No root project model found. Is the project initialized?")
+    val projectDir = runCatching { manager.projectDir }.getOrNull()
+    if (projectDir == null || !projectDir.exists() || !projectDir.isDirectory) {
+      log.warn("No project directory found. Is a project open?")
       flashError(getString(string.msg_project_not_initialized))
       return null
     }
 
     val moduleDirs =
       try {
-        manager.getWorkspace()!!.getSubProjects().stream().map(GradleProject::projectDir)
-          .collect(Collectors.toList())
+        manager.getWorkspace()?.getSubProjects()?.stream()
+          ?.map(GradleProject::projectDir)
+          ?.filter { it.exists() && it.isDirectory }
+          ?.collect(Collectors.toList())
+          ?: emptyList()
       } catch (e: Throwable) {
-        flashError(getString(string.msg_no_modules))
+        log.warn("Unable to read synced modules; falling back to project root only", e)
         emptyList()
       }
 
-    return createFindInProjectDialog(moduleDirs)
+    return createFindInProjectDialog(projectDir, moduleDirs, replaceMode)
   }
 
   protected open fun createFindInProjectDialog(moduleDirs: List<File>): AlertDialog? {
-    val srcDirs = mutableListOf<File>()
+    val projectDir = runCatching { ProjectManagerImpl.getInstance().projectDir }.getOrNull()
+    return createFindInProjectDialog(projectDir, moduleDirs, replaceMode = false)
+  }
+
+  protected open fun createFindInProjectDialog(
+    projectDir: File?,
+    moduleDirs: List<File>,
+    replaceMode: Boolean
+  ): AlertDialog? {
+    val validModuleDirs = mutableListOf<File>()
     val binding = LayoutSearchProjectBinding.inflate(layoutInflater)
     binding.modulesContainer.removeAllViews()
 
-    for (i in moduleDirs.indices) {
-      val module = moduleDirs[i]
-      val src = File(module, "src")
-
-      if (!module.exists() || !module.isDirectory || !src.exists() || !src.isDirectory) {
+    for (module in moduleDirs) {
+      if (!module.exists() || !module.isDirectory) {
         continue
       }
 
@@ -592,65 +625,243 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       val params = MarginLayoutParams(-2, -2)
       params.bottomMargin = SizeUtils.dp2px(4f)
       binding.modulesContainer.addView(check, params)
-      srcDirs.add(src)
+      validModuleDirs.add(module)
+    }
+
+    // Default to full project root; expose optional synced-module root selection when available
+    binding.scopeProjectRoot.isChecked = true
+    if (validModuleDirs.isNotEmpty()) {
+      binding.scopeModules.visibility = View.VISIBLE
+      binding.scopeGroup.setOnCheckedChangeListener { _, checkedId ->
+        binding.modulesContainer.visibility =
+          if (checkedId == binding.scopeModules.id) View.VISIBLE else View.GONE
+      }
+    } else {
+      binding.scopeModules.visibility = View.GONE
+      binding.modulesContainer.visibility = View.GONE
+    }
+
+    binding.replaceMode.isChecked = replaceMode
+    binding.replaceInput.visibility = if (replaceMode) View.VISIBLE else View.GONE
+
+    binding.input.editText?.doAfterTextChanged {
+      binding.input.error = null
+    }
+    binding.replaceInput.editText?.doAfterTextChanged {
+      binding.replaceInput.error = null
+    }
+    binding.useRegex.setOnCheckedChangeListener { _, _ ->
+      binding.input.error = null
+      binding.replaceInput.error = null
     }
 
     val builder = newMaterialDialogBuilder(this)
-    builder.setTitle(string.menu_find_project)
+    builder.setTitle(if (replaceMode) string.menu_replace_project else string.menu_find_project)
     builder.setView(binding.root)
     builder.setCancelable(false)
-    builder.setPositiveButton(string.menu_find) { dialog, _ ->
-      val text = binding.input.editText!!.text.toString().trim()
-      if (text.isEmpty()) {
-        flashError(string.msg_empty_search_query)
-        return@setPositiveButton
-      }
+    builder.setPositiveButton(if (replaceMode) string.action_preview_replace else string.menu_find, null)
+    builder.setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.dismiss() }
 
-      val searchDirs = mutableListOf<File>()
-      for (i in 0 until binding.modulesContainer.childCount) {
-        val check = binding.modulesContainer.getChildAt(i) as CheckBox
-        if (check.isChecked) {
-          searchDirs.add(srcDirs[i])
+    val dialog = builder.create()
+
+    binding.replaceMode.setOnCheckedChangeListener { _, isChecked ->
+      binding.replaceInput.visibility = if (isChecked) View.VISIBLE else View.GONE
+      dialog.setTitle(if (isChecked) string.menu_replace_project else string.menu_find_project)
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setText(
+        if (isChecked) string.action_preview_replace else string.menu_find
+      )
+    }
+
+    dialog.setOnShowListener {
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val text = binding.input.editText?.text?.toString().orEmpty()
+        if (text.isEmpty()) {
+          binding.input.error = getString(string.msg_empty_search_query)
+          return@setOnClickListener
         }
-      }
 
-      val extensions = binding.filter.editText!!.text.toString().trim()
-      val extensionList = mutableListOf<String>()
-      if (extensions.isNotEmpty()) {
-        if (extensions.contains("|")) {
-          for (str in
-          extensions
-            .split(Pattern.quote("|").toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()) {
-            if (str.trim().isEmpty()) {
-              continue
-            }
-            extensionList.add(str)
-          }
+        val matchCase = binding.matchCase.isChecked
+        val useRegex = binding.useRegex.isChecked
+        val isReplace = binding.replaceMode.isChecked
+        val replacementText = if (isReplace) {
+          binding.replaceInput.editText?.text?.toString().orEmpty()
         } else {
-          extensionList.add(extensions)
+          null
         }
-      }
 
-      if (searchDirs.isEmpty()) {
-        flashError(string.msg_select_search_modules)
-      } else {
+        try {
+          RecursiveFileSearcher.compilePattern(text, matchCase, useRegex)
+        } catch (e: PatternSyntaxException) {
+          val desc = e.description ?: e.message ?: ""
+          binding.input.error = getString(string.msg_invalid_regex, desc)
+          return@setOnClickListener
+        }
+
+        val searchDirs = mutableListOf<File>()
+        if (binding.scopeModules.isChecked && validModuleDirs.isNotEmpty()) {
+          for (i in 0 until binding.modulesContainer.childCount) {
+            val check = binding.modulesContainer.getChildAt(i) as CheckBox
+            if (check.isChecked) {
+              searchDirs.add(validModuleDirs[i])
+            }
+          }
+          if (searchDirs.isEmpty()) {
+            flashError(string.msg_select_search_modules)
+            return@setOnClickListener
+          }
+        } else if (projectDir != null && projectDir.exists() && projectDir.isDirectory) {
+          searchDirs.add(projectDir)
+        } else {
+          searchDirs.addAll(validModuleDirs)
+        }
+
+        if (searchDirs.isEmpty()) {
+          flashError(string.msg_select_search_modules)
+          return@setOnClickListener
+        }
+
+        val extensions = binding.filter.editText?.text?.toString()?.trim().orEmpty()
+        val extensionList = mutableListOf<String>()
+        if (extensions.isNotEmpty()) {
+          if (extensions.contains("|")) {
+            for (str in
+              extensions
+                .split(Pattern.quote("|").toRegex())
+                .dropLastWhile { it.isEmpty() }
+                .toTypedArray()) {
+              val trimmed = str.trim()
+              if (trimmed.isEmpty()) {
+                continue
+              }
+              extensionList.add(trimmed)
+            }
+          } else {
+            extensionList.add(extensions)
+          }
+        }
+
+        val openFileContents = getOpenFileContentsSnapshot()
+        val options = RecursiveFileSearcher.SearchOptions(
+          matchCase,
+          useRegex,
+          RecursiveFileSearcher.DEFAULT_EXCLUDED_DIRS,
+          true,
+          openFileContents,
+          replacementText
+        )
+
         dialog.dismiss()
 
         getProgressSheet(string.msg_searching_project)?.apply {
           show(supportFragmentManager, "search_in_project_progress")
         }
 
-        RecursiveFileSearcher.searchRecursiveAsync(text, extensionList, searchDirs) { results ->
-          handleSearchResults(results)
-        }
+        RecursiveFileSearcher.searchRecursiveAsync(
+          text,
+          extensionList,
+          searchDirs,
+          options,
+          { results ->
+            if (isReplace) {
+              handleReplacePreviewResults(results)
+            } else {
+              handleSearchResults(results)
+            }
+          },
+          { error ->
+            doDismissSearchProgress()
+            val message = when (error) {
+              is PatternSyntaxException ->
+                getString(string.msg_invalid_regex, error.description ?: error.message ?: "")
+              is IllegalArgumentException, is IndexOutOfBoundsException ->
+                getString(string.msg_invalid_replacement, error.message ?: "")
+              else -> error.message ?: error.javaClass.simpleName
+            }
+            flashError(message)
+          }
+        )
       }
     }
 
-    builder.setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.dismiss() }
-    mFindInProjectDialog = builder.create()
+    mFindInProjectDialog = dialog
     return mFindInProjectDialog
+  }
+
+  protected open fun handleReplacePreviewResults(map: Map<File, List<SearchResult>>?) {
+    val results = map ?: emptyMap()
+    val adapter = SearchListAdapter(
+      results = results,
+      onFileClick = { file ->
+        doOpenFile(file, null)
+        hideBottomSheet()
+      },
+      onMatchClick = { match ->
+        doOpenFile(match.file, match)
+        hideBottomSheet()
+      },
+      isReplaceMode = true,
+      onSelectionChanged = { selectedMatches, selectedFiles ->
+        updateSearchReplaceSelectionSummary(selectedMatches, selectedFiles)
+      }
+    )
+
+    setSearchResultAdapter(adapter)
+    configureSearchReplaceBar(
+      enabled = results.isNotEmpty(),
+      selectedMatches = adapter.getSelectedMatchCount(),
+      selectedFiles = adapter.getSelectedFileCount(),
+      onReplaceSelected = { executeProjectReplace(adapter.getSelectedResults()) },
+      onReplaceAll = { executeProjectReplace(adapter.getAllResults()) }
+    )
+
+    showSearchResults()
+    doDismissSearchProgress()
+  }
+
+  private fun executeProjectReplace(targets: Map<File, List<SearchResult>>) {
+    if (targets.isEmpty()) {
+      flashError(string.msg_no_matches_selected)
+      return
+    }
+
+    getProgressSheet(string.msg_replacing_in_project)?.apply {
+      show(supportFragmentManager, "replace_in_project_progress")
+    }
+
+    editorActivityScope.launch {
+      val summary = ProjectReplaceEngine.executeReplace(
+        selectedMatches = targets,
+        openBufferProvider = { file ->
+          getOpenEditorForFile(file)?.let { ProjectReplaceEngine.CodeEditorBufferAdapter(it) }
+        }
+      )
+
+      withContext(Dispatchers.Main) {
+        doDismissSearchProgress()
+        configureSearchReplaceBar(enabled = false)
+        setSearchResultAdapter(
+          SearchListAdapter(emptyMap(), {}, {})
+        )
+
+        val summaryMessage = if (summary.totalSkippedFiles > 0) {
+          getString(
+            string.msg_replace_completed_with_skipped,
+            summary.replacedMatches,
+            summary.updatedFiles,
+            summary.totalSkippedFiles,
+            summary.skippedBinaryFiles,
+            summary.skippedReadOnlyFiles
+          )
+        } else {
+          getString(
+            string.msg_replace_completed,
+            summary.replacedMatches,
+            summary.updatedFiles
+          )
+        }
+        flashSuccess(summaryMessage)
+      }
+    }
   }
 
   private fun initialSetup() {

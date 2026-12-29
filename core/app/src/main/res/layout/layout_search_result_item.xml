@@ -1,26 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
   android:background="?attr/selectableItemBackground"
   android:clickable="true"
-  android:descendantFocusability="blocksDescendants"
   android:focusable="true"
-  android:gravity="top|start"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
   android:paddingStart="16dp"
   android:paddingTop="8dp"
   android:paddingEnd="16dp"
   android:paddingBottom="8dp"
   tools:ignore="UnusedAttribute">
 
-  <TextView
-    android:id="@+id/text"
+  <CheckBox
+    android:id="@+id/match_checkbox"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="8dp"
+    android:minWidth="0dp"
+    android:minHeight="0dp"
+    android:visibility="gone" />
+
+  <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-    android:textSize="16sp"
-    tools:text="@string/app_name" />
+    android:orientation="vertical">
 
-</RelativeLayout>
+    <TextView
+      android:id="@+id/text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+      android:textSize="16sp"
+      tools:text="@string/app_name" />
+
+    <TextView
+      android:id="@+id/replacement_preview"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+      android:textColor="?attr/colorPrimary"
+      android:visibility="gone"
+      tools:text="→ replacement preview" />
+
+  </LinearLayout>
+
+</LinearLayout>

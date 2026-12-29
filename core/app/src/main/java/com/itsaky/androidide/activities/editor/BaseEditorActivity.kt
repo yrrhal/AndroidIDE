@@ -540,6 +540,26 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     content.bottomSheet.setSearchResultAdapter(adapter)
   }
 
+  open fun configureSearchReplaceBar(
+    enabled: Boolean,
+    selectedMatches: Int = 0,
+    selectedFiles: Int = 0,
+    onReplaceSelected: (() -> Unit)? = null,
+    onReplaceAll: (() -> Unit)? = null
+  ) {
+    content.bottomSheet.configureSearchReplaceBar(
+      enabled = enabled,
+      selectedMatches = selectedMatches,
+      selectedFiles = selectedFiles,
+      onReplaceSelected = onReplaceSelected,
+      onReplaceAll = onReplaceAll
+    )
+  }
+
+  open fun updateSearchReplaceSelectionSummary(selectedMatches: Int, selectedFiles: Int) {
+    content.bottomSheet.updateSearchReplaceSelectionSummary(selectedMatches, selectedFiles)
+  }
+
   open fun setDiagnosticsAdapter(adapter: DiagnosticsAdapter) {
     content.bottomSheet.setDiagnosticsAdapter(adapter)
   }

@@ -297,6 +297,33 @@ constructor(
     runOnUiThread { pagerAdapter.searchResultFragment?.setAdapter(adapter) }
   }
 
+  fun configureSearchReplaceBar(
+    enabled: Boolean,
+    selectedMatches: Int = 0,
+    selectedFiles: Int = 0,
+    onReplaceSelected: (() -> Unit)? = null,
+    onReplaceAll: (() -> Unit)? = null
+  ) {
+    runOnUiThread {
+      pagerAdapter.searchResultFragment?.configureReplaceMode(
+        enabled = enabled,
+        selectedMatches = selectedMatches,
+        selectedFiles = selectedFiles,
+        onReplaceSelected = onReplaceSelected,
+        onReplaceAll = onReplaceAll
+      )
+    }
+  }
+
+  fun updateSearchReplaceSelectionSummary(selectedMatches: Int, selectedFiles: Int) {
+    runOnUiThread {
+      pagerAdapter.searchResultFragment?.updateReplaceSelectionSummary(
+        selectedMatches = selectedMatches,
+        selectedFiles = selectedFiles
+      )
+    }
+  }
+
   fun refreshSymbolInput(editor: CodeEditorView) {
     binding.symbolInput.refresh(editor.editor, forFile(editor.file))
   }

@@ -14,20 +14,49 @@
     android:paddingBottom="12dp">
 
     <TextView
+      android:id="@+id/scope_label"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:layout_marginStart="24dp"
       android:layout_marginEnd="24dp"
-      android:layout_marginBottom="8dp"
-      android:text="@string/msg_search_modules" />
+      android:layout_marginBottom="4dp"
+      android:text="@string/msg_search_scope"
+      android:textAppearance="@style/TextAppearance.Material3.LabelLarge" />
+
+    <RadioGroup
+      android:id="@+id/scope_group"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="20dp"
+      android:layout_marginEnd="20dp"
+      android:layout_marginBottom="4dp"
+      android:orientation="vertical">
+
+      <RadioButton
+        android:id="@+id/scope_project_root"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="@string/msg_scope_project_root" />
+
+      <RadioButton
+        android:id="@+id/scope_modules"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/msg_scope_modules"
+        android:visibility="gone" />
+
+    </RadioGroup>
 
     <LinearLayout
       android:id="@+id/modules_container"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginStart="24dp"
+      android:layout_marginStart="36dp"
       android:layout_marginEnd="24dp"
-      android:orientation="vertical" />
+      android:layout_marginBottom="8dp"
+      android:orientation="vertical"
+      android:visibility="gone" />
 
     <com.google.android.material.textfield.TextInputLayout
       android:id="@+id/input"
@@ -37,6 +66,7 @@
       android:layout_marginStart="8dp"
       android:layout_marginEnd="8dp"
       android:hint="@string/text_to_search"
+      app:errorEnabled="true"
       app:startIconDrawable="@drawable/ic_search">
 
       <com.google.android.material.textfield.TextInputEditText
@@ -44,6 +74,58 @@
         android:layout_height="wrap_content" />
 
     </com.google.android.material.textfield.TextInputLayout>
+
+    <CheckBox
+      android:id="@+id/replace_mode"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginEnd="16dp"
+      android:text="@string/msg_enable_replace" />
+
+    <com.google.android.material.textfield.TextInputLayout
+      android:id="@+id/replace_input"
+      style="@style/Widget.Material3.TextInputEditText.OutlinedBox.Dense"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="8dp"
+      android:layout_marginEnd="8dp"
+      android:hint="@string/hint_replace_with"
+      android:visibility="gone"
+      app:errorEnabled="true">
+
+      <com.google.android.material.textfield.TextInputEditText
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+      android:id="@+id/options_container"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="16dp"
+      android:layout_marginEnd="16dp"
+      android:layout_marginBottom="4dp"
+      android:orientation="horizontal">
+
+      <CheckBox
+        android:id="@+id/match_case"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:checked="true"
+        android:text="@string/msg_match_case" />
+
+      <CheckBox
+        android:id="@+id/use_regex"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:checked="false"
+        android:text="@string/msg_use_regex" />
+
+    </LinearLayout>
 
     <com.google.android.material.textfield.TextInputLayout
       android:id="@+id/filter"
