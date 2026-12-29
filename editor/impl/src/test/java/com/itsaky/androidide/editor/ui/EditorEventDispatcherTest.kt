@@ -29,6 +29,12 @@ import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.projects.FileManager
 import io.mockk.every
 import io.mockk.mockk
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,12 +49,6 @@ import org.greenrobot.eventbus.ThreadMode
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import java.nio.file.Path
-import java.nio.file.Paths
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 class EditorEventDispatcherTest {
 
@@ -66,9 +66,7 @@ class EditorEventDispatcherTest {
     if (EventBus.getDefault().isRegistered(subscriber)) {
       EventBus.getDefault().unregister(subscriber)
     }
-    trackedFiles.forEach { file ->
-      FileManager.onDocumentClose(DocumentCloseEvent(file))
-    }
+    trackedFiles.forEach { file -> FileManager.onDocumentClose(DocumentCloseEvent(file)) }
     trackedFiles.clear()
   }
 
@@ -99,8 +97,8 @@ class EditorEventDispatcherTest {
       awaitScopeChildren(scope)
 
       assertThat(FileManager.isActive(file)).isFalse()
-      val closeEvents = subscriber.events.filterIsInstance<DocumentCloseEvent>()
-        .filter { it.closedFile == file }
+      val closeEvents =
+        subscriber.events.filterIsInstance<DocumentCloseEvent>().filter { it.closedFile == file }
       assertThat(closeEvents).hasSize(1)
     }
   }
@@ -167,8 +165,9 @@ class EditorEventDispatcherTest {
     assertThat(closeLatch.await(5, TimeUnit.SECONDS)).isTrue()
     assertThat(FileManager.isActive(file)).isFalse()
     assertThat(
-      subscriber.events.filterIsInstance<DocumentCloseEvent>().filter { it.closedFile == file }
-    ).hasSize(1)
+        subscriber.events.filterIsInstance<DocumentCloseEvent>().filter { it.closedFile == file }
+      )
+      .hasSize(1)
   }
 
   @Test
@@ -191,8 +190,9 @@ class EditorEventDispatcherTest {
     assertThat(closeLatch.await(5, TimeUnit.SECONDS)).isTrue()
     assertThat(FileManager.isActive(file)).isFalse()
     assertThat(
-      subscriber.events.filterIsInstance<DocumentCloseEvent>().filter { it.closedFile == file }
-    ).hasSize(1)
+        subscriber.events.filterIsInstance<DocumentCloseEvent>().filter { it.closedFile == file }
+      )
+      .hasSize(1)
   }
 
   @Test
@@ -215,7 +215,7 @@ class EditorEventDispatcherTest {
         version = 2,
         changeType = ChangeType.INSERT,
         changeDelta = 1,
-        changeRange = Range.NONE
+        changeRange = Range.NONE,
       )
     )
     dispatcher.dispatch(DocumentSaveEvent(file))
@@ -312,9 +312,7 @@ class EditorEventDispatcherTest {
     // If destroy() leaked Dispatchers.IO threads (64-thread pool), this will time out.
     val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val latch = CountDownLatch(1)
-    val ioJob = ioScope.launch {
-      latch.countDown()
-    }
+    val ioJob = ioScope.launch { latch.countDown() }
     try {
       assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue()
     } finally {
@@ -337,15 +335,16 @@ class EditorEventDispatcherTest {
       dispatcher.init(scope)
 
       val openEvent = DocumentOpenEvent(file, "initial", 1)
-      val changeEvent = DocumentChangeEvent(
-        changedFile = file,
-        changedText = "updated",
-        newText = "updated",
-        version = 2,
-        changeType = ChangeType.NEW_TEXT,
-        changeDelta = 0,
-        changeRange = Range.NONE
-      )
+      val changeEvent =
+        DocumentChangeEvent(
+          changedFile = file,
+          changedText = "updated",
+          newText = "updated",
+          version = 2,
+          changeType = ChangeType.NEW_TEXT,
+          changeDelta = 0,
+          changeRange = Range.NONE,
+        )
       val saveEvent = DocumentSaveEvent(file)
       val selectedEvent = DocumentSelectedEvent(file)
       val closeEvent = DocumentCloseEvent(file)
@@ -358,13 +357,9 @@ class EditorEventDispatcherTest {
 
       assertThat(closeLatch.await(5, TimeUnit.SECONDS)).isTrue()
       val received = subscriber.events.filter { it.file == file }
-      assertThat(received).containsExactly(
-        openEvent,
-        changeEvent,
-        saveEvent,
-        selectedEvent,
-        closeEvent
-      ).inOrder()
+      assertThat(received)
+        .containsExactly(openEvent, changeEvent, saveEvent, selectedEvent, closeEvent)
+        .inOrder()
       assertThat(FileManager.isActive(file)).isFalse()
     } finally {
       dispatcher.destroy()
@@ -378,23 +373,18 @@ class EditorEventDispatcherTest {
   }
 
   private fun awaitScopeChildren(scope: CoroutineScope) = runBlocking {
-    withTimeout(5_000) {
-      scope.coroutineContext.job.children.forEach { it.join() }
-    }
+    withTimeout(5_000) { scope.coroutineContext.job.children.forEach { it.join() } }
   }
 
   class TestEventSubscriber {
 
     val events = CopyOnWriteArrayList<DocumentEvent>()
 
-    @Volatile
-    private var expectedCloseFile: Path? = null
+    @Volatile private var expectedCloseFile: Path? = null
 
-    @Volatile
-    private var closeLatch: CountDownLatch? = null
+    @Volatile private var closeLatch: CountDownLatch? = null
 
-    @Volatile
-    var onOpenHook: ((DocumentOpenEvent) -> Unit)? = null
+    @Volatile var onOpenHook: ((DocumentOpenEvent) -> Unit)? = null
 
     fun expectClose(file: Path): CountDownLatch {
       expectedCloseFile = file
