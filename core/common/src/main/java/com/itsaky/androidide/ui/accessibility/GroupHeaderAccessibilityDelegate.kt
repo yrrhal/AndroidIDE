@@ -31,18 +31,15 @@ import com.itsaky.androidide.resources.R
  * Marks the view as an accessibility heading and exposes the localized group item count via
  * `stateDescription`.
  */
-class GroupHeaderAccessibilityDelegate
-@JvmOverloads
-constructor(
-  itemCount: Int = 0
-) : AccessibilityDelegateCompat() {
+class GroupHeaderAccessibilityDelegate @JvmOverloads constructor(itemCount: Int = 0) :
+  AccessibilityDelegateCompat() {
 
   var itemCount: Int = itemCount.coerceAtLeast(0)
     private set
 
   /**
-   * Attaches this delegate to [view], marks it as an accessibility heading, and sets its
-   * initial item-count state description.
+   * Attaches this delegate to [view], marks it as an accessibility heading, and sets its initial
+   * item-count state description.
    */
   fun attachTo(view: View) {
     ViewCompat.setAccessibilityDelegate(view, this)
@@ -50,19 +47,14 @@ constructor(
     ViewCompat.setStateDescription(view, buildStateDescription(view.context))
   }
 
-  /**
-   * Updates the group's item count and refreshes `stateDescription` on [view].
-   */
+  /** Updates the group's item count and refreshes `stateDescription` on [view]. */
   fun updateItemCount(view: View, count: Int) {
     this.itemCount = count.coerceAtLeast(0)
     ViewCompat.setAccessibilityHeading(view, true)
     ViewCompat.setStateDescription(view, buildStateDescription(view.context))
   }
 
-  override fun onInitializeAccessibilityNodeInfo(
-    host: View,
-    info: AccessibilityNodeInfoCompat
-  ) {
+  override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
     super.onInitializeAccessibilityNodeInfo(host, info)
     info.isHeading = true
     info.stateDescription = buildStateDescription(host.context)
@@ -72,7 +64,7 @@ constructor(
     return context.resources.getQuantityString(
       R.plurals.a11y_group_item_count,
       itemCount,
-      itemCount
+      itemCount,
     )
   }
 }

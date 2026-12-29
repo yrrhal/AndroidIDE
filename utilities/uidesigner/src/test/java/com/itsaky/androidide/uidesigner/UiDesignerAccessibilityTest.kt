@@ -51,7 +51,7 @@ class UiDesignerAccessibilityTest {
     themedContext =
       ContextThemeWrapper(
         app,
-        com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
+        com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar,
       )
   }
 
@@ -70,7 +70,7 @@ class UiDesignerAccessibilityTest {
       UiWidgetCategory(
         label = com.itsaky.androidide.resources.R.string.app_name,
         widgets = listOf(widget),
-        isExpanded = false
+        isExpanded = false,
       )
     val adapter = WidgetsCategoryAdapter(listOf(category), WorkspaceViewModel())
     val parent = FrameLayout(themedContext)
@@ -88,12 +88,13 @@ class UiDesignerAccessibilityTest {
 
     val delegate = ViewCompat.getAccessibilityDelegate(holder.binding.root)!!
     assertThat(
-      delegate.performAccessibilityAction(
-        holder.binding.root,
-        AccessibilityNodeInfoCompat.ACTION_EXPAND,
-        null
+        delegate.performAccessibilityAction(
+          holder.binding.root,
+          AccessibilityNodeInfoCompat.ACTION_EXPAND,
+          null,
+        )
       )
-    ).isTrue()
+      .isTrue()
     assertThat(category.isExpanded).isTrue()
 
     val expandedInfo = obtainNodeInfo(holder.binding.root)

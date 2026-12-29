@@ -32,10 +32,7 @@ import com.itsaky.androidide.resources.R
  */
 class HierarchyNodeAccessibilityDelegate
 @JvmOverloads
-constructor(
-  depth: Int,
-  childCount: Int = 0
-) : AccessibilityDelegateCompat() {
+constructor(depth: Int, childCount: Int = 0) : AccessibilityDelegateCompat() {
 
   var depth: Int = depth.coerceAtLeast(1)
     private set
@@ -43,27 +40,20 @@ constructor(
   var childCount: Int = childCount.coerceAtLeast(0)
     private set
 
-  /**
-   * Attaches this delegate to [view] and initializes its `stateDescription`.
-   */
+  /** Attaches this delegate to [view] and initializes its `stateDescription`. */
   fun attachTo(view: View) {
     ViewCompat.setAccessibilityDelegate(view, this)
     ViewCompat.setStateDescription(view, buildStateDescription(view.context))
   }
 
-  /**
-   * Updates the hierarchy node's [depth] and [childCount] and refreshes `stateDescription`.
-   */
+  /** Updates the hierarchy node's [depth] and [childCount] and refreshes `stateDescription`. */
   fun update(view: View, depth: Int, childCount: Int) {
     this.depth = depth.coerceAtLeast(1)
     this.childCount = childCount.coerceAtLeast(0)
     ViewCompat.setStateDescription(view, buildStateDescription(view.context))
   }
 
-  override fun onInitializeAccessibilityNodeInfo(
-    host: View,
-    info: AccessibilityNodeInfoCompat
-  ) {
+  override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
     super.onInitializeAccessibilityNodeInfo(host, info)
     info.stateDescription = buildStateDescription(host.context)
   }
@@ -74,7 +64,7 @@ constructor(
       context.resources.getQuantityString(
         R.plurals.a11y_hierarchy_child_count,
         childCount,
-        childCount
+        childCount,
       )
     return context.getString(R.string.a11y_state_with_detail, levelText, childCountText)
   }

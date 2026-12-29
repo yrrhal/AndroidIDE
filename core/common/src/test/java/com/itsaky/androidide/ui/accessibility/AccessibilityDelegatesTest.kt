@@ -63,7 +63,7 @@ class AccessibilityDelegatesTest {
         onToggle = {
           toggled++
           true
-        }
+        },
       )
     delegate.attachTo(view)
 
@@ -72,8 +72,9 @@ class AccessibilityDelegatesTest {
     assertThat(collapsedInfo.actionList).contains(AccessibilityActionCompat.ACTION_EXPAND)
     assertThat(collapsedInfo.actionList).doesNotContain(AccessibilityActionCompat.ACTION_COLLAPSE)
     assertThat(
-      delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_EXPAND, null)
-    ).isTrue()
+        delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_EXPAND, null)
+      )
+      .isTrue()
     assertThat(toggled).isEqualTo(1)
 
     delegate.updateState(view, expanded = false, loading = true)
@@ -82,8 +83,9 @@ class AccessibilityDelegatesTest {
     assertThat(loadingInfo.actionList).doesNotContain(AccessibilityActionCompat.ACTION_EXPAND)
     assertThat(loadingInfo.actionList).doesNotContain(AccessibilityActionCompat.ACTION_COLLAPSE)
     assertThat(
-      delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_EXPAND, null)
-    ).isFalse()
+        delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_EXPAND, null)
+      )
+      .isFalse()
 
     delegate.updateState(view, expanded = true, loading = false)
     val expandedInfo = obtainNodeInfo(view)
@@ -91,8 +93,9 @@ class AccessibilityDelegatesTest {
     assertThat(expandedInfo.actionList).contains(AccessibilityActionCompat.ACTION_COLLAPSE)
     assertThat(expandedInfo.actionList).doesNotContain(AccessibilityActionCompat.ACTION_EXPAND)
     assertThat(
-      delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_COLLAPSE, null)
-    ).isTrue()
+        delegate.performAccessibilityAction(view, AccessibilityNodeInfoCompat.ACTION_COLLAPSE, null)
+      )
+      .isTrue()
     assertThat(toggled).isEqualTo(2)
   }
 
@@ -104,7 +107,7 @@ class AccessibilityDelegatesTest {
         isExpandable = false,
         isExpanded = false,
         isLoading = false,
-        level = 3
+        level = 3,
       )
     delegate.attachTo(view)
 

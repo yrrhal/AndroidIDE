@@ -10,15 +10,12 @@ import android.view.animation.Animation;
 import android.view.animation.Transformation;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-
 import androidx.annotation.DrawableRes;
 import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.ViewCompat;
-
 import com.unnamed.b.atv.R;
 import com.unnamed.b.atv.holder.SimpleViewHolder;
 import com.unnamed.b.atv.model.TreeNode;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -474,8 +471,7 @@ public class AndroidTreeView {
     if (nodeContainer == null) {
       return;
     }
-    final AccessibilityDelegateCompat delegate =
-        ViewCompat.getAccessibilityDelegate(nodeContainer);
+    final AccessibilityDelegateCompat delegate = ViewCompat.getAccessibilityDelegate(nodeContainer);
     if (delegate instanceof TreeNodeAccessibilityDelegate) {
       ((TreeNodeAccessibilityDelegate) delegate).updateState(nodeContainer);
     } else {

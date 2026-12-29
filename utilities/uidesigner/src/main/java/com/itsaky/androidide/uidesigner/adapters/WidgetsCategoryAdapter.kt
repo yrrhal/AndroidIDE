@@ -30,7 +30,7 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 /** @author Akash Yadav */
 internal class WidgetsCategoryAdapter(
   categories: List<UiWidgetCategory>,
-  private val viewModel: WorkspaceViewModel
+  private val viewModel: WorkspaceViewModel,
 ) : RecyclerView.Adapter<VH>() {
 
   private val categories =
@@ -45,10 +45,11 @@ internal class WidgetsCategoryAdapter(
 
     private val accessibilityDelegate =
       ExpandableAccessibilityDelegate(
-        isExpandable = true,
-        isExpanded = false,
-        onToggle = { binding.root.performClick() }
-      ).also { it.attachTo(binding.root) }
+          isExpandable = true,
+          isExpanded = false,
+          onToggle = { binding.root.performClick() },
+        )
+        .also { it.attachTo(binding.root) }
 
     fun updateExpandedState(isExpanded: Boolean) {
       binding.widgets.visibility = if (isExpanded) View.VISIBLE else View.GONE

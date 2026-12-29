@@ -38,13 +38,13 @@ class SearchListAdapter(
   private val results: Map<File, List<SearchResult>?>,
   private val onFileClick: (File) -> Unit,
   private val onMatchClick: (SearchResult) -> Unit,
-  private val keys: List<File>
+  private val keys: List<File>,
 ) : Adapter<VH>() {
 
   constructor(
     results: Map<File, List<SearchResult>?>,
     onFileClick: (File) -> Unit,
-    onMatchClick: (SearchResult) -> Unit
+    onMatchClick: (SearchResult) -> Unit,
   ) : this(results, onFileClick, onMatchClick, results.keys.toList())
 
   override fun onCreateViewHolder(p1: ViewGroup, p2: Int): VH {
@@ -100,5 +100,6 @@ class SearchListAdapter(
     val headerAccessibilityDelegate =
       GroupHeaderAccessibilityDelegate().also { it.attachTo(binding.item) }
   }
+
   class ChildVH(val binding: LayoutSearchResultItemBinding) : ViewHolder(binding.root)
 }

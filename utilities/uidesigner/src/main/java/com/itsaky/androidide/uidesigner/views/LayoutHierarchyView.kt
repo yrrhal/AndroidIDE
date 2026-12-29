@@ -47,7 +47,7 @@ constructor(
   context: Context,
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0,
-  defStyleRes: Int = 0
+  defStyleRes: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr, defStyleRes) {
 
   private val textToIView = mutableMapOf<HierarchyText, IView>()
@@ -141,7 +141,7 @@ constructor(
         mid - pointRadius,
         left + pointRadius,
         mid + pointRadius,
-        paint
+        paint,
       )
 
       val endY = pY + (h * view.childCount)

@@ -42,6 +42,7 @@ import com.unnamed.b.atv.holder.SimpleViewHolder
 import com.unnamed.b.atv.model.TreeNode
 import com.unnamed.b.atv.view.AndroidTreeView
 import com.unnamed.b.atv.view.TreeNodeWrapperView
+import java.io.File
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -49,14 +50,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
 class AppAccessibilityTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var themedContext: ContextThemeWrapper
 
@@ -66,7 +65,7 @@ class AppAccessibilityTest {
     themedContext =
       ContextThemeWrapper(
         app,
-        com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
+        com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar,
       )
   }
 
@@ -89,7 +88,8 @@ class AppAccessibilityTest {
     folderNode.addChild(fileNode, false)
     root.addChild(folderNode, false)
 
-    val treeView = AndroidTreeView(themedContext, root, com.itsaky.androidide.resources.R.drawable.bg_ripple)
+    val treeView =
+      AndroidTreeView(themedContext, root, com.itsaky.androidide.resources.R.drawable.bg_ripple)
     treeView.view
 
     val wrapper = folderNode.viewHolder.view as TreeNodeWrapperView
@@ -103,12 +103,13 @@ class AppAccessibilityTest {
 
     val delegate = ViewCompat.getAccessibilityDelegate(nodeContainer)!!
     assertThat(
-      delegate.performAccessibilityAction(
-        nodeContainer,
-        AccessibilityNodeInfoCompat.ACTION_EXPAND,
-        null
+        delegate.performAccessibilityAction(
+          nodeContainer,
+          AccessibilityNodeInfoCompat.ACTION_EXPAND,
+          null,
+        )
       )
-    ).isTrue()
+      .isTrue()
     assertThat(folderNode.isExpanded).isTrue()
 
     val expandedInfo = obtainNodeInfo(nodeContainer)
@@ -117,12 +118,13 @@ class AppAccessibilityTest {
     assertThat(expandedInfo.actionList).doesNotContain(AccessibilityActionCompat.ACTION_EXPAND)
 
     assertThat(
-      delegate.performAccessibilityAction(
-        nodeContainer,
-        AccessibilityNodeInfoCompat.ACTION_COLLAPSE,
-        null
+        delegate.performAccessibilityAction(
+          nodeContainer,
+          AccessibilityNodeInfoCompat.ACTION_COLLAPSE,
+          null,
+        )
       )
-    ).isTrue()
+      .isTrue()
     assertThat(folderNode.isExpanded).isFalse()
   }
 
@@ -179,7 +181,7 @@ class AppAccessibilityTest {
         code = "E001",
         range = Range.NONE,
         source = "javac",
-        severity = DiagnosticSeverity.ERROR
+        severity = DiagnosticSeverity.ERROR,
       )
     val warningItem =
       DiagnosticItem(
@@ -187,13 +189,13 @@ class AppAccessibilityTest {
         code = "W001",
         range = Range.NONE,
         source = "javac",
-        severity = DiagnosticSeverity.WARNING
+        severity = DiagnosticSeverity.WARNING,
       )
     val group =
       DiagnosticGroup(
         com.itsaky.androidide.resources.R.drawable.ic_language_java,
         file,
-        listOf(errorItem, warningItem)
+        listOf(errorItem, warningItem),
       )
 
     val parent = FrameLayout(themedContext)

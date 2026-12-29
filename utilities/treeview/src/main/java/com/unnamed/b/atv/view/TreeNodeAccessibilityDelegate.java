@@ -4,17 +4,14 @@ import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
-
 import com.unnamed.b.atv.R;
 import com.unnamed.b.atv.model.TreeNode;
-
 import java.io.File;
 
 /**
@@ -28,9 +25,7 @@ public class TreeNodeAccessibilityDelegate extends AccessibilityDelegateCompat {
   private final View clickTarget;
 
   public TreeNodeAccessibilityDelegate(
-      @NonNull AndroidTreeView treeView,
-      @NonNull TreeNode node,
-      @NonNull View clickTarget) {
+      @NonNull AndroidTreeView treeView, @NonNull TreeNode node, @NonNull View clickTarget) {
     this.treeView = treeView;
     this.node = node;
     this.clickTarget = clickTarget;
@@ -68,8 +63,7 @@ public class TreeNodeAccessibilityDelegate extends AccessibilityDelegateCompat {
   }
 
   @Override
-  public boolean performAccessibilityAction(
-      @NonNull View host, int action, @Nullable Bundle args) {
+  public boolean performAccessibilityAction(@NonNull View host, int action, @Nullable Bundle args) {
     if (isExpandableNode()) {
       if (action == AccessibilityNodeInfoCompat.ACTION_EXPAND && !node.isExpanded()) {
         if (treeView.isAutoToggleEnabled()) {

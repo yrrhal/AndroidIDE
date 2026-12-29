@@ -41,7 +41,7 @@ constructor(
   isExpanded: Boolean = false,
   isLoading: Boolean = false,
   level: Int? = null,
-  private val onToggle: ((View) -> Boolean)? = null
+  private val onToggle: ((View) -> Boolean)? = null,
 ) : AccessibilityDelegateCompat() {
 
   var isExpandable: Boolean = isExpandable
@@ -56,9 +56,7 @@ constructor(
   var level: Int? = level
     private set
 
-  /**
-   * Attaches this delegate to [view] and initializes its accessibility state description.
-   */
+  /** Attaches this delegate to [view] and initializes its accessibility state description. */
   fun attachTo(view: View) {
     ViewCompat.setAccessibilityDelegate(view, this)
     ViewCompat.setStateDescription(view, buildStateDescription(view.context))
@@ -75,7 +73,7 @@ constructor(
     expanded: Boolean,
     loading: Boolean = false,
     level: Int? = this.level,
-    expandable: Boolean = this.isExpandable
+    expandable: Boolean = this.isExpandable,
   ) {
     this.isExpandable = expandable
     this.isExpanded = expanded
@@ -86,10 +84,7 @@ constructor(
     view.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
-  override fun onInitializeAccessibilityNodeInfo(
-    host: View,
-    info: AccessibilityNodeInfoCompat
-  ) {
+  override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
     super.onInitializeAccessibilityNodeInfo(host, info)
 
     info.stateDescription = buildStateDescription(host.context)
@@ -108,11 +103,7 @@ constructor(
     }
   }
 
-  override fun performAccessibilityAction(
-    host: View,
-    action: Int,
-    args: Bundle?
-  ): Boolean {
+  override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
     if (isExpandable && !isLoading) {
       val shouldToggle =
         (action == AccessibilityNodeInfoCompat.ACTION_EXPAND && !isExpanded) ||
