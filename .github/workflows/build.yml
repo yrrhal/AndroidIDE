@@ -11,6 +11,10 @@ on:
     branches: [ "dev", "main", "release/**" ]
   workflow_dispatch: { }
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
@@ -46,19 +50,13 @@ jobs:
   build_apk:
     needs: [ changes ]
     if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
-    permissions:
-      contents: read
-      actions: write
     strategy:
+      fail-fast: false
       matrix:
         build_type: ['debug', 'release']
     name: Build APK
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@85880fa0301c86cca9da44039ee3bb12d3bedbfa # 0.12.1
-        with:
-          access_token: ${{ github.token }}
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -160,19 +158,13 @@ jobs:
     name: Run connected checks
     needs: [ changes ]
     if: github.event_name != 'pull_request' || needs.changes.outputs.run_ci == 'true'
-    permissions:
-      contents: read
-      actions: write
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         api-level: [ 26, 32 ]
         target: [ default ]
     steps:
-      - name: Cancel previous runs
-        uses: styfle/cancel-workflow-action@85880fa0301c86cca9da44039ee3bb12d3bedbfa # 0.12.1
-        with:
-          access_token: ${{ github.token }}
       - name: Checkout
         uses: actions/checkout@v4
         with:
