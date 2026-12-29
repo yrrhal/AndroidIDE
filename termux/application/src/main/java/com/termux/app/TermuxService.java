@@ -569,21 +569,48 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
     }
 
     /**
+     * Optional wrapper for customizing a newly created {@link TermuxSession} before it is registered
+     * with {@link TermuxShellManager#mTermuxSessions}.
+     */
+    @FunctionalInterface
+    public interface TermuxSessionWrapper {
+        @Nullable
+        TermuxSession wrap(@NonNull TermuxSession session);
+    }
+
+    /**
      * Create a {@link TermuxSession}.
      * Currently called by {@link TermuxTerminalSessionActivityClient#addNewSession(boolean, String)} to add a new {@link TermuxSession}.
      */
     @Nullable
     public TermuxSession createTermuxSession(String executablePath, String[] arguments, String stdin,
         String workingDirectory, boolean isFailSafe, String sessionName) {
+        return createTermuxSession(executablePath, arguments, stdin, workingDirectory, isFailSafe, sessionName, null);
+    }
+
+    /**
+     * Create a {@link TermuxSession} with an optional {@link TermuxSessionWrapper}.
+     */
+    @Nullable
+    public TermuxSession createTermuxSession(String executablePath, String[] arguments, String stdin,
+        String workingDirectory, boolean isFailSafe, String sessionName,
+        @Nullable TermuxSessionWrapper sessionWrapper) {
         ExecutionCommand executionCommand = new ExecutionCommand(TermuxShellManager.getNextShellId(),
             executablePath, arguments, stdin, workingDirectory, Runner.TERMINAL_SESSION.getRunnerName(), isFailSafe);
         executionCommand.shellName = sessionName;
-        return createTermuxSession(executionCommand);
+        return createTermuxSession(executionCommand, sessionWrapper);
     }
 
     /** Create a {@link TermuxSession}. */
     @Nullable
     public synchronized TermuxSession createTermuxSession(ExecutionCommand executionCommand) {
+        return createTermuxSession(executionCommand, null);
+    }
+
+    /** Create a {@link TermuxSession} with an optional {@link TermuxSessionWrapper}. */
+    @Nullable
+    public synchronized TermuxSession createTermuxSession(ExecutionCommand executionCommand,
+        @Nullable TermuxSessionWrapper sessionWrapper) {
         if (executionCommand == null) return null;
 
         Logger.logDebug(LOG_TAG, "Creating \"" + executionCommand.getCommandIdAndLabelLogString() + "\" TermuxSession");
@@ -614,6 +641,13 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
                 Logger.logErrorPrivateExtended(LOG_TAG, executionCommand.toString());
             }
             return null;
+        }
+
+        if (sessionWrapper != null) {
+            TermuxSession wrappedSession = sessionWrapper.wrap(newTermuxSession);
+            if (wrappedSession != null) {
+                newTermuxSession = wrappedSession;
+            }
         }
 
         mShellManager.mTermuxSessions.add(newTermuxSession);
