@@ -36,9 +36,10 @@ class FindActionMenu(context: Context, override val order: Int) : EditorActivity
     label = context.getString(R.string.menu_find)
     icon = ContextCompat.getDrawable(context, R.drawable.ic_search)
 
-    addAction(FindInFileAction(context, 0))
-    addAction(FindInProjectAction(context, 1))
-    addAction(ReplaceInProjectAction(context, 2))
+    addAction(QuickOpenFileAction(context, 0, QuickOpenFileAction.MENU_ID))
+    addAction(FindInFileAction(context, 1))
+    addAction(FindInProjectAction(context, 2))
+    addAction(ReplaceInProjectAction(context, 3))
   }
 
   override fun prepare(data: ActionData) {

@@ -1,6 +1,6 @@
 {
   "bg": "@surface",
-  "line.current": "@surfaceVariant",
+  "line.current": "#f2ece8",
   "line.divider": "@surface",
   "line.num": "@onSurface",
   "line.num.current": "@surfaceInverse",

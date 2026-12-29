@@ -50,6 +50,7 @@ import com.itsaky.androidide.adapters.DiagnosticsAdapter
 import com.itsaky.androidide.adapters.EditorBottomSheetTabAdapter
 import com.itsaky.androidide.adapters.SearchListAdapter
 import com.itsaky.androidide.databinding.LayoutEditorBottomSheetBinding
+import com.itsaky.androidide.fragments.debugger.DebuggerFragment
 import com.itsaky.androidide.fragments.output.ShareableOutputFragment
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.resources.R.string
@@ -328,6 +329,19 @@ constructor(
         selectedMatches = selectedMatches,
         selectedFiles = selectedFiles
       )
+    }
+  }
+
+  fun showDebuggerTab() {
+    runOnUiThread {
+      val index = pagerAdapter.findIndexOfFragmentByClass(DebuggerFragment::class.java)
+      if (index >= 0) {
+        binding.pager.setCurrentItem(index, false)
+        binding.tabs.getTabAt(index)?.select()
+      }
+      if (behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
+        behavior.state = BottomSheetBehavior.STATE_EXPANDED
+      }
     }
   }
 

@@ -26,7 +26,9 @@ import com.itsaky.androidide.tooling.api.IJavaProject
 import com.itsaky.androidide.tooling.api.IProject
 import com.itsaky.androidide.tooling.api.ProjectType
 import com.itsaky.androidide.tooling.api.models.BasicProjectMetadata
+import com.itsaky.androidide.tooling.api.models.params.ProjectSnapshotsParams
 import com.itsaky.androidide.tooling.api.models.params.StringParameter
+import com.itsaky.androidide.tooling.api.models.result.ProjectSnapshotsResult
 import com.itsaky.androidide.tooling.api.models.result.SelectProjectResult
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
@@ -85,6 +87,12 @@ open class CachingProject(val project: IProject) : IProject {
 
       this.syncIssues = projectSyncIssues
     }
+  }
+
+  override fun getProjectSnapshots(
+    param: ProjectSnapshotsParams
+  ): CompletableFuture<ProjectSnapshotsResult> {
+    return project.getProjectSnapshots(param)
   }
 
   override fun selectProject(param: StringParameter): CompletableFuture<SelectProjectResult> {

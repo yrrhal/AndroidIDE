@@ -183,10 +183,16 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
         mainArtifact.resGenTaskName,
         mainArtifact.sourceGenTaskName,
         if (module.viewBindingOptions.isEnabled) "dataBindingGenBaseClasses$variantNameCapitalized" else null,
-        "process${variantNameCapitalized}Resources"
-      ).mapNotNull { it?.let { "${module.path}:${it}" } }
+        if (module.isApplication) "process${variantNameCapitalized}Resources" else null
+      ).mapNotNull { taskName ->
+        taskName?.takeIf { it.isNotBlank() }?.let { "${module.path}:$it" }
+      }
     }?.toList() ?: emptyList()
 
+    if (tasks.isEmpty()) {
+      log.debug("No source generation tasks found for workspace. Skipping task execution.")
+      return
+    }
 
     builder.executeTasks(*tasks.toTypedArray()).whenComplete { result, taskErr ->
       if (result == null || !result.isSuccessful || taskErr != null) {
@@ -266,9 +272,10 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
         return@apply
       }
 
-      val isResource = module.mainSourceSet?.sourceProvider?.resDirectories?.any {
-        this.pathString.contains(it.path)
-      } ?: false
+      val normalizedPath = this.toAbsolutePath().normalize()
+      val isResource = module.getResourceDirectories().any { resDir ->
+        normalizedPath.startsWith(resDir.toPath().toAbsolutePath().normalize())
+      }
 
       if (isResource) {
         module.updateResourceTable()

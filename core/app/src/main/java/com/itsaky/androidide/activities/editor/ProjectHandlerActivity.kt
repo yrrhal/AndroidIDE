@@ -51,6 +51,9 @@ import com.itsaky.androidide.services.builder.BuildInProgressException
 import com.itsaky.androidide.services.builder.GradleBuildService
 import com.itsaky.androidide.services.builder.GradleBuildServiceConnnection
 import com.itsaky.androidide.services.builder.gradleDistributionParams
+import com.itsaky.androidide.services.debugger.DebuggerService
+import com.itsaky.androidide.services.debugger.DebuggerServiceConnection
+import com.itsaky.androidide.services.debugger.IDebuggerService
 import com.itsaky.androidide.tasks.executeAsyncProvideError
 import com.itsaky.androidide.tasks.executeWithProgress
 import com.itsaky.androidide.tooling.api.messages.AndroidInitializationParams
@@ -111,6 +114,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected val mBuildEventListener = EditorBuildEventListener()
 
   private val buildServiceConnection = GradleBuildServiceConnnection()
+  private val debuggerServiceConnection = DebuggerServiceConnection()
+  private var isBoundToDebuggerService = false
 
   companion object {
 
@@ -227,6 +232,18 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         mBuildEventListener.release()
         editorViewModel.isBoundToBuildSerice = false
       }
+
+      if (isBoundToDebuggerService) {
+        try {
+          unbindService(debuggerServiceConnection)
+        } catch (err: Throwable) {
+          log.error("Unable to unbind DebuggerService", err)
+        } finally {
+          isBoundToDebuggerService = false
+          debuggerServiceConnection.onConnected = {}
+          debuggerServiceConnection.onDisconnected = {}
+        }
+      }
     }
   }
 
@@ -297,6 +314,29 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     }
 
     initLspClient()
+    bindDebuggerService()
+  }
+
+  protected open fun onDebuggerServiceConnected(service: DebuggerService) {
+    val projectDir = ProjectManagerImpl.getInstance().projectDir
+    if (projectDir.exists()) {
+      service.setProjectDir(projectDir)
+    }
+    content.bottomSheet.pagerAdapter.getDebuggerFragment()?.bindToDebuggerService()
+  }
+
+  private fun bindDebuggerService() {
+    val existing = Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE) as? DebuggerService
+    if (existing != null) {
+      onDebuggerServiceConnected(existing)
+      return
+    }
+    debuggerServiceConnection.onConnected = this::onDebuggerServiceConnected
+    isBoundToDebuggerService = bindService(
+      Intent(this, DebuggerService::class.java),
+      debuggerServiceConnection,
+      BIND_AUTO_CREATE or BIND_IMPORTANT
+    )
   }
 
   /**

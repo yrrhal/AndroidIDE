@@ -63,21 +63,26 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
       if (child is IPreferenceScreen) {
         preference.fragment = IDEPreferencesFragment::class.java.name
         preference.extras.putParcelableArrayList(EXTRA_CHILDREN, ArrayList(child.children))
+        preference.extras.putInt(EXTRA_TITLE, child.title)
         pref.addPreference(preference)
+        child.dependency?.let { preference.dependency = it }
         continue
       }
 
       if (child is IPreferenceGroup) {
         pref.addPreference(preference as PreferenceCategory)
+        child.dependency?.let { preference.dependency = it }
         addChildren(child.children, preference)
         continue
       }
 
       pref.addPreference(preference)
+      child.dependency?.let { preference.dependency = it }
     }
   }
 
   companion object {
     const val EXTRA_CHILDREN = "ide.preferences.fragment.children"
+    const val EXTRA_TITLE = "ide.preferences.fragment.title"
   }
 }
