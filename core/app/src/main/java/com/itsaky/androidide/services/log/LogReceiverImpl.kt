@@ -17,12 +17,14 @@
 
 package com.itsaky.androidide.services.log
 
+import android.os.Binder
 import android.util.Log
 import com.itsaky.androidide.logsender.ILogReceiver
 import com.itsaky.androidide.logsender.ILogSender
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.tasks.executeAsyncProvideError
 import org.slf4j.LoggerFactory
+import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -32,10 +34,17 @@ import kotlin.concurrent.withLock
  *
  * @author Akash Yadav
  */
-class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub(), AutoCloseable {
+class LogReceiverImpl(
+  consumer: ((LogLine) -> Unit)? = null,
+  private val packagesForUidProvider: (Int) -> Array<String>? = { null },
+  private val callingUidProvider: () -> Int = { Binder.getCallingUid() }
+) : ILogReceiver.Stub(), AutoCloseable {
 
-  private val senderHandler = MultiLogSenderHandler()
   private val senders = LogSendersRegistry()
+  private val senderHandler = MultiLogSenderHandler(
+    authenticator = { senderId, token -> senders.isValidSender(senderId, token) }
+  )
+  private val secureRandom = SecureRandom()
   private val consumerLock = ReentrantLock(true)
   private val shouldStartReaders = AtomicBoolean(false)
 
@@ -50,6 +59,34 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
   companion object {
 
     private val log = LoggerFactory.getLogger(LogReceiverImpl::class.java)
+    private const val SESSION_TOKEN_BYTES = 32
+  }
+
+  private fun generateSessionToken(): String {
+    val bytes = ByteArray(SESSION_TOKEN_BYTES)
+    secureRandom.nextBytes(bytes)
+    val sb = StringBuilder(bytes.size * 2)
+    for (b in bytes) {
+      sb.append(String.format("%02x", b))
+    }
+    return sb.toString()
+  }
+
+  private fun isCallerAuthorizedForPackage(callingUid: Int, packageName: String?): Boolean {
+    if (packageName.isNullOrBlank()) {
+      return false
+    }
+
+    val callerPackages = packagesForUidProvider(callingUid) ?: return false
+    return callerPackages.contains(packageName)
+  }
+
+  internal fun getSenderHandlerPort(): Int = senderHandler.getPort()
+
+  internal fun getRegisteredSenderCount(): Int = senders.size
+
+  internal fun isValidSenderToken(senderId: String, token: String): Boolean {
+    return senders.isValidSender(senderId, token)
   }
 
   private fun synchronizeConsumer(consumer: (LogLine) -> Unit): (LogLine) -> Unit {
@@ -72,6 +109,7 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
   }
 
   override fun connect(sender: ILogSender?) {
+    val callingUid = callingUidProvider()
     doAsync("connect") {
       val port = senderHandler.getPort()
       if (port == -1) {
@@ -79,9 +117,29 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
         return@doAsync
       }
 
-      val caching = sender?.let { CachingLogSender(it, port, false) } ?: return@doAsync
+      val token = generateSessionToken()
+      val caching = sender?.let { CachingLogSender(it, port, token, false) } ?: return@doAsync
 
-      val existingSender = senders.getByPackage(caching.packageName)
+      val packageName = caching.packageName
+      if (!isCallerAuthorizedForPackage(callingUid, packageName)) {
+        log.warn(
+          "Rejecting connect request for package '{}' from unauthorized UID {}",
+          packageName,
+          callingUid
+        )
+        return@doAsync
+      }
+
+      val existingById = senders.getById(caching.id)
+      if (existingById != null && existingById.packageName != packageName) {
+        log.warn(
+          "Rejecting connect request from package '{}' with senderId already owned by another package",
+          packageName
+        )
+        return@doAsync
+      }
+
+      val existingSender = senders.getByPackage(packageName)
 
       if (existingSender != null) {
         senderHandler.removeClient(existingSender.id)
@@ -107,7 +165,7 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
     this.senders.put(caching)
 
     if (shouldStartReaders.get()) {
-      caching.startReader(port)
+      caching.startReader(port, caching.token)
       caching.isStarted = true
     }
 
@@ -122,21 +180,41 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
     doAsync("startReaders") {
       senders.getPendingSenders().forEach { sender ->
         log.info("Notifying sender '{}' to start reading logs...", sender.packageName)
-        sender.startReader(sender.port)
+        sender.startReader(sender.port, sender.token)
+        sender.isStarted = true
       }
     }
   }
 
   override fun disconnect(packageName: String, senderId: String) {
+    val callingUid = callingUidProvider()
+    if (!isCallerAuthorizedForPackage(callingUid, packageName)) {
+      log.warn(
+        "Rejecting disconnect request for package '{}' from unauthorized UID {}",
+        packageName,
+        callingUid
+      )
+      return
+    }
+
     doAsync("disconnect") {
       val port = senderHandler.getPort()
       if (port == -1) {
         return@doAsync
       }
 
-      if (!senders.containsKey(packageName)) {
+      val registeredSender = senders.getByPackage(packageName)
+      if (registeredSender == null) {
         log.warn(
           "Received disconnect request from a log sender which is not connected: '${packageName}'")
+        return@doAsync
+      }
+
+      if (registeredSender.id != senderId) {
+        log.warn(
+          "Rejecting disconnect request for package '{}' with mismatched senderId",
+          packageName
+        )
         return@doAsync
       }
 
