@@ -33,6 +33,7 @@ import com.itsaky.androidide.models.ApkMetadata
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.projects.builder.BuildService
 import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.tooling.api.messages.result.TaskExecutionResult
 import com.itsaky.androidide.tooling.api.models.BasicAndroidVariantMetadata
 import com.itsaky.androidide.utils.ApkInstaller
@@ -222,6 +223,7 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     val outputListingFile = main.assembleTaskOutputListingFile
     if (outputListingFile == null) {
       log.error("No output listing file provided with project model")
+      showInstallError(data, "No APK output listing file found for variant '${variant.name}'")
       return
     }
 
@@ -229,15 +231,30 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     val apkFile = ApkMetadata.findApkFile(outputListingFile)
     if (apkFile == null) {
       log.error("No apk file specified in output listing file: {}", outputListingFile)
+      showInstallError(data, "No APK file found in output listing file: ${outputListingFile.name}")
       return
     }
 
     if (!apkFile.exists()) {
       log.error("APK file specified in output listing file does not exist! {}", apkFile)
+      showInstallError(data, "APK file does not exist: ${apkFile.name}")
       return
     }
 
     install(data, apkFile)
+  }
+
+  private fun showInstallError(data: ActionData, detail: String) {
+    val activity = data.getActivity()
+    if (activity != null) {
+      activity.runOnUiThread {
+        activity.flashError("${activity.getString(string.title_installation_failed)}: $detail")
+      }
+    } else {
+      runOnUiThread {
+        flashError(detail)
+      }
+    }
   }
 
   private fun install(data: ActionData, apk: File) {
@@ -253,6 +270,9 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
 
       if (!apk.exists()) {
         log.error("APK file does not exist!")
+        activity.flashError(
+          "${activity.getString(string.title_installation_failed)}: APK file does not exist: ${apk.name}"
+        )
         return@runOnUiThread
       }
 

@@ -28,4 +28,5 @@ open class SingleSessionCallback : PackageInstaller.SessionCallback() {
   override fun onActiveChanged(sessionId: Int, active: Boolean) {}
   override fun onProgressChanged(sessionId: Int, progress: Float) {}
   override fun onFinished(sessionId: Int, success: Boolean) {}
+  open fun destroy() {}
 }

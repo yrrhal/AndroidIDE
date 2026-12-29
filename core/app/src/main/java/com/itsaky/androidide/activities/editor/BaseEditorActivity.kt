@@ -92,6 +92,8 @@ import com.itsaky.androidide.uidesigner.UIDesignerActivity
 import com.itsaky.androidide.utils.ActionMenuUtils.createMenu
 import com.itsaky.androidide.utils.ApkInstallationSessionCallback
 import com.itsaky.androidide.utils.DialogUtils.newMaterialDialogBuilder
+import com.itsaky.androidide.utils.InstallationResult
+import com.itsaky.androidide.utils.InstallationResultHandler
 import com.itsaky.androidide.utils.InstallationResultHandler.onResult
 import com.itsaky.androidide.utils.IntentUtils
 import com.itsaky.androidide.utils.MemoryUsageWatcher
@@ -305,15 +307,31 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
       return
     }
 
-    val packageName = onResult(this, intent) ?: return
+    when (val result = onResult(this, intent)) {
+      is InstallationResult.Success -> {
+        val packageName = result.packageName ?: return
 
-    if (BuildPreferences.launchAppAfterInstall) {
-      IntentUtils.launchApp(this, packageName)
-      return
+        if (BuildPreferences.launchAppAfterInstall) {
+          IntentUtils.launchApp(this, packageName)
+          return
+        }
+
+        Snackbar.make(content.realContainer, string.msg_action_open_application, Snackbar.LENGTH_LONG)
+          .setAction(string.yes) { IntentUtils.launchApp(this, packageName) }.show()
+      }
+
+      is InstallationResult.Failure -> {
+        if (result.isAborted) {
+          log.info("APK installation was aborted by the user")
+          return
+        }
+
+        flashError(InstallationResultHandler.formatFailureMessage(this, result))
+      }
+
+      InstallationResult.PendingUserAction,
+      null -> Unit
     }
-
-    Snackbar.make(content.realContainer, string.msg_action_open_application, Snackbar.LENGTH_LONG)
-      .setAction(string.yes) { IntentUtils.launchApp(this, packageName) }.show()
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -804,6 +822,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
   }
 
   open fun installationSessionCallback(): SessionCallback {
+    installationCallback?.destroy()
     return ApkInstallationSessionCallback(this).also { installationCallback = it }
   }
 }

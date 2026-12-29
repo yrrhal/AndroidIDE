@@ -153,7 +153,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(maliciousIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -166,7 +166,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(ownExportedIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -179,7 +179,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(nonExportedExternalIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -192,7 +192,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(unresolvableIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -212,7 +212,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(confirmIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
 
     val started = shadowOf(application).nextStartedActivity
     assertThat(started).isNotNull()
@@ -227,7 +227,7 @@ class InstallationResultHandlerTest {
   }
 
   @Test
-  fun `onResult returns installed package name on STATUS_SUCCESS`() {
+  fun `onResult returns Success with package name on STATUS_SUCCESS`() {
     val broadcast =
       Intent(INSTALL_PACKAGE_ACTION).apply {
         putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
@@ -235,8 +235,67 @@ class InstallationResultHandlerTest {
       }
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isEqualTo("com.example.installed")
+    assertThat(result).isEqualTo(InstallationResult.Success("com.example.installed"))
     assertThat(shadowOf(application).nextStartedActivity).isNull()
+  }
+
+  @Test
+  fun `onResult returns Failure with status and message for all STATUS_FAILURE codes`() {
+    val failureCases = listOf(
+      PackageInstaller.STATUS_FAILURE to "INSTALL_FAILED_INTERNAL_ERROR",
+      PackageInstaller.STATUS_FAILURE_ABORTED to "INSTALL_FAILED_ABORTED: User cancelled",
+      PackageInstaller.STATUS_FAILURE_BLOCKED to "INSTALL_FAILED_USER_RESTRICTED",
+      PackageInstaller.STATUS_FAILURE_CONFLICT to "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
+      PackageInstaller.STATUS_FAILURE_INCOMPATIBLE to "INSTALL_FAILED_OLDER_SDK",
+      PackageInstaller.STATUS_FAILURE_INVALID to "INSTALL_PARSE_FAILED_NO_CERTIFICATES",
+      PackageInstaller.STATUS_FAILURE_STORAGE to "INSTALL_FAILED_INSUFFICIENT_STORAGE"
+    )
+
+    for ((status, message) in failureCases) {
+      val broadcast =
+        Intent(INSTALL_PACKAGE_ACTION).apply {
+          putExtra(PackageInstaller.EXTRA_STATUS, status)
+          putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message)
+          putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.app")
+        }
+
+      val result = InstallationResultHandler.onResult(application, broadcast)
+      assertThat(result).isEqualTo(
+        InstallationResult.Failure(
+          status = status,
+          message = message,
+          packageName = "com.example.app"
+        )
+      )
+      val failure = result as InstallationResult.Failure
+      assertThat(failure.isAborted).isEqualTo(status == PackageInstaller.STATUS_FAILURE_ABORTED)
+      assertThat(InstallationResultHandler.formatFailureMessage(application, failure))
+        .contains(message)
+    }
+  }
+
+  @Test
+  fun `formatFailureMessage falls back to readable reason when status message is missing`() {
+    val failure = InstallationResult.Failure(
+      status = PackageInstaller.STATUS_FAILURE_CONFLICT,
+      message = null
+    )
+    val formatted = InstallationResultHandler.formatFailureMessage(application, failure)
+    assertThat(formatted).contains("conflicts")
+  }
+
+  @Test
+  fun `onResult returns null for invalid action, missing extras, or unknown status`() {
+    assertThat(InstallationResultHandler.onResult(null, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, null)).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent("wrong.action"))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+
+    val unknownStatusIntent =
+      Intent(INSTALL_PACKAGE_ACTION).apply {
+        putExtra(PackageInstaller.EXTRA_STATUS, 9999)
+      }
+    assertThat(InstallationResultHandler.onResult(application, unknownStatusIntent)).isNull()
   }
 
   @Test

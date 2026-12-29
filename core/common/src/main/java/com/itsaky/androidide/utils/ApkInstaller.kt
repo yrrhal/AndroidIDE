@@ -18,6 +18,7 @@
 package com.itsaky.androidide.utils
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
@@ -26,10 +27,13 @@ import android.content.pm.PackageInstaller.Session
 import android.content.pm.PackageInstaller.SessionCallback
 import android.text.TextUtils
 import androidx.core.content.FileProvider
-import com.itsaky.androidide.tasks.executeAsync
+import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.tasks.executeAsyncProvideError
+import com.itsaky.androidide.tasks.runOnUiThread
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletionException
 
 /**
  * Utility class for installing APKs.
@@ -53,6 +57,8 @@ object ApkInstaller {
   fun installApk(context: Context, sender: IntentSender, apk: File, callback: SessionCallback) {
     if (!apk.exists() || !apk.isFile || apk.extension != "apk") {
       log.error("File is not an APK: {}", apk)
+      (callback as? SingleSessionCallback)?.destroy()
+      showInstallError(context, "Invalid APK file: ${apk.name}")
       return
     }
 
@@ -63,45 +69,135 @@ object ApkInstaller {
         "Cannot use session-based installer on this device. Falling back to intent-based installer."
       )
 
-      @Suppress("DEPRECATION") val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-      val authority = "${context.packageName}.providers.fileprovider"
-      val uri = FileProvider.getUriForFile(context, authority, apk)
-      intent.setDataAndType(uri, "application/vnd.android.package-archive")
-      intent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-
       try {
+        @Suppress("DEPRECATION") val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+        val authority = "${context.packageName}.providers.fileprovider"
+        val uri = FileProvider.getUriForFile(context, authority, apk)
+        intent.setDataAndType(uri, "application/vnd.android.package-archive")
+        intent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
         context.startActivity(intent)
       } catch (e: Exception) {
-        log.warn("Failed to start installation intent", e.message)
+        log.warn("Failed to start installation intent", e)
+        (callback as? SingleSessionCallback)?.destroy()
+        showInstallError(context, e.message)
       }
 
       return
     }
 
+    var installer: PackageInstaller? = null
+    var callbackRegistered = false
+    var sessionId: Int? = null
     var session: Session? = null
     try {
-      val installer =
-        context.packageManager.packageInstaller.apply { registerSessionCallback(callback) }
+      installer = context.packageManager.packageInstaller
+      installer.registerSessionCallback(callback)
+      callbackRegistered = true
       val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-      val sessionId = installer.createSession(params)
-      session = installer.openSession(sessionId)
-      executeAsync(
+      sessionId = installer.createSession(params)
+      val openedSession = installer.openSession(sessionId)
+      session = openedSession
+      executeAsyncProvideError(
         callable = {
-          addToSession(session, apk)
-          session
+          addToSession(openedSession, apk)
+          openedSession
         }
-      ) {
-        it?.let {
-          it.commit(sender)
+      ) { result, error ->
+        if (error != null || result == null) {
+          val cause = unwrapThrowable(error)
+          log.error("Failed to write APK to installation session", cause)
+          cleanupFailedSession(installer, callback, openedSession, sessionId)
+          showInstallError(context, cause?.message)
+          return@executeAsyncProvideError
+        }
+
+        try {
+          result.commit(sender)
           log.info("Started package install session")
+        } catch (e: Exception) {
+          log.error("Failed to commit package install session", e)
+          cleanupFailedSession(installer, callback, result, sessionId)
+          showInstallError(context, e.message)
         }
       }
     } catch (io: IOException) {
-      session?.abandon()
       log.error("Package installation failed", io)
+      cleanupFailedSession(
+        installer = if (callbackRegistered) installer else null,
+        callback = callback,
+        session = session,
+        sessionId = sessionId
+      )
+      showInstallError(context, io.message)
     } catch (runtime: RuntimeException) {
-      session?.abandon()
       log.error("Package installation failed", runtime)
+      cleanupFailedSession(
+        installer = if (callbackRegistered) installer else null,
+        callback = callback,
+        session = session,
+        sessionId = sessionId
+      )
+      showInstallError(context, runtime.message)
+    }
+  }
+
+  private fun cleanupFailedSession(
+    installer: PackageInstaller?,
+    callback: SessionCallback,
+    session: Session?,
+    sessionId: Int?
+  ) {
+    if (session != null) {
+      try {
+        session.abandon()
+      } catch (e: Exception) {
+        log.warn("Failed to abandon installation session", e)
+      }
+    } else if (installer != null && sessionId != null) {
+      try {
+        installer.abandonSession(sessionId)
+      } catch (e: Exception) {
+        log.warn("Failed to abandon installation session {}", sessionId, e)
+      }
+    }
+
+    if (installer != null) {
+      try {
+        installer.unregisterSessionCallback(callback)
+      } catch (e: Exception) {
+        log.warn("Failed to unregister installation session callback", e)
+      }
+    }
+
+    (callback as? SingleSessionCallback)?.destroy()
+  }
+
+  private fun unwrapThrowable(throwable: Throwable?): Throwable? {
+    var current = throwable
+    while (current is CompletionException && current.cause != null) {
+      current = current.cause
+    }
+    return current
+  }
+
+  private fun showInstallError(context: Context, detail: String? = null) {
+    val baseTitle = try {
+      context.getString(R.string.title_installation_failed)
+    } catch (_: Exception) {
+      "Installation failed"
+    }
+    val message = if (!detail.isNullOrBlank()) {
+      "$baseTitle: ${detail.trim()}"
+    } else {
+      baseTitle
+    }
+
+    runOnUiThread {
+      if (context is Activity) {
+        context.flashError(message)
+      } else {
+        flashError(message)
+      }
     }
   }
 

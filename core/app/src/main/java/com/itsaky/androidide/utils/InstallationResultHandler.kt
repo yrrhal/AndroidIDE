@@ -24,8 +24,29 @@ import android.content.IntentSender
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import com.itsaky.androidide.R.string
 import com.itsaky.androidide.services.InstallationResultReceiver
 import org.slf4j.LoggerFactory
+
+/**
+ * Structured result returned by [InstallationResultHandler.onResult].
+ */
+sealed class InstallationResult {
+
+  data class Success(val packageName: String?) : InstallationResult()
+
+  object PendingUserAction : InstallationResult()
+
+  data class Failure(
+    val status: Int,
+    val message: String?,
+    val packageName: String? = null
+  ) : InstallationResult() {
+
+    val isAborted: Boolean
+      get() = status == PackageInstaller.STATUS_FAILURE_ABORTED
+  }
+}
 
 /**
  * Handles result of APK installation.
@@ -64,7 +85,7 @@ object InstallationResultHandler {
   }
 
   @JvmStatic
-  fun onResult(context: Context?, intent: Intent?): String? {
+  fun onResult(context: Context?, intent: Intent?): InstallationResult? {
     if (context == null || intent == null || intent.action != INSTALL_PACKAGE_ACTION) {
       log.warn("Invalid broadcast received. action={}", intent?.action)
       return null
@@ -78,7 +99,7 @@ object InstallationResultHandler {
         }
 
     val packageName = extras.getString(PackageInstaller.EXTRA_PACKAGE_NAME)
-    val status = extras.getInt(PackageInstaller.EXTRA_STATUS)
+    val status = extras.getInt(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
     val message = extras.getString(PackageInstaller.EXTRA_STATUS_MESSAGE)
     return when (status) {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -96,12 +117,12 @@ object InstallationResultHandler {
             context.startActivity(sanitizedIntent)
           }
         }
-        null
+        InstallationResult.PendingUserAction
       }
 
       PackageInstaller.STATUS_SUCCESS -> {
         log.info("Package installed successfully!")
-        packageName
+        InstallationResult.Success(packageName)
       }
 
       PackageInstaller.STATUS_FAILURE,
@@ -112,7 +133,11 @@ object InstallationResultHandler {
       PackageInstaller.STATUS_FAILURE_INVALID,
       PackageInstaller.STATUS_FAILURE_STORAGE -> {
         log.error("Package installation failed with status code {} and message {}", status, message)
-        null
+        InstallationResult.Failure(
+          status = status,
+          message = message,
+          packageName = packageName
+        )
       }
 
       else -> {
@@ -120,6 +145,23 @@ object InstallationResultHandler {
         null
       }
     }
+  }
+
+  @JvmStatic
+  fun formatFailureMessage(context: Context, failure: InstallationResult.Failure): String {
+    val title = context.getString(string.title_installation_failed)
+    val detail = failure.message?.trim()?.takeIf { it.isNotEmpty() }
+      ?: when (failure.status) {
+        PackageInstaller.STATUS_FAILURE_ABORTED -> "Installation cancelled"
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Installation blocked"
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> "Package conflicts with an existing installation"
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Package is incompatible with this device"
+        PackageInstaller.STATUS_FAILURE_INVALID -> "Invalid APK file"
+        PackageInstaller.STATUS_FAILURE_STORAGE -> "Insufficient storage"
+        else -> null
+      }
+
+    return if (detail != null) "$title: $detail" else title
   }
 
   private fun sanitizeConfirmationIntent(context: Context, confirmIntent: Intent): Intent? {

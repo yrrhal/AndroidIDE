@@ -43,38 +43,63 @@ class ApkInstallationSessionCallback(private var activity: BaseEditorActivity?) 
   }
 
   override fun onProgressChanged(sessionId: Int, progress: Float) {
+    if (this.sessionId == -1 || sessionId != this.sessionId) {
+      return
+    }
     activity?._binding?.content?.bottomSheet?.setActionProgress((progress * 100f).toInt())
   }
 
   override fun onFinished(sessionId: Int, success: Boolean) {
-    activity?._binding?.content?.apply {
-      bottomSheet.showChild(EditorBottomSheet.CHILD_HEADER)
-      bottomSheet.setActionProgress(0)
-      if (!success) {
-        activity?.flashError(string.title_installation_failed)
-      }
-
-      activity?.let {
-        it.installationCallback?.destroy()
-        it.installationCallback = null
-      }
+    if (this.sessionId == -1 || sessionId != this.sessionId) {
+      return
     }
+
+    destroy()
   }
 
-  fun destroy() {
-    if (this.sessionId != -1) {
-      this.activity?.packageManager?.packageInstaller?.let { packageInstaller ->
-        packageInstaller.mySessions.find { session -> session.sessionId == this.sessionId }
-          ?.also { info ->
-            try {
-              packageInstaller.abandonSession(info.sessionId)
-            } catch (ex: Exception) {
-              log.error("Failed to abandon session {} : {}", info.sessionId, ex.cause?.message ?: ex.message)
-            }
-          }
-      }
-    }
+  override fun destroy() {
+    val currentActivity = this.activity
+    val currentSessionId = this.sessionId
     this.activity = null
     this.sessionId = -1
+
+    currentActivity?._binding?.content?.apply {
+      bottomSheet.showChild(EditorBottomSheet.CHILD_HEADER)
+      bottomSheet.setActionProgress(0)
+    }
+
+    val packageInstaller = try {
+      currentActivity?.packageManager?.packageInstaller
+    } catch (ex: Exception) {
+      log.warn("Failed to access PackageInstaller while destroying callback", ex)
+      null
+    }
+
+    packageInstaller?.let { installer ->
+      try {
+        installer.unregisterSessionCallback(this)
+      } catch (ex: Exception) {
+        log.warn("Failed to unregister session callback", ex)
+      }
+
+      if (currentSessionId != -1) {
+        try {
+          installer.mySessions.find { session -> session.sessionId == currentSessionId }
+            ?.also { info ->
+              installer.abandonSession(info.sessionId)
+            }
+        } catch (ex: Exception) {
+          log.error(
+            "Failed to abandon session {} : {}",
+            currentSessionId,
+            ex.cause?.message ?: ex.message
+          )
+        }
+      }
+    }
+
+    if (currentActivity?.installationCallback === this) {
+      currentActivity.installationCallback = null
+    }
   }
 }
