@@ -24,6 +24,7 @@ import androidx.fragment.app.FragmentActivity
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.fragments.DiagnosticsListFragment
 import com.itsaky.androidide.fragments.SearchResultFragment
+import com.itsaky.androidide.fragments.debugger.DebuggerFragment
 import com.itsaky.androidide.fragments.output.AppLogFragment
 import com.itsaky.androidide.fragments.output.BuildOutputFragment
 import com.itsaky.androidide.fragments.output.IDELogFragment
@@ -43,19 +44,21 @@ class EditorBottomSheetTabAdapterTest {
     val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
     val adapter = EditorBottomSheetTabAdapter(activity)
 
-    assertThat(adapter.itemCount).isEqualTo(5)
+    assertThat(adapter.itemCount).isEqualTo(6)
 
     assertThat(adapter.getTitle(0)).isEqualTo(activity.getString(R.string.build_output))
     assertThat(adapter.getTitle(1)).isEqualTo(activity.getString(R.string.view_diags))
     assertThat(adapter.getTitle(2)).isEqualTo(activity.getString(R.string.app_logs))
     assertThat(adapter.getTitle(3)).isEqualTo(activity.getString(R.string.view_search_results))
-    assertThat(adapter.getTitle(4)).isEqualTo(activity.getString(R.string.ide_logs))
+    assertThat(adapter.getTitle(4)).isEqualTo(activity.getString(R.string.title_debugger))
+    assertThat(adapter.getTitle(5)).isEqualTo(activity.getString(R.string.ide_logs))
 
     assertThat(adapter.findIndexOfFragmentByClass(BuildOutputFragment::class.java)).isEqualTo(0)
     assertThat(adapter.findIndexOfFragmentByClass(DiagnosticsListFragment::class.java)).isEqualTo(1)
     assertThat(adapter.findIndexOfFragmentByClass(AppLogFragment::class.java)).isEqualTo(2)
     assertThat(adapter.findIndexOfFragmentByClass(SearchResultFragment::class.java)).isEqualTo(3)
-    assertThat(adapter.findIndexOfFragmentByClass(IDELogFragment::class.java)).isEqualTo(4)
+    assertThat(adapter.findIndexOfFragmentByClass(DebuggerFragment::class.java)).isEqualTo(4)
+    assertThat(adapter.findIndexOfFragmentByClass(IDELogFragment::class.java)).isEqualTo(5)
     assertThat(adapter.findIndexOfFragmentByClass(Fragment::class.java)).isEqualTo(-1)
   }
 }

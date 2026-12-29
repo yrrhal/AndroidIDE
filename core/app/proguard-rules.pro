@@ -70,6 +70,7 @@
 -keep class com.itsaky.androidide.models.ApkMetadata { *; }
 -keep class com.itsaky.androidide.models.ArtifactType { *; }
 -keep class com.itsaky.androidide.models.MetadataElement { *; }
+-keep class com.itsaky.androidide.models.MetadataFilter { *; }
 
 # Parcelable
 -keepclassmembers class * implements android.os.Parcelable {
