@@ -1,11 +1,11 @@
-# AGENTS.md
+# Repository Guidelines for Agents and Contributors
 
-This file documents the local development, code formatting, Git hook, and CI verification commands for AndroidIDE.
+This file documents the local development, code formatting, Git hook, build, and CI verification commands for AndroidIDE.
 
 ## Toolchain Requirements
 
-- **JDK 17** (see `CONTRIBUTING.md`)
-- **Gradle 8.8** via the repository wrapper (`./gradlew`)
+- **JDK 17** (`actions/setup-java@v4`, `adopt`; see `CONTRIBUTING.md`)
+- **Gradle 8.8** via the repository wrapper (`./gradlew`, configured in `gradle/wrapper/gradle-wrapper.properties`)
 
 No extra runtimes (such as Node.js or Python) are required for formatting or verification.
 
@@ -30,31 +30,67 @@ Install the tracked pre-commit hook (`scripts/git-hooks/pre-commit`) once after 
 
 This sets `git config core.hooksPath scripts/git-hooks` so `git commit` runs `./gradlew spotlessCheck` automatically and blocks unformatted changes until you run `./gradlew spotlessApply`.
 
-## Local Commands for CI Parity
+## Build and Test Commands (CI Parity)
 
 Run these commands from the repository root to match `.github/workflows/build.yml`:
 
-- **Check formatting (strict mode, matches `check_formatting` CI job)**:
-  ```bash
-  ./gradlew spotlessCheck
-  ```
+### Code Formatting Checks
+Check formatting in strict mode (matches the `check_formatting` CI job):
 
-- **Auto-format modified files**:
-  ```bash
-  ./gradlew spotlessApply
-  ```
+```bash
+./gradlew spotlessCheck
+```
 
-- **Run unit tests (matches `run_unit_tests` CI job)**:
-  ```bash
-  ANDROIDIDE_TEST=true ./gradlew runTestsInCI --continue
-  ```
+Auto-format modified files:
 
-- **Build and test Tooling API (matches `run_tooling_api_tests` CI job)**:
-  ```bash
-  ANDROIDIDE_TEST=true TEST_TOOLING_API_IMPL=true ./gradlew :tooling:impl:build --continue
-  ```
+```bash
+./gradlew spotlessApply
+```
 
-- **Assemble debug APK (matches `build_apk` CI job)**:
-  ```bash
-  ./gradlew :core:app:assembleDebug
-  ```
+### Full Unit Tests
+Run all unit tests across root subprojects and the `composite-builds/build-logic` desugaring plugin (matches the `run_unit_tests` job in `.github/workflows/build.yml`):
+
+```bash
+ANDROIDIDE_TEST=true ./gradlew runTestsInCI --continue
+```
+
+Or without the CI environment flag:
+
+```bash
+./gradlew runTestsInCI --continue
+```
+
+- Root subprojects register `runTestsInCI` via `AndroidIDEPlugin` (`testDebugUnitTest` for Android modules, `test` for JVM modules).
+- The root `build.gradle.kts` registers a root `:runTestsInCI` lifecycle task wired to `gradle.includedBuild("build-logic").task(":desugaring:test")`, so unqualified `./gradlew runTestsInCI --continue` executes both subproject unit tests and the composite-build desugaring unit tests.
+
+### Targeted Desugaring Plugin Tests
+To run only the JUnit4 unit tests in `composite-builds/build-logic/desugaring` (`InsnLexerTest`, `InsnParserTest`, `ReflectionUtilsTest`):
+
+```bash
+./gradlew -p composite-builds/build-logic :desugaring:test
+```
+
+### Tooling API Tests
+Matches the `run_tooling_api_tests` job in `.github/workflows/build.yml`:
+
+```bash
+ANDROIDIDE_TEST=true TEST_TOOLING_API_IMPL=true ./gradlew :tooling:impl:build --continue
+```
+
+### APK Build
+Matches the `build_apk` job in `.github/workflows/build.yml`:
+
+```bash
+./gradlew :core:app:assembleDebug
+```
+
+## Test Reports
+
+- Unit test HTML reports are generated under `**/build/reports/tests/` (including `composite-builds/build-logic/desugaring/build/reports/tests/test/`).
+- CI uploads all `**/build/reports/tests/` directories in the `test-results-unit-tests` artifact with `if: ${{ always() }}`.
+
+## Project Structure Notes
+
+- `composite-builds/build-logic` is included via `pluginManagement.includeBuild` in `settings.gradle.kts` as `build-logic`.
+- `composite-builds/build-deps` and `composite-builds/build-deps-common` are included via `dependencyResolutionManagement.includeBuild`.
+- CI runs on JDK 17 (`actions/setup-java@v4`, `adopt`) with Gradle 8.8 (`gradle/wrapper/gradle-wrapper.properties`).
