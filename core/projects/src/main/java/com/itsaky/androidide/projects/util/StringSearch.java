@@ -300,8 +300,8 @@ public class StringSearch {
 
   public static String packageName(final BufferedReader reader) {
     try (reader) {
-      final var packagePattern = Pattern.compile("^package +(.*);");
-      final var startOfClass = Pattern.compile("^[\\w ]*class +\\w+");
+      final var packagePattern = Pattern.compile("^\\s*package\\s+([\\w.]+)\\s*;?\\s*$");
+      final var startOfClass = Pattern.compile("^[\\w ]*(?:class|interface|object|fun)\\s+\\w+");
       for (var line = reader.readLine(); line != null; line = reader.readLine()) {
         if (startOfClass.matcher(line).find()) {
           return "";
