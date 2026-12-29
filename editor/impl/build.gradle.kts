@@ -73,6 +73,7 @@ dependencies {
     implementation(projects.event.eventbusAndroid)
     implementation(projects.event.eventbusEvents)
     implementation(projects.java.lsp)
+    implementation(projects.kotlin.lsp)
     implementation(projects.utilities.shared)
     implementation(projects.xml.lsp)
 

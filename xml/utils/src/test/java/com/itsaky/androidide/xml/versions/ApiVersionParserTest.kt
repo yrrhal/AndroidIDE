@@ -342,4 +342,22 @@ class ApiVersionParserTest {
       assertThat(classInfo.removedIn).isEqualTo(0)
     }
   }
+
+  @Test
+  fun testRejectsDtdEntityExpansion() {
+    val xml = """
+            <!DOCTYPE api [
+                <!ENTITY marker "INERT_ENTITY_TEST">
+            ]>
+            <api version="34">
+                <class name="&marker;" since="1" deprecated="0" removed="0"/>
+            </api>
+        """.trimIndent()
+    val inputStream = ByteArrayInputStream(xml.toByteArray())
+
+    assertThrows(XMLStreamException::class.java) {
+      parser.parse(inputStream)
+    }
+    assertThat(parser.getClassInfo("INERT_ENTITY_TEST")).isNull()
+  }
 }
