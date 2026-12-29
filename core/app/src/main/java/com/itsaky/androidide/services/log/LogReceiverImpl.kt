@@ -23,11 +23,11 @@ import com.itsaky.androidide.logsender.ILogReceiver
 import com.itsaky.androidide.logsender.ILogSender
 import com.itsaky.androidide.models.LogLine
 import com.itsaky.androidide.tasks.executeAsyncProvideError
-import org.slf4j.LoggerFactory
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import org.slf4j.LoggerFactory
 
 /**
  * Handles IPC connections from other proceses.
@@ -37,13 +37,14 @@ import kotlin.concurrent.withLock
 class LogReceiverImpl(
   consumer: ((LogLine) -> Unit)? = null,
   private val packagesForUidProvider: (Int) -> Array<String>? = { null },
-  private val callingUidProvider: () -> Int = { Binder.getCallingUid() }
+  private val callingUidProvider: () -> Int = { Binder.getCallingUid() },
 ) : ILogReceiver.Stub(), AutoCloseable {
 
   private val senders = LogSendersRegistry()
-  private val senderHandler = MultiLogSenderHandler(
-    authenticator = { senderId, token -> senders.isValidSender(senderId, token) }
-  )
+  private val senderHandler =
+    MultiLogSenderHandler(
+      authenticator = { senderId, token -> senders.isValidSender(senderId, token) }
+    )
   private val secureRandom = SecureRandom()
   private val consumerLock = ReentrantLock(true)
   private val shouldStartReaders = AtomicBoolean(false)
@@ -103,9 +104,7 @@ class LogReceiverImpl(
   }
 
   override fun ping() {
-    doAsync("ping") {
-      Log.d("LogRecevier", "ping: Received a ping request")
-    }
+    doAsync("ping") { Log.d("LogRecevier", "ping: Received a ping request") }
   }
 
   override fun connect(sender: ILogSender?) {
@@ -125,7 +124,7 @@ class LogReceiverImpl(
         log.warn(
           "Rejecting connect request for package '{}' from unauthorized UID {}",
           packageName,
-          callingUid
+          callingUid,
         )
         return@doAsync
       }
@@ -134,7 +133,7 @@ class LogReceiverImpl(
       if (existingById != null && existingById.packageName != packageName) {
         log.warn(
           "Rejecting connect request from package '{}' with senderId already owned by another package",
-          packageName
+          packageName,
         )
         return@doAsync
       }
@@ -148,7 +147,8 @@ class LogReceiverImpl(
       if (existingSender?.isAlive() == true) {
         log.warn(
           "Client '${existingSender.packageName}' has been restarted with process ID '${caching.pid}'" +
-              " Previous connection with process ID '${existingSender.pid}' will be closed...")
+            " Previous connection with process ID '${existingSender.pid}' will be closed..."
+        )
         existingSender.onDisconnect()
       }
 
@@ -192,7 +192,7 @@ class LogReceiverImpl(
       log.warn(
         "Rejecting disconnect request for package '{}' from unauthorized UID {}",
         packageName,
-        callingUid
+        callingUid,
       )
       return
     }
@@ -206,14 +206,15 @@ class LogReceiverImpl(
       val registeredSender = senders.getByPackage(packageName)
       if (registeredSender == null) {
         log.warn(
-          "Received disconnect request from a log sender which is not connected: '${packageName}'")
+          "Received disconnect request from a log sender which is not connected: '${packageName}'"
+        )
         return@doAsync
       }
 
       if (registeredSender.id != senderId) {
         log.warn(
           "Rejecting disconnect request for package '{}' with mismatched senderId",
-          packageName
+          packageName,
         )
         return@doAsync
       }
@@ -244,7 +245,7 @@ class LogReceiverImpl(
   }
 
   override fun close() {
-    // TODO : Send close request to clients
+    disconnectAll()
     senderHandler.close()
     consumer = null
     connectionObserver = null

@@ -25,6 +25,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.content.res.Resources;
 import android.os.Build;
 import android.os.Build.VERSION;
@@ -41,6 +42,7 @@ import com.itsaky.androidide.logsender.utils.Logger;
 public class LogSenderService extends Service {
 
   private final LogSender logSender = new LogSender();
+  private boolean startupFailed = false;
   private static final int NOTIFICATION_ID = 644;
   private static final String NOTIFICATION_CHANNEL_NAME = "LogSender Service";
   private static final String NOTIFICATION_TITLE = "LogSender Service";
@@ -54,7 +56,19 @@ public class LogSenderService extends Service {
     Logger.debug("[LogSenderService] onCreate()");
     super.onCreate();
     setupNotificationChannel();
-    startForeground(NOTIFICATION_ID, buildNotification());
+    try {
+      final Notification notification = buildNotification();
+      if (VERSION.SDK_INT >= VERSION_CODES.Q) {
+        startForeground(
+            NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+      } else {
+        startForeground(NOTIFICATION_ID, notification);
+      }
+    } catch (Exception err) {
+      Logger.error("Failed to start LogSenderService in foreground", err);
+      startupFailed = true;
+      stopSelf();
+    }
   }
 
   @Override
@@ -67,7 +81,18 @@ public class LogSenderService extends Service {
   public int onStartCommand(Intent intent, int flags, int startId) {
     Logger.debug("onStartCommand", intent, flags, startId);
 
-    switch (intent.getAction()) {
+    if (startupFailed) {
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+
+    final String action = intent != null ? intent.getAction() : null;
+    if (action == null) {
+      Logger.warn("Received null intent or action in onStartCommand");
+      return START_NOT_STICKY;
+    }
+
+    switch (action) {
       case ACTION_START_SERVICE:
         actionStartService();
         break;
@@ -75,7 +100,7 @@ public class LogSenderService extends Service {
         actionStopService();
         break;
       default:
-        Logger.error("Unknown service action:", intent.getAction());
+        Logger.error("Unknown service action:", action);
         break;
     }
 
@@ -121,14 +146,16 @@ public class LogSenderService extends Service {
   @Override
   public void onDestroy() {
     Logger.debug("[LogSenderService] [onDestroy]");
-    if (!logSender.isConnected() && !logSender.isBinding()) {
-      Logger.debug("Not bound to AndroidIDE. Ignored.");
-      return;
+    try {
+      if (!logSender.isConnected() && !logSender.isBinding()) {
+        Logger.debug("Not bound to AndroidIDE. Ignored.");
+      } else {
+        Logger.warn("Service is being destroyed. Destroying log sender...");
+        logSender.destroy(getApplicationContext());
+      }
+    } finally {
+      super.onDestroy();
     }
-
-    Logger.warn("Service is being destroyed. Destroying log sender...");
-    logSender.destroy(getApplicationContext());
-    super.onDestroy();
   }
 
   private void setupNotificationChannel() {
@@ -136,11 +163,9 @@ public class LogSenderService extends Service {
       return;
     }
 
-    NotificationChannel channel = new NotificationChannel(
-        NOTIFICATION_CHANNEL_ID,
-        NOTIFICATION_CHANNEL_NAME,
-        NotificationManager.IMPORTANCE_LOW
-    );
+    NotificationChannel channel =
+        new NotificationChannel(
+            NOTIFICATION_CHANNEL_ID, NOTIFICATION_CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW);
 
     NotificationManager notificationManager = getSystemService(NotificationManager.class);
     if (notificationManager != null) {
@@ -152,7 +177,8 @@ public class LogSenderService extends Service {
     Resources res = getResources();
 
     // Set notification priority
-    // If holding a wake or wifi lock consider the notification of high priority since it's using power,
+    // If holding a wake or wifi lock consider the notification of high priority since it's using
+    // power,
     // otherwise use a low priority
     int priority = Notification.PRIORITY_LOW;
 
@@ -181,7 +207,8 @@ public class LogSenderService extends Service {
 
     // Set Exit button action
     Intent exitIntent = new Intent(this, LogSenderService.class).setAction(ACTION_STOP_SERVICE);
-    builder.addAction(android.R.drawable.ic_delete,
+    builder.addAction(
+        android.R.drawable.ic_delete,
         res.getString(R.string.notification_action_exit),
         PendingIntent.getService(this, 0, exitIntent, PendingIntent.FLAG_IMMUTABLE));
 

@@ -19,14 +19,14 @@ package com.itsaky.androidide.services.log
 
 import com.itsaky.androidide.logsender.socket.SenderInfoCommand
 import com.itsaky.androidide.models.LogLine
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.slf4j.LoggerFactory
 import java.io.BufferedReader
 import java.io.IOException
 import java.net.Socket
 import java.net.SocketException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 
 /**
  * Handles a single log sender.
@@ -38,41 +38,41 @@ class LogSenderHandler(
   private val socket: Socket,
   internal var consumer: ((LogLine) -> Unit)? = null,
   private var onClose: ((String) -> Unit)? = null,
-  private val reader: BufferedReader = socket.getInputStream().bufferedReader()
+  private val reader: BufferedReader = socket.getInputStream().bufferedReader(),
 ) : AutoCloseable {
 
-  @Volatile
-  private var manuallyClosed = false
+  @Volatile private var manuallyClosed = false
 
   companion object {
 
     private val log = LoggerFactory.getLogger(LogSenderHandler::class.java)
   }
 
-  suspend fun startAsync() = withContext(Dispatchers.IO) {
-    try {
-      reader.use { bufferedReader ->
-        while (!socket.isClosed) {
-          try {
-            val line = bufferedReader.readLine() ?: break
-            LogLine.forLogString(line)?.let { logLine -> consumer?.invoke(logLine) }
-          } catch (cancellation: CancellationException) {
-            break
+  suspend fun startAsync() =
+    withContext(Dispatchers.IO) {
+      try {
+        reader.use { bufferedReader ->
+          while (!socket.isClosed) {
+            try {
+              val line = bufferedReader.readLine() ?: break
+              LogLine.forLogString(line)?.let { logLine -> consumer?.invoke(logLine) }
+            } catch (cancellation: CancellationException) {
+              break
+            }
           }
         }
+      } catch (err: SocketException) {
+        if (!manuallyClosed) {
+          log.error("An error occurred while reading from socket", err)
+        }
+      } catch (err: IOException) {
+        if (!manuallyClosed) {
+          log.error("An error occurred while reading from socket", err)
+        }
+      } finally {
+        close()
       }
-    } catch (err: SocketException) {
-      if (!manuallyClosed) {
-        log.error("An error occurred while reading from socket", err)
-      }
-    } catch (err: IOException) {
-      if (!manuallyClosed) {
-        log.error("An error occurred while reading from socket", err)
-      }
-    } finally {
-      close()
     }
-  }
 
   override fun close() {
     try {
@@ -85,9 +85,10 @@ class LogSenderHandler(
     } catch (err: Throwable) {
       log.error("Failed to close socket", err)
     } finally {
-      onClose?.invoke(this.sender.senderId)
+      val closeCallback = this.onClose
       this.consumer = null
       this.onClose = null
+      closeCallback?.invoke(this.sender.senderId)
     }
   }
 }

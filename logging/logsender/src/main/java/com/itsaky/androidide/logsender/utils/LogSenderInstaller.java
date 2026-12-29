@@ -19,14 +19,14 @@ package com.itsaky.androidide.logsender.utils;
 
 import static com.itsaky.androidide.logsender.LogSender.PACKAGE_ANDROIDIDE;
 
-import android.app.Application;
 import android.app.BackgroundServiceStartNotAllowedException;
+import android.app.ForegroundServiceStartNotAllowedException;
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import com.itsaky.androidide.logsender.LogSender;
@@ -35,59 +35,66 @@ import com.itsaky.androidide.logsender.LogSenderService;
 /**
  * Content providers are loaded before the application class is created. {@link LogSenderInstaller}
  * is used to install {@link LogSender} on application start.
- * <p>
- * {@link LogSenderInstaller} automatically sets up the LogSender code that runs in the main app
+ *
+ * <p>{@link LogSenderInstaller} automatically sets up the LogSender code that runs in the main app
  * process.
  *
  * @author Akash Yadav
  * @see <a
- * href="https://github.com/square/leakcanary/blob/main/leakcanary-object-watcher-android/src/main/java/leakcanary/internal/MainProcessAppWatcherInstaller.kt">MainProcessAppWatcherInstaller</a>
+ *     href="https://github.com/square/leakcanary/blob/main/leakcanary-object-watcher-android/src/main/java/leakcanary/internal/MainProcessAppWatcherInstaller.kt">MainProcessAppWatcherInstaller</a>
  */
 public class LogSenderInstaller extends ContentProvider {
 
   @Override
   public boolean onCreate() {
-    final Application application = ((Application) getContext());
-    if (PACKAGE_ANDROIDIDE.equals(application.getPackageName())) {
+    final Context context = getContext();
+    if (context == null || PACKAGE_ANDROIDIDE.equals(context.getPackageName())) {
       // do not send logs to self
       return true;
     }
 
     try {
-      final Intent intent = new Intent(application, LogSenderService.class);
+      final Intent intent = new Intent(context, LogSenderService.class);
       intent.setAction(LogSenderService.ACTION_START_SERVICE);
 
       if (VERSION.SDK_INT >= VERSION_CODES.O) {
-        application.startForegroundService(intent);
+        context.startForegroundService(intent);
       } else {
-        application.startService(intent);
+        context.startService(intent);
       }
     } catch (Exception e) {
-
-      // starting a background service is not allowed on Android 12+
-      // ignore the BackgroundServiceStartNotAllowedException in such cases
-      if (VERSION.SDK_INT < VERSION_CODES.S
-          || !(e instanceof BackgroundServiceStartNotAllowedException)) {
-        throw new RuntimeException(e);
+      // starting a foreground or background service from the background is restricted on modern
+      // Android
+      if (isServiceStartNotAllowed(e)) {
+        Logger.warn("Failed to start LogSenderService from background", e);
+        return true;
       }
+
+      throw new RuntimeException(e);
     }
     return true;
   }
 
+  private static boolean isServiceStartNotAllowed(Exception e) {
+    if (VERSION.SDK_INT >= VERSION_CODES.S
+        && (e instanceof ForegroundServiceStartNotAllowedException
+            || e instanceof BackgroundServiceStartNotAllowedException)) {
+      return true;
+    }
 
-  @Override
-  public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
-      String sortOrder
-  ) {
-    return null;
+    return e instanceof IllegalStateException;
   }
 
+  @Override
+  public Cursor query(
+      Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+    return null;
+  }
 
   @Override
   public String getType(Uri uri) {
     return null;
   }
-
 
   @Override
   public Uri insert(Uri uri, ContentValues values) {
@@ -95,14 +102,12 @@ public class LogSenderInstaller extends ContentProvider {
   }
 
   @Override
-  public int delete(Uri uri, String selection, String[] selectionArgs
-  ) {
+  public int delete(Uri uri, String selection, String[] selectionArgs) {
     return 0;
   }
 
   @Override
-  public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs
-  ) {
+  public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
     return 0;
   }
 }

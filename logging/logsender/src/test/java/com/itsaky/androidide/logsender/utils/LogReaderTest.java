@@ -36,9 +36,59 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
 public class LogReaderTest {
+
+  @Test
+  public void cancel_unblocksReadLine_andDestroysSubprocess() throws Exception {
+    final String senderId = UUID.randomUUID().toString();
+    final String pkg = "com.example.test";
+
+    try (ServerSocket server = new ServerSocket(0)) {
+      server.setSoTimeout(5000);
+
+      // Print own PID and then block so LogReader blocks in reader.readLine()
+      LogReader reader =
+          new LogReader(
+              senderId,
+              pkg,
+              server.getLocalPort(),
+              new String[] {"sh", "-c", "echo $$; exec sleep 60"});
+      reader.start();
+
+      try (Socket client = server.accept();
+          BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()))) {
+
+        String handshake = in.readLine();
+        assertThat(handshake).isEqualTo(new SenderInfoCommand(senderId, pkg).toString().trim());
+
+        String pidLine = in.readLine();
+        assertThat(pidLine).isNotNull();
+        long pid = Long.parseLong(pidLine.trim());
+
+        reader.cancel();
+        reader.join(5000);
+
+        assertThat(reader.isAlive()).isFalse();
+
+        // Give the OS a brief moment to reap the terminated child process
+        long deadline = System.currentTimeMillis() + 3000;
+        boolean processAlive = true;
+        while (System.currentTimeMillis() < deadline) {
+          int exit = new ProcessBuilder("kill", "-0", String.valueOf(pid)).start().waitFor();
+          if (exit != 0) {
+            processAlive = false;
+            break;
+          }
+          Thread.sleep(50);
+        }
+        assertThat(processAlive).isFalse();
+      }
+    }
+  }
 
   @Test
   public void logReader_sendsHandshakeAndStreamsLinesOverLoopback() throws Exception {
@@ -51,23 +101,28 @@ public class LogReaderTest {
     try (ServerSocket serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       final int port = serverSocket.getLocalPort();
 
-      final Thread serverThread = new Thread(() -> {
-        try (Socket client = serverSocket.accept();
-            BufferedReader reader = new BufferedReader(
-                new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {
-          String line;
-          while ((line = reader.readLine()) != null) {
-            receivedLines.add(line);
-          }
-        } catch (Exception ignored) {
-          // test assertion below verifies received lines
-        } finally {
-          finished.countDown();
-        }
-      });
+      final Thread serverThread =
+          new Thread(
+              () -> {
+                try (Socket client = serverSocket.accept();
+                    BufferedReader reader =
+                        new BufferedReader(
+                            new InputStreamReader(
+                                client.getInputStream(), StandardCharsets.UTF_8))) {
+                  String line;
+                  while ((line = reader.readLine()) != null) {
+                    receivedLines.add(line);
+                  }
+                } catch (Exception ignored) {
+                  // test assertion below verifies received lines
+                } finally {
+                  finished.countDown();
+                }
+              });
       serverThread.start();
 
-      final String[] cmd = new String[]{"/bin/sh", "-c", "printf 'first log line\\nsecond log line\\n'"};
+      final String[] cmd =
+          new String[] {"/bin/sh", "-c", "printf 'first log line\\nsecond log line\\n'"};
       final LogReader logReader = new LogReader(senderId, packageName, port, token, cmd);
       logReader.start();
       logReader.join(5_000);
@@ -95,24 +150,31 @@ public class LogReaderTest {
 
     try (ServerSocket serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       final int port = serverSocket.getLocalPort();
-      final Thread serverThread = new Thread(() -> {
-        try (Socket client = serverSocket.accept();
-            BufferedReader reader = new BufferedReader(
-                new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {
-          if (reader.readLine() != null) {
-            handshakeReceived.countDown();
-          }
-          while (reader.readLine() != null) {
-            // drain until closed
-          }
-        } catch (Exception ignored) {
-        }
-      });
+      final Thread serverThread =
+          new Thread(
+              () -> {
+                try (Socket client = serverSocket.accept();
+                    BufferedReader reader =
+                        new BufferedReader(
+                            new InputStreamReader(
+                                client.getInputStream(), StandardCharsets.UTF_8))) {
+                  if (reader.readLine() != null) {
+                    handshakeReceived.countDown();
+                  }
+                  while (reader.readLine() != null) {
+                    // drain until closed
+                  }
+                } catch (Exception ignored) {
+                }
+              });
       serverThread.start();
 
-      final String[] cmd = new String[]{
-          "/bin/sh", "-c", "i=0; while [ $i -lt 200 ]; do echo \"line-$i\"; i=$((i+1)); sleep 0.05; done"
-      };
+      final String[] cmd =
+          new String[] {
+            "/bin/sh",
+            "-c",
+            "i=0; while [ $i -lt 200 ]; do echo \"line-$i\"; i=$((i+1)); sleep 0.05; done"
+          };
       final LogReader logReader = new LogReader(senderId, "com.example.cancel", port, cmd);
       logReader.start();
 
@@ -130,12 +192,12 @@ public class LogReaderTest {
       closedPort = tmp.getLocalPort();
     }
 
-    final LogReader logReader = new LogReader(
-        UUID.randomUUID().toString(),
-        "com.example.fail",
-        closedPort,
-        new String[]{"/bin/sh", "-c", "echo unused"}
-    );
+    final LogReader logReader =
+        new LogReader(
+            UUID.randomUUID().toString(),
+            "com.example.fail",
+            closedPort,
+            new String[] {"/bin/sh", "-c", "echo unused"});
     logReader.start();
     logReader.join(5_000);
     assertThat(logReader.isAlive()).isFalse();

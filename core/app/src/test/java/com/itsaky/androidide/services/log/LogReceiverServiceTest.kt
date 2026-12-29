@@ -25,14 +25,6 @@ import com.itsaky.androidide.logsender.ILogSender
 import com.itsaky.androidide.logsender.LogSender
 import com.itsaky.androidide.logsender.socket.SenderInfoCommand
 import com.itsaky.androidide.models.LogLine
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.Socket
@@ -41,8 +33,17 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -51,7 +52,7 @@ class LogReceiverServiceTest {
   private class FakeLogSender(
     private val pkg: String,
     private val senderId: String = UUID.randomUUID().toString(),
-    private val processId: Int = 4321
+    private val processId: Int = 4321,
   ) : ILogSender {
     val startedPort = AtomicInteger(-1)
     val receivedToken = AtomicReference<String?>(null)
@@ -59,15 +60,21 @@ class LogReceiverServiceTest {
     val disconnected = AtomicInteger(0)
 
     override fun asBinder(): IBinder? = null
+
     override fun ping() {}
+
     override fun startReader(port: Int, token: String?) {
       startedPort.set(port)
       receivedToken.set(token)
       startLatch.countDown()
     }
+
     override fun getPid(): Int = processId
+
     override fun getPackageName(): String = pkg
+
     override fun getId(): String = senderId
+
     override fun onDisconnect() {
       disconnected.incrementAndGet()
     }
@@ -97,6 +104,38 @@ class LogReceiverServiceTest {
       // Unbinding resets isBoundToConsumer so self UID can rebind
       service.onUnbind(consumerIntent)
       assertNotNull(service.onBind(consumerIntent))
+    } finally {
+      controller.destroy()
+    }
+  }
+
+  @Test
+  fun `onUnbind resets consumer binding state and allows consumer rebind`() {
+    val controller = Robolectric.buildService(LogReceiverService::class.java)
+    val service = controller.create().get()
+    service.isLogSenderEnabled = { true }
+    service.myUidProvider = { 10000 }
+    service.callingUidProvider = { 10000 }
+    try {
+      val consumerIntent = Intent(LogReceiverService.ACTION_CONNECT_LOG_CONSUMER)
+
+      val firstBinder = service.onBind(consumerIntent) as? LogReceiverImpl
+      assertThat(firstBinder).isNotNull()
+
+      service.setConsumer { /* no-op */ }
+      assertThat(firstBinder!!.consumer).isNotNull()
+
+      // While bound, a second consumer bind is rejected
+      assertThat(service.onBind(consumerIntent)).isNull()
+
+      // Unbinding resets isBoundToConsumer and clears consumer
+      val allowRebind = service.onUnbind(consumerIntent)
+      assertThat(allowRebind).isTrue()
+      assertThat(firstBinder.consumer).isNull()
+
+      // Subsequent consumer bind succeeds
+      val reboundBinder = service.onBind(consumerIntent)
+      assertThat(reboundBinder).isSameInstanceAs(firstBinder)
     } finally {
       controller.destroy()
     }
@@ -179,6 +218,59 @@ class LogReceiverServiceTest {
       assertThat(sender.disconnected.get()).isEqualTo(1)
     } finally {
       controller.destroy()
+    }
+  }
+
+  @Test
+  fun `LogReceiverImpl close disconnects all connected senders`() {
+    val receiver =
+      LogReceiverImpl(
+        packagesForUidProvider = { arrayOf("com.example.connected") },
+        callingUidProvider = { 10001 },
+      )
+    val disconnected = AtomicBoolean(false)
+    val connectLatch = CountDownLatch(1)
+
+    val fakeSender =
+      object : ILogSender.Stub() {
+        private val senderId = UUID.randomUUID().toString()
+
+        override fun ping() {}
+
+        override fun startReader(port: Int, token: String?) {}
+
+        override fun getPid(): Int = 1234
+
+        override fun getPackageName(): String = "com.example.connected"
+
+        override fun getId(): String = senderId
+
+        override fun onDisconnect() {
+          disconnected.set(true)
+        }
+      }
+
+    try {
+      receiver.connectionObserver = { params ->
+        if (params.totalConnections > 0) {
+          connectLatch.countDown()
+        }
+      }
+      receiver.acceptSenders()
+
+      // Wait briefly for MultiLogSenderHandler to bind its ServerSocket
+      val deadline = System.currentTimeMillis() + 5000
+      while (receiver.getSenderHandlerPort() == -1 && System.currentTimeMillis() < deadline) {
+        Thread.sleep(20)
+      }
+
+      receiver.connect(fakeSender)
+      assertThat(connectLatch.await(5, TimeUnit.SECONDS)).isTrue()
+
+      receiver.close()
+      assertThat(disconnected.get()).isTrue()
+    } finally {
+      receiver.close()
     }
   }
 }
