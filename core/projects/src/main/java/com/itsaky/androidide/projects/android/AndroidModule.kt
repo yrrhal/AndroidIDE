@@ -322,16 +322,35 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   }
 
   /** Updates the resource table for this module. */
-  fun updateResourceTable() {
-    if (this.namespace == null) {
-      return
-    }
+  open fun updateResourceTable() {
+    val namespace = this.namespace ?: return
 
     CompletableFuture.runAsync {
       val tableRegistry = ResourceTableRegistry.getInstance()
       val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return@runAsync
-      tableRegistry.removeTable(this.namespace)
-      tableRegistry.forPackage(this.namespace, *resDirs.toTypedArray())
+      tableRegistry.refreshPackage(namespace, *resDirs.toTypedArray())
+    }
+  }
+
+  /** Incrementally updates the resource table for a single modified values XML file. */
+  open fun updateResourceFile(file: File) {
+    val namespace = this.namespace ?: return
+
+    CompletableFuture.runAsync {
+      val tableRegistry = ResourceTableRegistry.getInstance()
+      val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return@runAsync
+      tableRegistry.updateResourceFile(namespace, file, *resDirs.toTypedArray())
+    }
+  }
+
+  /** Refreshes cached non-values file references in the resource table for this module. */
+  open fun updateResourceFileReferences() {
+    val namespace = this.namespace ?: return
+
+    CompletableFuture.runAsync {
+      val tableRegistry = ResourceTableRegistry.getInstance()
+      val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return@runAsync
+      tableRegistry.updateFileReferences(namespace, *resDirs.toTypedArray())
     }
   }
 
