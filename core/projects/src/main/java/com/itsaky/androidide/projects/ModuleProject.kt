@@ -111,6 +111,37 @@ abstract class ModuleProject(
   abstract fun getCompileModuleProjects(): List<ModuleProject>
 
   /**
+   * Collects compile classpaths for this module and its transitive dependencies while tracking
+   * visited module paths and library keys.
+   */
+  internal open fun collectCompileClasspaths(
+    workspace: IWorkspace?,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    if (!visitedModules.add(this.path)) {
+      return
+    }
+    result.addAll(getCompileClasspaths())
+  }
+
+  /**
+   * Collects transitive compile-scope module projects while tracking visited module paths.
+   */
+  internal open fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    visitedModules: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    for (module in getCompileModuleProjects()) {
+      if (visitedModules.add(module.path)) {
+        result.add(module)
+      }
+    }
+  }
+
+  /**
    * Find the source root of the given [file].
    *
    * @param file The file to find the source root for.

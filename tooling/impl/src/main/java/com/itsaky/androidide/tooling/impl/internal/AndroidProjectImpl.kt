@@ -118,16 +118,16 @@ internal class AndroidProjectImpl(
 
   private fun fillLibrary(item: GraphItem, libraries: Map<String, Library>,
     seen: HashMap<String, DefaultLibrary>): DefaultLibrary? {
+    seen[item.key]?.let { return it }
 
     val lib = libraries[item.key] ?: return null
     val library = copy(lib)
+    seen[item.key] = library
 
     for (dependency in item.dependencies) {
-      val dep = fillLibrary(dependency, libraries, seen)!!
+      val dep = fillLibrary(dependency, libraries, seen) ?: continue
       library.dependencies.add(dep.key)
     }
-
-    seen[item.key] = library
 
     return library
   }
