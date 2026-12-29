@@ -51,14 +51,12 @@ public class EditorBottomSheetTabAdapter extends FragmentStateAdapter {
             BuildOutputFragment.class,
             ++index));
     this.fragments.add(
-        new Tab(fragmentActivity.getString(R.string.app_logs), AppLogFragment.class, ++index));
-    this.fragments.add(
-        new Tab(fragmentActivity.getString(R.string.ide_logs), IDELogFragment.class, ++index));
-    this.fragments.add(
         new Tab(
             fragmentActivity.getString(R.string.view_diags),
             DiagnosticsListFragment.class,
             ++index));
+    this.fragments.add(
+        new Tab(fragmentActivity.getString(R.string.app_logs), AppLogFragment.class, ++index));
     this.fragments.add(
         new Tab(
             fragmentActivity.getString(R.string.view_search_results),
@@ -69,6 +67,8 @@ public class EditorBottomSheetTabAdapter extends FragmentStateAdapter {
             fragmentActivity.getString(R.string.title_debugger),
             DebuggerFragment.class,
             ++index));
+    this.fragments.add(
+        new Tab(fragmentActivity.getString(R.string.ide_logs), IDELogFragment.class, ++index));
   }
 
   public Fragment getFragmentAtIndex(int index) {

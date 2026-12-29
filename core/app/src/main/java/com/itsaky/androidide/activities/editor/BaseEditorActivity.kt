@@ -244,8 +244,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     installationCallback = null
 
     if (isDestroying) {
-      memoryUsageWatcher.stopWatching(true)
-      memoryUsageWatcher.listener = null
+      stopMemoryUsageWatching(true)
       editorActivityScope.cancelIfActive("Activity is being destroyed")
     }
   }
@@ -391,6 +390,22 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     watchMemory()
   }
 
+  private fun onSwipeRevealDragStateChanged(
+    swipeRevealLayout: SwipeRevealLayout,
+    state: Int
+  ) {
+    when (state) {
+      SwipeRevealLayout.STATE_DRAGGING -> startMemoryUsageWatching()
+      SwipeRevealLayout.STATE_IDLE -> {
+        if (swipeRevealLayout.isOpen) {
+          startMemoryUsageWatching()
+        } else {
+          stopMemoryUsageWatching(false)
+        }
+      }
+    }
+  }
+
   private fun onSwipeRevealDragProgress(progress: Float) {
     _binding?.apply {
       contentCard.progress = progress
@@ -429,9 +444,22 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
   }
 
   private fun watchMemory() {
-    memoryUsageWatcher.listener = memoryUsageListener
     memoryUsageWatcher.watchProcess(Process.myPid(), PROC_IDE)
     resetMemUsageChart()
+  }
+
+  private fun startMemoryUsageWatching() {
+    memoryUsageWatcher.listener = memoryUsageListener
+    if (!memoryUsageWatcher.isWatching) {
+      memoryUsageWatcher.startWatching()
+    }
+  }
+
+  private fun stopMemoryUsageWatching(unwatchAll: Boolean = false) {
+    memoryUsageWatcher.listener = null
+    if (memoryUsageWatcher.isWatching || unwatchAll) {
+      memoryUsageWatcher.stopWatching(unwatchAll)
+    }
   }
 
   protected fun resetMemUsageChart() {
@@ -486,8 +514,7 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
 
   override fun onPause() {
     super.onPause()
-    memoryUsageWatcher.listener = null
-    memoryUsageWatcher.stopWatching(false)
+    stopMemoryUsageWatching(false)
 
     this.isDestroying = isFinishing
     getFileTreeFragment()?.saveTreeState()
@@ -497,8 +524,11 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     super.onResume()
     invalidateOptionsMenu()
 
-    memoryUsageWatcher.listener = memoryUsageListener
-    memoryUsageWatcher.startWatching()
+    if (binding.swipeReveal.isOpen) {
+      startMemoryUsageWatching()
+    } else {
+      stopMemoryUsageWatching(false)
+    }
 
     try {
       getFileTreeFragment()?.refreshIfDirty()
@@ -719,20 +749,12 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
     setupNoEditorView()
     setupBottomSheet()
 
-    if (!app.prefManager.getBoolean(
-        KEY_BOTTOM_SHEET_SHOWN
-      ) && editorBottomSheet?.state != BottomSheetBehavior.STATE_EXPANDED
-    ) {
-      editorBottomSheet?.state = BottomSheetBehavior.STATE_EXPANDED
-      ThreadUtils.runOnUiThreadDelayed({
-        editorBottomSheet?.state = BottomSheetBehavior.STATE_COLLAPSED
-        app.prefManager.putBoolean(KEY_BOTTOM_SHEET_SHOWN, true)
-      }, 1500)
-    }
-
     binding.contentCard.progress = 0f
     binding.swipeReveal.dragListener = object : SwipeRevealLayout.OnDragListener {
-      override fun onDragStateChanged(swipeRevealLayout: SwipeRevealLayout, state: Int) {}
+      override fun onDragStateChanged(swipeRevealLayout: SwipeRevealLayout, state: Int) {
+        onSwipeRevealDragStateChanged(swipeRevealLayout, state)
+      }
+
       override fun onDragProgress(swipeRevealLayout: SwipeRevealLayout, progress: Float) {
         onSwipeRevealDragProgress(progress)
       }

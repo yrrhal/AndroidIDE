@@ -18,6 +18,7 @@
 package com.itsaky.androidide.actions.etc
 
 import android.content.Context
+import android.view.MenuItem
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.itsaky.androidide.R
@@ -60,5 +61,9 @@ class ReloadColorSchemesAction(context: Context, override val order: Int) : Edit
       }
     }
     return true
+  }
+
+  override fun getShowAsActionFlags(data: ActionData): Int {
+    return MenuItem.SHOW_AS_ACTION_NEVER
   }
 }

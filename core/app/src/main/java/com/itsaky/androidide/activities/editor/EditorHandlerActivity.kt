@@ -381,10 +381,6 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
           }
         }
 
-        if (!action.enabled) {
-          showAsAction = MenuItem.SHOW_AS_ACTION_NEVER
-        }
-
         item.setShowAsAction(showAsAction)
 
         action.createActionView(data)?.let { item.actionView = it }

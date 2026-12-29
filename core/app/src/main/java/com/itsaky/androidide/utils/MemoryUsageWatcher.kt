@@ -24,14 +24,16 @@ import androidx.collection.IntObjectMap
 import androidx.collection.MutableIntObjectMap
 import androidx.core.content.getSystemService
 import com.itsaky.androidide.app.BaseApplication
-import com.itsaky.androidide.tasks.cancelIfActive
 import com.termux.shared.reflection.ReflectionUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
@@ -51,9 +53,10 @@ class MemoryUsageWatcher(
 
   @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
   private val coroutineDispatcher = newSingleThreadContext("MemoryUsageWatcher")
-  private val coroutineScope = CoroutineScope(coroutineDispatcher)
+  private val coroutineScope = CoroutineScope(SupervisorJob() + coroutineDispatcher)
   private val memoryUsage = ConcurrentHashMap<Int, ProcessMemoryInfo>()
   private val watching = AtomicBoolean(false)
+  private var watchingJob: Job? = null
 
   /**
    * Whether the memory usage watcher is watching processes for their memory usage.
@@ -91,8 +94,9 @@ class MemoryUsageWatcher(
 
     watching.set(true)
 
-    coroutineScope.launch(context = SupervisorJob() + coroutineDispatcher) {
-      while (isWatching) {
+    watchingJob?.cancel(CancellationException("Restarting memory usage watcher"))
+    watchingJob = coroutineScope.launch {
+      while (isWatching && isActive) {
         readUsages()
 
         // don't bother to update if no listeners are set
@@ -106,7 +110,7 @@ class MemoryUsageWatcher(
           }
         }
 
-        delay(1000)
+        delay(updateInterval)
       }
     }
   }
@@ -224,7 +228,8 @@ class MemoryUsageWatcher(
       unwatchAll()
     }
     watching.set(false)
-    coroutineScope.cancelIfActive("Cancellation requested")
+    watchingJob?.cancel(CancellationException("Cancellation requested"))
+    watchingJob = null
   }
 
   /**
