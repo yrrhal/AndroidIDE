@@ -18,6 +18,7 @@
 @file:Suppress("UnstableApiUsage")
 
 import com.itsaky.androidide.build.config.BuildConfig
+import com.itsaky.androidide.build.config.CI
 import com.itsaky.androidide.build.config.FDroidConfig
 import com.itsaky.androidide.build.config.publishingVersion
 import com.itsaky.androidide.plugins.AndroidIDEPlugin
@@ -28,6 +29,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
   id("build-logic.root-project")
+  alias(libs.plugins.spotless)
   alias(libs.plugins.android.application) apply false
   alias(libs.plugins.android.library) apply false
   alias(libs.plugins.kotlin.android) apply false
@@ -36,6 +38,86 @@ plugins {
   alias(libs.plugins.gradle.publish) apply false
   alias(libs.plugins.protobuf) apply false
   alias(libs.plugins.benchmark) apply false
+}
+
+FDroidConfig.load(project)
+
+fun resolveSpotlessRatchetRef(): String? {
+  if (!CI.isGitRepo || FDroidConfig.isFDroidBuild) {
+    return null
+  }
+
+  val explicitRef =
+    providers.gradleProperty("spotless.ratchetFrom").orNull?.takeIf { it.isNotBlank() }
+  if (explicitRef != null) {
+    return explicitRef
+  }
+
+  val candidates = buildList {
+    System.getenv("GITHUB_BASE_REF")?.takeIf { it.isNotBlank() }?.let { add("origin/$it") }
+    add("origin/dev")
+    add("dev")
+    add("origin/main")
+    add("HEAD")
+  }
+
+  for (ref in candidates) {
+    val exitCode =
+      ProcessBuilder("git", "rev-parse", "--verify", "--quiet", ref)
+        .directory(rootDir)
+        .redirectErrorStream(true)
+        .start()
+        .waitFor()
+    if (exitCode == 0) {
+      return ref
+    }
+  }
+
+  return null
+}
+
+val spotlessExcludes =
+  arrayOf(
+    "**/build/**",
+    "composite-builds/build-deps/**",
+    "composite-builds/external/**",
+    ".gradle/**",
+    ".idea/**",
+  )
+
+spotless {
+  val ratchetRef = resolveSpotlessRatchetRef()
+  if (ratchetRef != null) {
+    ratchetFrom(ratchetRef)
+  } else {
+    isEnforceCheck = false
+  }
+
+  java {
+    target("**/*.java")
+    targetExclude(*spotlessExcludes)
+    googleJavaFormat("1.22.0")
+  }
+
+  kotlin {
+    target("**/*.kt")
+    targetExclude(*spotlessExcludes)
+    ktfmt("0.49").googleStyle()
+  }
+
+  kotlinGradle {
+    target("**/*.kts")
+    targetExclude(*spotlessExcludes)
+    ktfmt("0.49").googleStyle()
+  }
+
+  format("xml") {
+    target("**/*.xml")
+    targetExclude(*spotlessExcludes)
+    indentWithSpaces(2)
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
 }
 
 buildscript {
@@ -60,25 +142,17 @@ subprojects {
   // Always load the F-Droid config
   FDroidConfig.load(project)
 
-  afterEvaluate {
-    apply { plugin(AndroidIDEPlugin::class.java) }
-  }
+  afterEvaluate { apply { plugin(AndroidIDEPlugin::class.java) } }
 
   project.version = rootProject.version
 
-  plugins.withId("com.android.application") {
-    configureAndroidModule(libs.androidx.libDesugaring)
-  }
-  plugins.withId("com.android.library") {
-    configureAndroidModule(libs.androidx.libDesugaring)
-  }
+  plugins.withId("com.android.application") { configureAndroidModule(libs.androidx.libDesugaring) }
+  plugins.withId("com.android.library") { configureAndroidModule(libs.androidx.libDesugaring) }
   plugins.withId("java-library") { configureJavaModule() }
   plugins.withId("com.vanniktech.maven.publish.base") { configureMavenPublish() }
 
   plugins.withId("com.gradle.plugin-publish") {
-    configure<GradlePluginDevelopmentExtension> {
-      version = project.publishingVersion
-    }
+    configure<GradlePluginDevelopmentExtension> { version = project.publishingVersion }
   }
 
   tasks.withType<KotlinCompile>().configureEach {
@@ -89,4 +163,4 @@ subprojects {
   }
 }
 
-tasks.register<Delete>("clean") { delete(rootProject.layout.buildDirectory) }
+tasks.named<Delete>("clean") { delete(rootProject.layout.buildDirectory) }

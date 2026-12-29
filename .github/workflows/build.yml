@@ -26,6 +26,20 @@ env:
   ReleaseAndroidIDE: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
+  check_formatting:
+    name: Check formatting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 0
+      - name: Set up JDK and Gradle
+        uses: ./.github/actions/setup-gradle-env
+      - name: Check formatting
+        run: ./gradlew spotlessCheck --stacktrace
+
   build_apk:
     permissions:
       contents: read
