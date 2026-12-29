@@ -31,6 +31,8 @@ import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.widget.RelativeLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.itsaky.androidide.flashbar.Flashbar.Companion.DURATION_INDEFINITE
 import com.itsaky.androidide.flashbar.Flashbar.DismissEvent
 import com.itsaky.androidide.flashbar.Flashbar.DismissEvent.*
@@ -194,11 +196,39 @@ internal class FlashbarContainerView(context: Context)
     }
 
     internal fun adjustOrientation(activity: Activity) {
-        val flashbarContainerViewLp = LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        applyNavigationBarMargins(activity)
+
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            applyNavigationBarMargins(activity, insets)
+            insets
+        }
+
+        if (isAttachedToWindow) {
+            ViewCompat.requestApplyInsets(this)
+        } else {
+            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    applyNavigationBarMargins(activity)
+                    ViewCompat.requestApplyInsets(v)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
+        }
+    }
+
+    private fun applyNavigationBarMargins(
+        activity: Activity,
+        insets: WindowInsetsCompat? = null
+    ) {
+        val flashbarContainerViewLp =
+            (layoutParams as? LayoutParams) ?: LayoutParams(MATCH_PARENT, MATCH_PARENT)
 
         val navigationBarPosition = activity.getNavigationBarPosition()
-        val navigationBarSize = activity.getNavigationBarSizeInPx()
+        val navigationBarSize = activity.getNavigationBarSizeInPx(insets)
 
+        flashbarContainerViewLp.setMargins(0, 0, 0, 0)
         when (navigationBarPosition) {
             LEFT -> flashbarContainerViewLp.leftMargin = navigationBarSize
             TOP -> flashbarContainerViewLp.topMargin = navigationBarSize
