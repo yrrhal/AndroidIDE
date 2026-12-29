@@ -81,11 +81,16 @@ class SaveFileAction(context: Context, override val order: Int) : EditorRelatedA
         return
       }
 
-      // show save notification before calling 'notifySyncNeeded' so that the file save notification
-      // does not overlap the sync notification
-      context.flashSuccess(R.string.all_saved)
-
       val saveResult = result.result
+      if (saveResult.hasFailures()) {
+        context.showSaveFailureBanner(saveResult)
+      } else {
+        context.dismissSaveFailureBanner()
+        // show save notification before calling 'notifySyncNeeded' so that the file save notification
+        // does not overlap the sync notification
+        context.flashSuccess(R.string.all_saved)
+      }
+
       if (saveResult.xmlSaved) {
         ProjectManagerImpl.getInstance().generateSources()
       }

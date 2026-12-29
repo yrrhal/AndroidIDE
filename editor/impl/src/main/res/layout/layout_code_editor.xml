@@ -42,4 +42,53 @@
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/rw_progress" />
 
+  <LinearLayout
+    android:id="@+id/read_error_container"
+    android:layout_width="0dp"
+    android:layout_height="0dp"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:visibility="gone"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/rw_progress"
+    tools:visibility="visible">
+
+    <ImageView
+      android:id="@+id/read_error_icon"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:contentDescription="@string/msg_file_read_failed"
+      android:src="@drawable/ic_error"
+      app:tint="?attr/colorError" />
+
+    <TextView
+      android:id="@+id/read_error_title"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
+      android:gravity="center"
+      android:text="@string/msg_file_read_failed"
+      android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+    <TextView
+      android:id="@+id/read_error_message"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:gravity="center"
+      android:textAppearance="?attr/textAppearanceBodyMedium"
+      tools:text="Unable to read Main.java: Permission denied" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/read_error_retry"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="16dp"
+      android:text="@string/retry" />
+
+  </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

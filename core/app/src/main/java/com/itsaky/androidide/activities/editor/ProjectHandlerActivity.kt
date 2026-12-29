@@ -47,6 +47,7 @@ import com.itsaky.androidide.services.builder.GradleBuildServiceConnnection
 import com.itsaky.androidide.services.builder.gradleDistributionParams
 import com.itsaky.androidide.tasks.executeAsyncProvideError
 import com.itsaky.androidide.tasks.executeWithProgress
+import com.itsaky.androidide.ui.CodeEditorView
 import com.itsaky.androidide.tooling.api.messages.AndroidInitializationParams
 import com.itsaky.androidide.tooling.api.messages.InitializeProjectParams
 import com.itsaky.androidide.tooling.api.messages.result.InitializeResult
@@ -108,6 +109,15 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   abstract fun doCloseAll(runAfter: () -> Unit)
 
   abstract fun saveOpenedFiles()
+
+  protected open fun getUnsavedEditors(): List<CodeEditorView> = emptyList()
+
+  protected open fun confirmUnsavedProjectClose(
+    unsavedEditors: List<CodeEditorView>,
+    onConfirmClose: () -> Unit
+  ) {
+    onConfirmClose()
+  }
 
   override fun doDismissSearchProgress() {
     if (mSearchingProgress?.isShowing == true) {
@@ -696,10 +706,18 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   private fun confirmProjectClose() {
+    val unsavedEditors = getUnsavedEditors()
+    if (unsavedEditors.isNotEmpty()) {
+      confirmUnsavedProjectClose(unsavedEditors) {
+        closeProject(true)
+      }
+      return
+    }
+
     val builder = newMaterialDialogBuilder(this)
     builder.setTitle(string.title_confirm_project_close)
     builder.setMessage(string.msg_confirm_project_close)
-    builder.setNegativeButton(string.no, null)
+    builder.setNegativeButton(android.R.string.cancel, null)
     builder.setPositiveButton(string.yes) { dialog, _ ->
       dialog.dismiss()
       closeProject(true)

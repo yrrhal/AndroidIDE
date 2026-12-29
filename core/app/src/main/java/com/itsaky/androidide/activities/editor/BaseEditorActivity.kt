@@ -101,6 +101,7 @@ import com.itsaky.androidide.viewmodel.EditorViewModel
 import com.itsaky.androidide.xml.resources.ResourceTableRegistry
 import com.itsaky.androidide.xml.versions.ApiVersionsRegistry
 import com.itsaky.androidide.xml.widgets.WidgetTableRegistry
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.greenrobot.eventbus.Subscribe
@@ -130,10 +131,16 @@ abstract class BaseEditorActivity : EdgeToEdgeIDEActivity(), TabLayout.OnTabSele
   var isDestroying = false
     protected set
 
+  private val editorActivityExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+    log.error("Uncaught exception in editorActivityScope", throwable)
+  }
+
   /**
    * Editor activity's [CoroutineScope] for executing tasks in the background.
    */
-  protected val editorActivityScope = CoroutineScope(Dispatchers.Default)
+  protected val editorActivityScope = CoroutineScope(
+    Dispatchers.Default + editorActivityExceptionHandler
+  )
 
   internal var installationCallback: ApkInstallationSessionCallback? = null
 

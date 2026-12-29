@@ -42,6 +42,7 @@ import com.itsaky.androidide.lsp.java.JavaLanguageServer
 import com.itsaky.androidide.lsp.xml.XMLLanguageServer
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.preferences.internal.EditorPreferences
+import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.tasks.runOnUiThread
@@ -50,6 +51,8 @@ import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.text.LineSeparator
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.Magnifier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -57,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
@@ -79,9 +83,16 @@ class CodeEditorView(
 
   private var _binding: LayoutCodeEditorBinding? = null
   private var _searchLayout: EditorSearchLayout? = null
+  private var _file: File = file
+  private var hasReadError = false
+
+  private val codeEditorExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+    log.error("Uncaught exception in codeEditorScope", throwable)
+  }
 
   private val codeEditorScope = CoroutineScope(
-    Dispatchers.Default + CoroutineName("CodeEditorView"))
+    Dispatchers.Default + CoroutineName("CodeEditorView") + codeEditorExceptionHandler
+  )
 
   /**
    * The [CoroutineContext][kotlin.coroutines.CoroutineContext] used to reading and writing the file
@@ -99,10 +110,19 @@ class CodeEditorView(
     get() = checkNotNull(_searchLayout) { "Search layout has been destroyed" }
 
   /**
+   * Outcome of attempting to save an editor's content to disk.
+   */
+  sealed class SaveFileResult {
+    object Saved : SaveFileResult()
+    object Unmodified : SaveFileResult()
+    data class Failed(val file: File?, val error: Throwable) : SaveFileResult()
+  }
+
+  /**
    * Get the file of this editor.
    */
   val file: File?
-    get() = editor?.file
+    get() = editor?.file ?: if (_binding != null) _file else null
 
   /**
    * Get the [IDEEditor] instance of this editor view.
@@ -157,6 +177,7 @@ class CodeEditorView(
    * not resets the content.
    */
   fun updateFile(file: File) {
+    _file = file
     val editor = _binding?.editor ?: return
     editor.file = file
     postRead(file)
@@ -199,43 +220,97 @@ class CodeEditorView(
    * hence the save operation was skipped.
    */
   suspend fun save(): Boolean {
-    val file = this.file ?: return false
+    return saveFile() is SaveFileResult.Saved
+  }
+
+  /**
+   * Saves the content of the editor to the editor's file and returns a structured [SaveFileResult]
+   * distinguishing between saved, unmodified (skipped), and failed writes.
+   */
+  suspend fun saveFile(): SaveFileResult {
+    val file = this.file ?: return SaveFileResult.Unmodified
+
+    if (hasReadError) {
+      log.warn("Skipping save for {} because the file could not be read", file.name)
+      return SaveFileResult.Unmodified
+    }
 
     if (!isModified && file.exists()) {
       log.info("File was not modified. Skipping save operation for file {}", file.name)
-      return false
+      return SaveFileResult.Unmodified
     }
 
     val text = _binding?.editor?.text ?: run {
+      val error = IllegalStateException("Editor content is null for file ${file.absolutePath}")
       log.error("Failed to save file. Unable to retrieve the content of editor as it is null.")
-      return false
+      return SaveFileResult.Failed(file, error)
     }
 
-    withContext(Dispatchers.Main.immediate) {
-
-      withEditingDisabled {
-        withContext(readWriteContext) {
-          // Do not call suspend functions in this scope
-          // the writeTo function acquires lock to the Content object before writing and releases
-          // the lock after writing
-          // if there are any suspend function calls in between, the lock and unlock calls might not
-          // be called on the same thread
-          text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+    val writeError: Throwable? = withContext(Dispatchers.Main.immediate) {
+      try {
+        withEditingDisabled {
+          withContext(readWriteContext) {
+            // Do not call suspend functions in this scope
+            // the writeTo function acquires lock to the Content object before writing and releases
+            // the lock after writing
+            // if there are any suspend function calls in between, the lock and unlock calls might not
+            // be called on the same thread
+            text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+          }
         }
+        null
+      } catch (err: CancellationException) {
+        throw err
+      } catch (err: Throwable) {
+        log.error("Failed to save file: {}", file.absolutePath, err)
+        err
+      } finally {
+        _binding?.rwProgress?.isVisible = false
       }
+    }
 
-      _binding?.rwProgress?.isVisible = false
+    if (writeError != null) {
+      return SaveFileResult.Failed(file, writeError)
     }
 
     markUnmodified()
     notifySaved()
 
-    return true
+    return SaveFileResult.Saved
+  }
+
+  /**
+   * Synchronously flushes modified editor content to disk during activity teardown.
+   * Keeps the editor marked modified if the write fails.
+   */
+  internal fun flushToDisk(): SaveFileResult {
+    val file = this.file ?: return SaveFileResult.Unmodified
+    if (hasReadError || (!isModified && file.exists())) {
+      return SaveFileResult.Unmodified
+    }
+
+    val text = _binding?.editor?.text ?: run {
+      val error = IllegalStateException("Editor content is null for file ${file.absolutePath}")
+      log.error("Failed to flush file {}. Editor content is null.", file.absolutePath)
+      return SaveFileResult.Failed(file, error)
+    }
+
+    return try {
+      runBlocking(Dispatchers.IO) {
+        text.writeTo(file)
+      }
+      markUnmodified()
+      notifySaved()
+      SaveFileResult.Saved
+    } catch (err: Throwable) {
+      log.error("Failed to flush dirty file on destroy: {}", file.absolutePath, err)
+      SaveFileResult.Failed(file, err)
+    }
   }
 
   private fun updateReadWriteProgress(progress: Int) {
-    val binding = this.binding
     runOnUiThread {
+      val binding = _binding ?: return@runOnUiThread
       if (binding.rwProgress.isVisible && (progress < 0 || progress >= 100)) {
         binding.rwProgress.isVisible = false
         return@runOnUiThread
@@ -260,19 +335,51 @@ class CodeEditorView(
 
   private fun readFileAndApplySelection(file: File, selection: Range) {
     codeEditorScope.launch(Dispatchers.Main.immediate) {
+      hideReadErrorState()
       updateReadWriteProgress(0)
 
-      withEditingDisabled {
+      try {
+        withEditingDisabled {
+          val content = withContext(readWriteContext) {
+            selection.validate()
+            file.readContent(this@CodeEditorView::updateReadWriteProgress)
+          }
 
-        val content = withContext(readWriteContext) {
-          selection.validate()
-          file.readContent(this@CodeEditorView::updateReadWriteProgress)
+          hasReadError = false
+          initializeContent(content, file, selection)
         }
-
-        initializeContent(content, file, selection)
+      } catch (err: CancellationException) {
+        throw err
+      } catch (err: Throwable) {
+        log.error("Failed to read file: {}", file.absolutePath, err)
+        hasReadError = true
+        showReadErrorState(file, selection, err)
+      } finally {
         _binding?.rwProgress?.isVisible = false
       }
     }
+  }
+
+  private fun showReadErrorState(file: File, selection: Range, error: Throwable) {
+    val binding = _binding ?: return
+    binding.editor.isVisible = false
+    binding.readErrorContainer.isVisible = true
+    val reason = error.localizedMessage?.takeIf { it.isNotBlank() }
+      ?: error.javaClass.simpleName
+    binding.readErrorMessage.text = context.getString(
+      string.msg_file_read_failed_detail,
+      file.name,
+      reason
+    )
+    binding.readErrorRetry.setOnClickListener {
+      readFileAndApplySelection(file, selection)
+    }
+  }
+
+  private fun hideReadErrorState() {
+    val binding = _binding ?: return
+    binding.readErrorContainer.isVisible = false
+    binding.editor.isVisible = true
   }
 
   private fun initializeContent(content: Content, file: File, selection: Range) {

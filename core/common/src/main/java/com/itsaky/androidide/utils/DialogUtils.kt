@@ -121,6 +121,31 @@ object DialogUtils {
   }
 
   /**
+   * Create a new alert dialog with three buttons: positive, negative, and neutral.
+   */
+  @JvmStatic
+  @JvmOverloads
+  fun newThreeButtonDialog(
+    context: Context,
+    title: String,
+    message: String? = null,
+    positiveText: CharSequence,
+    negativeText: CharSequence,
+    neutralText: CharSequence = context.getString(android.R.string.cancel),
+    positiveClickListener: OnClickListener? = null,
+    negativeClickListener: OnClickListener? = null,
+    neutralClickListener: OnClickListener? = null
+  ): MaterialAlertDialogBuilder {
+    val builder = newMaterialDialogBuilder(context)
+    builder.setTitle(title)
+    builder.setMessage(message)
+    builder.setPositiveButton(positiveText, positiveClickListener)
+    builder.setNegativeButton(negativeText, negativeClickListener)
+    builder.setNeutralButton(neutralText, neutralClickListener)
+    return builder
+  }
+
+  /**
    * Creates a new MaterialAlertDialogBuilder with the app's default style.
    *
    * @param context The context for the dialog builder.
