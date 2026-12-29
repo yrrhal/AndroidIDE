@@ -33,6 +33,7 @@ import com.itsaky.androidide.models.ApkMetadata
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.projects.builder.BuildService
 import com.itsaky.androidide.resources.R
+import com.itsaky.androidide.services.ToolingServerNotStartedException
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.tooling.api.messages.result.TaskExecutionResult
 import com.itsaky.androidide.tooling.api.models.BasicAndroidVariantMetadata
@@ -40,11 +41,14 @@ import com.itsaky.androidide.utils.ApkInstaller
 import com.itsaky.androidide.utils.InstallationResultHandler
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.resolveAttr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
 
 /**
  * The 'Quick Run' and 'Cancel build' action in the editor activity.
@@ -157,22 +161,62 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     actionScope.launch(Dispatchers.Default) {
       activity.saveAllResult()
 
-      val result = withContext(Dispatchers.IO) {
-        buildService.executeTasks(taskName).get()
+      val result = try {
+        withContext(Dispatchers.IO) {
+          buildService.executeTasks(taskName).get()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        val cause = unwrapBuildError(e)
+        log.error("Failed to run '{}'", taskName, cause)
+        showBuildError(activity, cause)
+        return@launch
       }
 
       log.debug("Task execution result: {}", result)
 
-      if (result?.isSuccessful != true) {
-        log.error("Tasks failed to execute: '{}'", taskName)
+      if (result == null) {
+        log.error("Tasks failed to execute: '{}' (null result)", taskName)
+        activity.flashError(R.string.build_status_failed)
+        return@launch
+      }
+
+      if (!result.isSuccessful) {
+        log.error("Tasks failed to execute: '{}' (failure={})", taskName, result.failure)
+        if (result.failure != TaskExecutionResult.Failure.BUILD_FAILED) {
+          activity.flashError(R.string.build_status_failed)
+        }
         return@launch
       }
 
       handleResult(data, result, module, variant)
     }.invokeOnCompletion { error ->
-      if (error != null) {
+      if (error != null && error !is CancellationException) {
         log.error("Failed to run '{}'", taskName, error)
       }
+    }
+  }
+
+  private fun unwrapBuildError(error: Throwable): Throwable {
+    var current = error
+    while ((current is ExecutionException || current is CompletionException) && current.cause != null) {
+      current = current.cause!!
+    }
+    return current
+  }
+
+  private fun showBuildError(activity: Context, error: Throwable) {
+    val message = when {
+      error is ToolingServerNotStartedException ->
+        activity.getString(string.msg_tooling_server_unavailable)
+      !error.message.isNullOrBlank() -> error.message!!
+      else -> activity.getString(R.string.build_status_failed)
+    }
+    if (activity is android.app.Activity) {
+      activity.flashError(message)
+    } else {
+      flashError(message)
     }
   }
 
@@ -195,7 +239,7 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
         log.warn(
           "Unable to enqueue cancellation request reason={} reason.message={}",
           result.failureReason,
-          result.failureReason!!.message
+          result.failureMessage ?: result.failureReason?.message
         )
         return@whenComplete
       }

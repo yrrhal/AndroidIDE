@@ -25,6 +25,7 @@ import com.itsaky.androidide.build.config.isFDroidBuild
 import com.itsaky.androidide.build.config.signingKey
 import com.itsaky.androidide.plugins.util.SigningKeyUtils.downloadSigningKey
 import com.itsaky.androidide.plugins.util.SigningKeyUtils.getEnvOrProp
+import com.itsaky.androidide.plugins.util.SigningKeyUtils.isValidKeystoreFile
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 
@@ -46,8 +47,9 @@ class SigningConfigPlugin : Plugin<Project> {
       downloadSigningKey()
 
       val signingKey = signingKey.get().asFile
-      if (!signingKey.exists()) {
-        logger.warn("Signing key not found. Debug signing will be used.")
+      val storePassForCheck = getEnvOrProp(key = KEY_STORE_PASS, warn = false)
+      if (!isValidKeystoreFile(signingKey, storePassForCheck)) {
+        logger.warn("Signing key not found or invalid. Debug signing will be used.")
         return
       }
 
@@ -58,7 +60,7 @@ class SigningConfigPlugin : Plugin<Project> {
         val storePass = getEnvOrProp(KEY_STORE_PASS)
         val keyPass = getEnvOrProp(KEY_PASS)
 
-        if (alias != null && storePass != null && keyPass != null && signingKey.exists()) {
+        if (alias != null && storePass != null && keyPass != null && isValidKeystoreFile(signingKey, storePass)) {
           val config = extension.signingConfigs.create("common") {
             storeFile = signingKey
             keyAlias = alias
@@ -71,7 +73,7 @@ class SigningConfigPlugin : Plugin<Project> {
           }
         } else {
           logger.warn(
-            "Signing info not configured. keystoreFile=$signingKey[exists=${signingKey.exists()}]"
+            "Signing info not configured. keystoreFile=$signingKey[exists=${signingKey.exists()}, valid=${isValidKeystoreFile(signingKey, storePass)}]"
           )
           null
         }
