@@ -26,6 +26,7 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.GitCloneHelper
 import com.itsaky.androidide.utils.RecentProjectsManager
 import com.itsaky.androidide.utils.ToolchainSetupHelper
@@ -110,7 +111,6 @@ class MainFragment : BaseFragment() {
     }
 
     refreshToolchainBanner()
-
     recentProjectsAdapter =
       RecentProjectsListAdapter(
         onProjectClick = this::onRecentProjectClicked,
@@ -279,7 +279,7 @@ class MainFragment : BaseFragment() {
               .call()
           } catch (err: Throwable) {
             if (!progress.isCancelled) {
-              err.printStackTrace()
+              log.error("Failed to clone repository: {}", url, err)
               withContext(Dispatchers.Main) {
                 getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
                 if (isAdded) {
@@ -357,11 +357,12 @@ class MainFragment : BaseFragment() {
       return
     }
 
-    val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    builder.setTitle(string.git_clone_failed)
-    builder.setMessage(error.localizedMessage)
-    builder.setPositiveButton(android.R.string.ok, null)
-    builder.show()
+    DialogUtils.newErrorDialog(
+        context = requireContext(),
+        throwable = error,
+        errorContext = ErrorContext.GIT_CLONE,
+      )
+      .show()
   }
 
   // TODO(itsaky) : Improve this implementation

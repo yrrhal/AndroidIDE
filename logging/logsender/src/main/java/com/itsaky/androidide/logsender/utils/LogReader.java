@@ -41,6 +41,8 @@ public class LogReader extends Thread {
   private final String token;
   private final ProcessBuilder processBuilder;
   private final AtomicBoolean isInterrupted = new AtomicBoolean(false);
+  private volatile Process activeProcess;
+  private volatile Socket activeSocket;
 
   public LogReader(String senderId, String packageName, int port) {
     this(senderId, packageName, port, "", defaultCmd());
@@ -66,22 +68,39 @@ public class LogReader extends Thread {
   }
 
   private static String[] defaultCmd() {
-    return new String[]{"logcat", "-v", "threadtime"};
+    return new String[] {"logcat", "-v", "threadtime"};
   }
 
   @Override
   public void run() {
     Logger.info("Starting to read logs...");
-    try (final Socket socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
-      final Process process = processBuilder.start();
+    Socket socket = null;
+    Process process = null;
+    try {
+      if (isInterrupted.get()) {
+        return;
+      }
 
-      try (final BufferedReader reader = new BufferedReader(
-          new InputStreamReader(process.getInputStream()))) {
+      socket = new Socket(InetAddress.getLoopbackAddress(), port);
+      this.activeSocket = socket;
+      if (isInterrupted.get()) {
+        return;
+      }
+
+      process = processBuilder.start();
+      this.activeProcess = process;
+      if (isInterrupted.get()) {
+        return;
+      }
+
+      try (final BufferedReader reader =
+          new BufferedReader(new InputStreamReader(process.getInputStream()))) {
 
         final OutputStream outputStream = socket.getOutputStream();
 
         // Send the sender info
-        writeCommand(new SenderInfoCommand(this.senderId, this.packageName, this.token), outputStream);
+        writeCommand(
+            new SenderInfoCommand(this.senderId, this.packageName, this.token), outputStream);
 
         String line;
         while (!isInterrupted.get() && (line = reader.readLine()) != null) {
@@ -90,12 +109,27 @@ public class LogReader extends Thread {
         }
 
       } catch (IOException ioError) {
-        Logger.error("Error reading from the logcat process or writing to the socket", ioError);
-      } finally {
-        socket.close();
+        if (!isInterrupted.get()) {
+          Logger.error("Error reading from the logcat process or writing to the socket", ioError);
+        }
       }
     } catch (IOException ioError) {
-      Logger.error("Error creating the socket or starting the process", ioError);
+      if (!isInterrupted.get()) {
+        Logger.error("Error creating the socket or starting the process", ioError);
+      }
+    } finally {
+      this.activeProcess = null;
+      this.activeSocket = null;
+      if (process != null) {
+        process.destroy();
+      }
+      if (socket != null) {
+        try {
+          socket.close();
+        } catch (IOException e) {
+          Logger.debug("Error closing LogReader socket", e);
+        }
+      }
     }
   }
 
@@ -106,6 +140,18 @@ public class LogReader extends Thread {
 
   public void cancel() {
     this.isInterrupted.set(true);
+    final Process process = this.activeProcess;
+    if (process != null) {
+      process.destroy();
+    }
+    final Socket socket = this.activeSocket;
+    if (socket != null) {
+      try {
+        socket.close();
+      } catch (IOException e) {
+        Logger.debug("Error closing LogReader socket on cancel", e);
+      }
+    }
     this.interrupt();
   }
 }

@@ -27,16 +27,17 @@ import com.blankj.utilcode.util.FileUtils
 import com.google.gson.GsonBuilder
 import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.utils.EditorDraftStore
 import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.ILogger
 import com.itsaky.androidide.utils.ProjectFileCache
+import java.io.File
+import java.io.IOException
+import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
-import java.util.Collections
 
 /** ViewModel for data used in [com.itsaky.androidide.activities.editor.EditorActivityKt] */
 @Suppress("PropertyName")
@@ -153,9 +154,7 @@ class EditorViewModel : ViewModel() {
    *
    * @param file The file that has been opened.
    */
-  fun addFile(file: File) = updateFiles { files ->
-    files.add(file)
-  }
+  fun addFile(file: File) = updateFiles { files -> files.add(file) }
 
   /**
    * Remove the file at the given index from the list of opened files.
@@ -180,9 +179,7 @@ class EditorViewModel : ViewModel() {
     mCurrentFile.value = index to file
   }
 
-  fun updateFile(index: Int, newFile: File) = updateFiles { files ->
-    files[index] = newFile
-  }
+  fun updateFile(index: Int, newFile: File) = updateFiles { files -> files[index] = newFile }
 
   /**
    * Get the opened file at the given index.
@@ -267,33 +264,33 @@ class EditorViewModel : ViewModel() {
   }
 
   /**
-   * Get the [OpenedFilesCache] if it is already loaded, otherwise read the cache from the file system
-   * and invoke the given callback.
+   * Get the [OpenedFilesCache] if it is already loaded, otherwise read the cache from the file
+   * system and invoke the given callback.
    *
-   * If the cache is already loaded, [result] is called on the same thread. Otherwise, it is
-   * always called on the main/UI thread.
+   * If the cache is already loaded, [result] is called on the same thread. Otherwise, it is always
+   * called on the main/UI thread.
    */
   inline fun getOrReadOpenedFilesCache(crossinline result: (OpenedFilesCache?) -> Unit) {
-    return openedFilesCache?.let(result) ?: run {
-      viewModelScope.launch(Dispatchers.IO) {
-        val cache = try {
-          val cacheFile = getOpenedFilesCache(false)
-          if (cacheFile.exists() && cacheFile.length() > 0L) {
-            cacheFile.bufferedReader().use(OpenedFilesCache::parse)
-          } else null
-        } catch (err: IOException) {
-          // ignore exception
-          null
-        }
+    return openedFilesCache?.let(result)
+      ?: run {
+        viewModelScope
+          .launch(Dispatchers.IO) {
+            val cache =
+              try {
+                val cacheFile = getOpenedFilesCache(false)
+                if (cacheFile.exists() && cacheFile.length() > 0L) {
+                  cacheFile.bufferedReader().use(OpenedFilesCache::parse)
+                } else null
+              } catch (err: IOException) {
+                // ignore exception
+                null
+              }
 
-        withContext(Dispatchers.Main) {
-          result(cache)
-        }
-      }.also { job ->
-        handleOpenedFilesCacheJobCompletion(job, "read")
+            withContext(Dispatchers.Main) { result(cache) }
+          }
+          .also { job -> handleOpenedFilesCacheJobCompletion(job, "read") }
+        Unit
       }
-      Unit
-    }
   }
 
   fun handleOpenedFilesCacheJobCompletion(it: Job, operation: String) {
@@ -305,21 +302,21 @@ class EditorViewModel : ViewModel() {
   }
 
   fun writeOpenedFiles(cache: OpenedFilesCache?) {
-    viewModelScope.launch(Dispatchers.IO) {
-      val file = getOpenedFilesCache(true)
+    viewModelScope
+      .launch(Dispatchers.IO) {
+        val file = getOpenedFilesCache(true)
 
-      if (cache == null) {
-        file.delete()
-        return@launch
+        if (cache == null) {
+          file.delete()
+          return@launch
+        }
+
+        val gson = GsonBuilder().setPrettyPrinting().create()
+        val string = gson.toJson(cache)
+        file.createNewFile()
+        file.writeText(string)
       }
-
-      val gson = GsonBuilder().setPrettyPrinting().create()
-      val string = gson.toJson(cache)
-      file.createNewFile()
-      file.writeText(string)
-    }.also { job ->
-      handleOpenedFilesCacheJobCompletion(job, "write")
-    }
+      .also { job -> handleOpenedFilesCacheJobCompletion(job, "write") }
   }
 
   @PublishedApi
@@ -337,5 +334,13 @@ class EditorViewModel : ViewModel() {
     file.createNewFile()
 
     return file
+  }
+
+  fun getDraftsDir(projectDir: File = IProjectManager.getInstance().projectDir): File {
+    return File(Environment.getProjectCacheDir(projectDir), "editor/drafts")
+  }
+
+  fun getDraftStore(projectDir: File = IProjectManager.getInstance().projectDir): EditorDraftStore {
+    return EditorDraftStore(getDraftsDir(projectDir))
   }
 }
