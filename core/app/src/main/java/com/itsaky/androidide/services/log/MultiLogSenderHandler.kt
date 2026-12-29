@@ -44,6 +44,8 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
   private val clients = ConcurrentHashMap<String, LogSenderHandler>()
   private val port = AtomicInteger(-1)
   private var isAlive = AtomicBoolean(false)
+  @Volatile
+  private var serverSocket: ServerSocket? = null
 
   private var logHandlerScope = CoroutineScope(
     Dispatchers.IO + CoroutineName("MultiLogSenderHandler"))
@@ -72,14 +74,18 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
     }
 
     try {
+      serverSocket = server
       port.set(server.localPort)
       log.info("Starting log receiver server socket at port {}", getPort())
 
       while (job?.isCancelled != true && isAlive.get()) {
         val clientSocket = server.accept()
 
-        val senderInfoLine = clientSocket.getInputStream().bufferedReader().readLine()
-        val command = SocketCommandParser.parse(senderInfoLine)
+        val reader = clientSocket.getInputStream().bufferedReader()
+        val senderInfoLine = reader.readLine()
+        val command = senderInfoLine?.takeIf { it.startsWith("/") }?.let {
+          SocketCommandParser.parse(it)
+        }
         if (command == null || command !is SenderInfoCommand) {
           log.error(
             "Cannot accept log sender client. A sender must send the /sender command first.")
@@ -87,20 +93,25 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
           continue
         }
 
-        val handler = LogSenderHandler(command, clientSocket, consumer, ::removeClient)
+        val handler = LogSenderHandler(command, clientSocket, reader, consumer, ::removeClient)
 
         log.info("A log sender has been connected")
 
         clients[command.senderId] = handler
 
-        handler.startAsync()
+        logHandlerScope.launch {
+          handler.startAsync()
+        }
       }
     } catch (interrupt: InterruptedException) {
       log.warn("MultiLogSenderHandler thread has been interrupted")
       currentThread().interrupt()
     } catch (err: Throwable) {
-      log.error("An error occurred while accept log client connections", err)
+      if (isAlive.get()) {
+        log.error("An error occurred while accept log client connections", err)
+      }
     } finally {
+      serverSocket = null
       this@MultiLogSenderHandler.close()
       server.close()
     }
@@ -129,6 +140,11 @@ class MultiLogSenderHandler(consumer: ((LogLine) -> Unit)? = null) : AutoCloseab
 
   override fun close() {
     this.isAlive.set(false)
+    try {
+      this.serverSocket?.close()
+    } catch (e: Exception) {
+      log.warn("Failed to close server socket", e)
+    }
     this.removeAllClients()
     this.consumer = null
     this.logHandlerScope.cancelIfActive()

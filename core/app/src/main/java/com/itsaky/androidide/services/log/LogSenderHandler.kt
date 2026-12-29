@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import java.io.BufferedReader
 import java.net.Socket
 import java.net.SocketException
 
@@ -31,9 +32,13 @@ import java.net.SocketException
  *
  * @author Akash Yadav
  */
-class LogSenderHandler(private val sender: SenderInfoCommand, private val socket: Socket,
+class LogSenderHandler(
+  private val sender: SenderInfoCommand,
+  private val socket: Socket,
+  private val reader: BufferedReader = socket.getInputStream().bufferedReader(),
   internal var consumer: ((LogLine) -> Unit)? = null,
-  private var onClose: ((String) -> Unit)? = null) : AutoCloseable {
+  private var onClose: ((String) -> Unit)? = null
+) : AutoCloseable {
 
   private var manuallyClosed = false
 
@@ -44,10 +49,11 @@ class LogSenderHandler(private val sender: SenderInfoCommand, private val socket
 
   suspend fun startAsync() = withContext(Dispatchers.IO) {
     try {
-      socket.getInputStream().bufferedReader().use { reader ->
+      reader.use { input ->
         while (!socket.isClosed) {
           try {
-            LogLine.forLogString(reader.readLine())?.let { line -> consumer?.invoke(line) }
+            val line = input.readLine() ?: break
+            LogLine.forLogString(line)?.let { logLine -> consumer?.invoke(logLine) }
           } catch (cancellation: CancellationException) {
             break
           }
@@ -73,9 +79,10 @@ class LogSenderHandler(private val sender: SenderInfoCommand, private val socket
     } catch (err: Throwable) {
       log.error("Failed to close socket", err)
     } finally {
-      onClose?.invoke(this.sender.senderId)
+      val closeCallback = this.onClose
       this.consumer = null
       this.onClose = null
+      closeCallback?.invoke(this.sender.senderId)
     }
   }
 }

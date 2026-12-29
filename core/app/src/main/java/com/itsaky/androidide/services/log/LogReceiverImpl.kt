@@ -166,7 +166,7 @@ class LogReceiverImpl(consumer: ((LogLine) -> Unit)? = null) : ILogReceiver.Stub
   }
 
   override fun close() {
-    // TODO : Send close request to clients
+    disconnectAll()
     senderHandler.close()
     consumer = null
     connectionObserver = null

@@ -99,7 +99,26 @@ class LogReceiverService : Service() {
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
+    log.debug("Received unbind request: {}", intent)
+    if (intent?.action == ACTION_CONNECT_LOG_CONSUMER) {
+      log.info("Log consumer has been unbound")
+      isBoundToConsumer.set(false)
+      setConsumer(null)
+      return true
+    }
     return super.onUnbind(intent)
+  }
+
+  override fun onRebind(intent: Intent?) {
+    log.debug("Received rebind request: {}", intent)
+    if (intent?.action == ACTION_CONNECT_LOG_CONSUMER) {
+      log.info("Log consumer has been rebound")
+      startBinderAndGet().also { binder ->
+        binder.startReaders()
+        isBoundToConsumer.set(true)
+      }
+    }
+    super.onRebind(intent)
   }
 
   private fun startBinderAndGet(): LogReceiverImpl {

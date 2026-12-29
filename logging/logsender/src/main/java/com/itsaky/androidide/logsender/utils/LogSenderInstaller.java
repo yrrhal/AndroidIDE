@@ -19,14 +19,14 @@ package com.itsaky.androidide.logsender.utils;
 
 import static com.itsaky.androidide.logsender.LogSender.PACKAGE_ANDROIDIDE;
 
-import android.app.Application;
 import android.app.BackgroundServiceStartNotAllowedException;
+import android.app.ForegroundServiceStartNotAllowedException;
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import com.itsaky.androidide.logsender.LogSender;
@@ -47,31 +47,41 @@ public class LogSenderInstaller extends ContentProvider {
 
   @Override
   public boolean onCreate() {
-    final Application application = ((Application) getContext());
-    if (PACKAGE_ANDROIDIDE.equals(application.getPackageName())) {
+    final Context context = getContext();
+    if (context == null || PACKAGE_ANDROIDIDE.equals(context.getPackageName())) {
       // do not send logs to self
       return true;
     }
 
     try {
-      final Intent intent = new Intent(application, LogSenderService.class);
+      final Intent intent = new Intent(context, LogSenderService.class);
       intent.setAction(LogSenderService.ACTION_START_SERVICE);
 
       if (VERSION.SDK_INT >= VERSION_CODES.O) {
-        application.startForegroundService(intent);
+        context.startForegroundService(intent);
       } else {
-        application.startService(intent);
+        context.startService(intent);
       }
     } catch (Exception e) {
-
-      // starting a background service is not allowed on Android 12+
-      // ignore the BackgroundServiceStartNotAllowedException in such cases
-      if (VERSION.SDK_INT < VERSION_CODES.S
-          || !(e instanceof BackgroundServiceStartNotAllowedException)) {
-        throw new RuntimeException(e);
+      // starting a foreground or background service from the background is restricted on modern Android
+      if (isServiceStartNotAllowed(e)) {
+        Logger.warn("Failed to start LogSenderService from background", e);
+        return true;
       }
+
+      throw new RuntimeException(e);
     }
     return true;
+  }
+
+  private static boolean isServiceStartNotAllowed(Exception e) {
+    if (VERSION.SDK_INT >= VERSION_CODES.S
+        && (e instanceof ForegroundServiceStartNotAllowedException
+            || e instanceof BackgroundServiceStartNotAllowedException)) {
+      return true;
+    }
+
+    return e instanceof IllegalStateException;
   }
 
 
