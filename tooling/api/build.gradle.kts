@@ -34,4 +34,7 @@ dependencies {
     api(libs.google.gson)
     api(libs.common.jsonrpc)
     implementation(libs.common.jkotlin)
+
+    testImplementation(libs.tests.junit)
+    testImplementation(libs.tests.google.truth)
 }
