@@ -1,0 +1,17 @@
+AndroidIDE este un mediu de dezvoltare integrat (IDE) open-source conceput pentru dezvoltarea de aplicații Android reale direct pe dispozitive Android.
+Obiectivul principal este de a oferi suport pentru construirea proiectelor Android bazate pe Gradle chiar pe dispozitivele Android.
+
+Funcționalități:
+
+- ☑️ Suport Gradle
+- ☑️ Suport pentru JDK 17 și 21.
+- ☑️ Terminal (bazat pe Termux, cu pachete limitate).
+- ☑️ Manager SDK (prin terminal).
+- ☑️ Cititor de jurnale - Afișare în timp real a jurnalelor aplicației tale.
+- ☑️ Informații API - Oferă informații despre clase și membrii acestora, inclusiv detalii despre elementele adăugate, eliminate și învechite.
+- ☑️ Suport pentru limbajul Java.
+- ☑️ Suport pentru limbajul XML.
+- ☑️ Designer de interfață UI
+- ☑️ Suport Git (prin terminal).
+
+Este necesară o instalare de bază (Android SDK, JDK etc.) înainte de a putea începe lucrul cu proiecte. Citește documentația la docs.androidide.com pentru mai multe detalii.

@@ -1,0 +1,1 @@
+Tam özellikli Android uygulamaları geliştirmek için Android IDE.
