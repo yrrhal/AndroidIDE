@@ -32,6 +32,7 @@ import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.R
+import com.itsaky.androidide.app.configuration.CpuArch
 import com.itsaky.androidide.fragments.onboarding.IdeSetupConfigurationFragment
 import com.itsaky.androidide.fragments.sheets.ProgressSheet
 import com.itsaky.androidide.ui.EditorBottomSheet
@@ -232,7 +233,9 @@ class StatusLiveRegionsTest {
     val container = FrameLayout(activity).apply { id = View.generateViewId() }
     activity.setContentView(container)
 
-    val fragment = IdeSetupConfigurationFragment.newInstance(activity)
+    val fragment = IdeSetupConfigurationFragment.newInstance(activity).apply {
+      cpuArchProvider = { CpuArch.AARCH64 }
+    }
     activity.supportFragmentManager
       .beginTransaction()
       .add(container.id, fragment)
@@ -318,8 +321,25 @@ class StatusLiveRegionsTest {
     shadowOf(activity.mainLooper).idle()
 
     assertThat(noConnection.isVisible).isTrue()
+    assertThat(noConnection.text.toString()).contains(activity.getString(R.string.action_open_settings))
     assertThat(cellular.isVisible).isFalse()
     assertThat(metered.isVisible).isFalse()
     assertThat(bgRestricted.isVisible).isFalse()
+
+    // Re-applying disconnected state must not redundantly reset noConnection text
+    var noConnectionTextChanges = 0
+    noConnection.addTextChangedListener(
+      object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        override fun afterTextChanged(s: Editable?) {
+          noConnectionTextChanges++
+        }
+      }
+    )
+    fragment.updateConnectionStatus(ConnectionInfo.UNKNOWN)
+    shadowOf(activity.mainLooper).idle()
+    assertThat(noConnection.isVisible).isTrue()
+    assertThat(noConnectionTextChanges).isEqualTo(0)
   }
 }

@@ -33,8 +33,7 @@ import com.itsaky.androidide.utils.Environment;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.LinkedList;
+import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -98,17 +97,16 @@ public class IDEDocumentsProvider extends DocumentsProvider {
 
   @Override
   public boolean isChildDocument(String parentDocumentId, String documentId) {
-    return documentId.startsWith(parentDocumentId);
+    return DocumentPathValidator.isChildDocument(getBaseDir(), parentDocumentId, documentId);
   }
 
   @Override
   public String createDocument(String parentDocumentId, String mimeType, String displayName)
       throws FileNotFoundException {
-    File newFile = new File(parentDocumentId, displayName);
-    int noConflictId = 2;
-    while (newFile.exists()) {
-      newFile = new File(parentDocumentId, displayName + " (" + noConflictId++ + ")");
-    }
+    final File baseDir = getBaseDir();
+    final File parent = getFileForDocId(parentDocumentId);
+    final File newFile =
+        DocumentPathValidator.resolveUniqueChildForCreation(baseDir, parent, displayName);
     try {
       boolean succeeded;
       if (Document.MIME_TYPE_DIR.equals(mimeType)) {
@@ -122,7 +120,7 @@ public class IDEDocumentsProvider extends DocumentsProvider {
     } catch (IOException e) {
       throw new FileNotFoundException("Failed to create document with id " + newFile.getPath());
     }
-    return newFile.getPath();
+    return getDocIdForFile(newFile);
   }
 
   @Override
@@ -185,9 +183,15 @@ public class IDEDocumentsProvider extends DocumentsProvider {
       throws FileNotFoundException {
     final MatrixCursor result =
         new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
+    final File baseDir = getBaseDir();
     final File parent = getFileForDocId(parentDocumentId);
-    for (File file : parent.listFiles()) {
-      includeFile(result, null, file);
+    final File[] children = parent.listFiles();
+    if (children != null) {
+      for (File file : children) {
+        if (DocumentPathValidator.isInsideBaseDir(baseDir, file)) {
+          includeFile(result, null, file);
+        }
+      }
     }
     return result;
   }
@@ -197,36 +201,18 @@ public class IDEDocumentsProvider extends DocumentsProvider {
       throws FileNotFoundException {
     final MatrixCursor result =
         new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
+    final File baseDir = getBaseDir();
     final File parent = getFileForDocId(rootId);
 
     // This example implementation searches file names for the query and doesn't rank search
     // results, so we can stop as soon as we find a sufficient number of matches.  Other
     // implementations might rank results and use other data about files, rather than the file
     // name, to produce a match.
-    final LinkedList<File> pending = new LinkedList<>();
-    pending.add(parent);
-
     final int MAX_SEARCH_RESULTS = 50;
-    while (!pending.isEmpty() && result.getCount() < MAX_SEARCH_RESULTS) {
-      final File file = pending.removeFirst();
-      // Avoid directories outside the $HOME directory linked with symlinks (to avoid e.g.
-      // search
-      // through the whole SD card).
-      boolean isInsideHome;
-      try {
-        isInsideHome = file.getCanonicalPath().startsWith(Environment.HOME.getAbsolutePath());
-      } catch (IOException e) {
-        isInsideHome = true;
-      }
-      if (isInsideHome) {
-        if (file.isDirectory()) {
-          Collections.addAll(pending, file.listFiles());
-        } else {
-          if (file.getName().toLowerCase(Locale.ROOT).contains(query)) {
-            includeFile(result, null, file);
-          }
-        }
-      }
+    final List<File> matches =
+        DocumentPathValidator.searchDocuments(baseDir, parent, query, MAX_SEARCH_RESULTS);
+    for (File file : matches) {
+      includeFile(result, null, file);
     }
 
     return result;
@@ -269,6 +255,7 @@ public class IDEDocumentsProvider extends DocumentsProvider {
       docId = getDocIdForFile(file);
     } else {
       file = getFileForDocId(docId);
+      docId = getDocIdForFile(file);
     }
 
     int flags = 0;
@@ -279,7 +266,8 @@ public class IDEDocumentsProvider extends DocumentsProvider {
     } else if (file.canWrite()) {
       flags |= Document.FLAG_SUPPORTS_WRITE;
     }
-    if (file.getParentFile().canWrite()) {
+    final File parentFile = file.getParentFile();
+    if (parentFile != null && parentFile.canWrite()) {
       flags |= Document.FLAG_SUPPORTS_DELETE;
     }
 
@@ -302,12 +290,8 @@ public class IDEDocumentsProvider extends DocumentsProvider {
   /**
    * Get the file given a document id (the reverse of {@link #getDocIdForFile(File)}).
    */
-  private static File getFileForDocId(String docId) throws FileNotFoundException {
-    final File f = new File(docId);
-    if (!f.exists()) {
-      throw new FileNotFoundException(f.getAbsolutePath() + " not found");
-    }
-    return f;
+  private File getFileForDocId(String docId) throws FileNotFoundException {
+    return DocumentPathValidator.resolveFileForDocId(getBaseDir(), docId);
   }
 
   private static String getMimeType(File file) {

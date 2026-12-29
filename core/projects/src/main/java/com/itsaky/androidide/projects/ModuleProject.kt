@@ -66,6 +66,9 @@ abstract class ModuleProject(
   val compileJavaSourceClasses = SourceClassTrie()
 
   @JvmField
+  val compileKotlinSourceClasses = SourceClassTrie()
+
+  @JvmField
   val compileClasspathClasses = ClassTrie()
 
   /**
@@ -157,27 +160,38 @@ abstract class ModuleProject(
   fun indexSources() {
 
     this.compileJavaSourceClasses.clear()
+    this.compileKotlinSourceClasses.clear()
 
     val watch = StopWatch("Indexing sources")
-    var count = 0
+    var javaCount = 0
+    var kotlinCount = 0
     getCompileSourceDirectories().forEach {
       val sourceDir = it.toPath()
       it
         .walk()
-        .filter { file -> file.isFile && file.exists() && DocumentUtils.isJavaFile(file.toPath()) }
+        .filter { file -> file.isFile && file.exists() }
         .map { file -> file.toPath() }
         .forEach { file ->
-          this.compileJavaSourceClasses.append(file, sourceDir)
-          count++
+          when {
+            DocumentUtils.isJavaFile(file) -> {
+              this.compileJavaSourceClasses.append(file, sourceDir)
+              javaCount++
+            }
+            DocumentUtils.isKotlinFile(file) -> {
+              this.compileKotlinSourceClasses.append(file, sourceDir)
+              kotlinCount++
+            }
+          }
         }
     }
 
     watch.log()
-    log.debug("Found {} source files.", count)
+    log.debug("Found {} Java source files and {} Kotlin source files.", javaCount, kotlinCount)
   }
 
   fun getSourceFilesInDir(dir: Path): List<SourceNode> =
-    this.compileJavaSourceClasses.getSourceFilesInDir(dir)
+    this.compileJavaSourceClasses.getSourceFilesInDir(dir) +
+      this.compileKotlinSourceClasses.getSourceFilesInDir(dir)
 
   fun packageNameOrEmpty(file: Path?): String {
     if (file == null) {
@@ -200,10 +214,17 @@ abstract class ModuleProject(
         continue
       }
 
-      var name = relative.pathString.substringBeforeLast(".java")
+      val isKotlin = relative.pathString.endsWith(".kt") || relative.pathString.endsWith(".kts")
+      var name = when {
+        relative.pathString.endsWith(".java") -> relative.pathString.substringBeforeLast(".java")
+        relative.pathString.endsWith(".kt") -> relative.pathString.substringBeforeLast(".kt")
+        relative.pathString.endsWith(".kts") -> relative.pathString.substringBeforeLast(".kts")
+        else -> relative.pathString
+      }
       name = name.replace('/', '.')
 
-      val node = this.compileJavaSourceClasses.findNode(name)
+      val trie = if (isKotlin) this.compileKotlinSourceClasses else this.compileJavaSourceClasses
+      val node = trie.findNode(name)
       if (node != null && node is SourceNode) {
         return node
       }
