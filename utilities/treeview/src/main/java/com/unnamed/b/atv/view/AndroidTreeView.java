@@ -5,17 +5,17 @@ import android.text.TextUtils;
 import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.animation.Animation;
 import android.view.animation.Transformation;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-
 import androidx.annotation.DrawableRes;
-
+import androidx.core.view.AccessibilityDelegateCompat;
+import androidx.core.view.ViewCompat;
 import com.unnamed.b.atv.R;
 import com.unnamed.b.atv.holder.SimpleViewHolder;
 import com.unnamed.b.atv.model.TreeNode;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -243,6 +243,7 @@ public class AndroidTreeView {
     TreeNode.BaseNodeViewHolder nodeViewHolder = getViewHolderForNode(node);
     nodeViewHolder.getNodeItemsView().setVisibility(View.GONE);
     nodeViewHolder.toggle(false);
+    updateNodeAccessibilityState(node);
     if (includeSubnodes) {
       List<TreeNode> children = node.getChildren();
       for (int i = 0; i < children.size(); i++) {
@@ -269,6 +270,7 @@ public class AndroidTreeView {
       }
     }
     parentViewHolder.getNodeItemsView().setVisibility(View.VISIBLE);
+    updateNodeAccessibilityState(node);
   }
 
   @SuppressWarnings("unchecked")
@@ -438,6 +440,43 @@ public class AndroidTreeView {
           }
           return false;
         });
+
+    attachDefaultAccessibilityDelegateIfNeeded(nodeView, n);
+  }
+
+  private void attachDefaultAccessibilityDelegateIfNeeded(View nodeView, TreeNode node) {
+    if (!(nodeView instanceof TreeNodeWrapperView)) {
+      return;
+    }
+    final TreeNodeWrapperView wrapper = (TreeNodeWrapperView) nodeView;
+    if (wrapper.hasCustomNodeAccessibilityDelegate()) {
+      return;
+    }
+    final ViewGroup nodeContainer = wrapper.getNodeContainer();
+    if (nodeContainer != null) {
+      new TreeNodeAccessibilityDelegate(this, node, nodeView).attachTo(nodeContainer);
+    }
+  }
+
+  private void updateNodeAccessibilityState(TreeNode node) {
+    final TreeNode.BaseNodeViewHolder holder = getViewHolderForNode(node);
+    if (!holder.isInitialized()) {
+      return;
+    }
+    final View nodeView = holder.getView();
+    if (!(nodeView instanceof TreeNodeWrapperView)) {
+      return;
+    }
+    final ViewGroup nodeContainer = ((TreeNodeWrapperView) nodeView).getNodeContainer();
+    if (nodeContainer == null) {
+      return;
+    }
+    final AccessibilityDelegateCompat delegate = ViewCompat.getAccessibilityDelegate(nodeContainer);
+    if (delegate instanceof TreeNodeAccessibilityDelegate) {
+      ((TreeNodeAccessibilityDelegate) delegate).updateState(nodeContainer);
+    } else {
+      nodeContainer.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+    }
   }
 
   private void toggleSelectionMode(TreeNode parent, boolean mSelectionModeEnabled) {

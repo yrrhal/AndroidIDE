@@ -32,6 +32,7 @@ import androidx.core.view.updatePaddingRelative
 import com.blankj.utilcode.util.SizeUtils
 import com.google.android.material.textview.MaterialTextView
 import com.itsaky.androidide.inflater.IView
+import com.itsaky.androidide.ui.accessibility.HierarchyNodeAccessibilityDelegate
 import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.utils.resolveAttr
 
@@ -46,7 +47,7 @@ constructor(
   context: Context,
   attrs: AttributeSet? = null,
   defStyleAttr: Int = 0,
-  defStyleRes: Int = 0
+  defStyleRes: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr, defStyleRes) {
 
   private val textToIView = mutableMapOf<HierarchyText, IView>()
@@ -85,10 +86,19 @@ constructor(
       }
     addView(text)
 
+    val directChildCount =
+      if (view is com.itsaky.androidide.inflater.IViewGroup) {
+        view.childCount
+      } else {
+        0
+      }
+
     if (view is com.itsaky.androidide.inflater.IViewGroup) {
       text.childCount = computeChildCount(view)
       view.forEach { addViews(it, depth + 1) }
     }
+
+    text.updateAccessibility(directChildCount)
 
     textToIView[text] = view
   }
@@ -131,7 +141,7 @@ constructor(
         mid - pointRadius,
         left + pointRadius,
         mid + pointRadius,
-        paint
+        paint,
       )
 
       val endY = pY + (h * view.childCount)
@@ -152,6 +162,8 @@ constructor(
     val hasChildren: Boolean
       get() = childCount > 0
 
+    private val accessibilityDelegate = HierarchyNodeAccessibilityDelegate(depth, 0)
+
     init {
       maxLines = 1
       isClickable = true
@@ -166,6 +178,11 @@ constructor(
       setTextAppearance(R.style.TextAppearance_Material3_BodyMedium)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
       updatePaddingRelative(start = offset, end = offset)
+      accessibilityDelegate.attachTo(this)
+    }
+
+    fun updateAccessibility(directChildCount: Int) {
+      accessibilityDelegate.update(this, depth, directChildCount)
     }
   }
 }

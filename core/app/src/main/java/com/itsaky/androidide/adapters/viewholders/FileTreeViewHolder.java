@@ -30,12 +30,16 @@ import com.blankj.utilcode.util.SizeUtils;
 import com.itsaky.androidide.databinding.LayoutFiletreeItemBinding;
 import com.itsaky.androidide.models.FileExtension;
 import com.itsaky.androidide.resources.R;
+import com.itsaky.androidide.ui.accessibility.ExpandableAccessibilityDelegate;
 import com.unnamed.b.atv.model.TreeNode;
 import java.io.File;
 
 public class FileTreeViewHolder extends TreeNode.BaseNodeViewHolder<File> {
 
   private LayoutFiletreeItemBinding binding;
+  private ExpandableAccessibilityDelegate accessibilityDelegate;
+  private boolean expanded;
+  private boolean loading;
 
   public FileTreeViewHolder(Context context) {
     super(context);
@@ -53,14 +57,40 @@ public class FileTreeViewHolder extends TreeNode.BaseNodeViewHolder<File> {
 
     final var root = applyPadding(node, binding, dp15);
 
-    if (file.isDirectory()) {
+    this.expanded = node.isExpanded();
+    this.loading = false;
+    final boolean isDirectory = file.isDirectory();
+
+    if (isDirectory) {
       chevron.setVisibility(View.VISIBLE);
-      updateChevronIcon(node.isExpanded());
+      updateChevronIcon(this.expanded);
     } else {
       chevron.setVisibility(View.INVISIBLE);
     }
 
+    this.accessibilityDelegate =
+        new ExpandableAccessibilityDelegate(
+            isDirectory,
+            this.expanded,
+            false,
+            node.getLevel(),
+            host -> {
+              if (isInitialized()) {
+                return getView().performClick();
+              }
+              return host.performClick();
+            });
+    this.accessibilityDelegate.attachTo(root);
+
     return root;
+  }
+
+  @Override
+  public void toggle(boolean active) {
+    this.expanded = active;
+    if (binding != null && accessibilityDelegate != null) {
+      accessibilityDelegate.updateState(binding.getRoot(), active, this.loading);
+    }
   }
 
   private void updateChevronIcon(boolean expanded) {
@@ -91,11 +121,17 @@ public class FileTreeViewHolder extends TreeNode.BaseNodeViewHolder<File> {
   }
 
   public void updateChevron(boolean expanded) {
-    setLoading(false);
+    this.loading = false;
+    this.expanded = expanded;
+    binding.chevronLoadingSwitcher.setDisplayedChild(0);
     updateChevronIcon(expanded);
+    if (accessibilityDelegate != null) {
+      accessibilityDelegate.updateState(binding.getRoot(), expanded, false);
+    }
   }
 
   public void setLoading(boolean loading) {
+    this.loading = loading;
     final int viewIndex;
     if (loading) {
       viewIndex = 1;
@@ -104,5 +140,8 @@ public class FileTreeViewHolder extends TreeNode.BaseNodeViewHolder<File> {
     }
 
     binding.chevronLoadingSwitcher.setDisplayedChild(viewIndex);
+    if (accessibilityDelegate != null) {
+      accessibilityDelegate.updateState(binding.getRoot(), this.expanded, loading);
+    }
   }
 }

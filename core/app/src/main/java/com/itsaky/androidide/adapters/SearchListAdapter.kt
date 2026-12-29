@@ -29,6 +29,7 @@ import com.itsaky.androidide.models.FileExtension
 import com.itsaky.androidide.models.SearchResult
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.syntax.highlighters.JavaHighlighter
+import com.itsaky.androidide.ui.accessibility.GroupHeaderAccessibilityDelegate
 import com.itsaky.androidide.utils.resolveAttr
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -37,13 +38,13 @@ class SearchListAdapter(
   private val results: Map<File, List<SearchResult>?>,
   private val onFileClick: (File) -> Unit,
   private val onMatchClick: (SearchResult) -> Unit,
-  private val keys: List<File>
+  private val keys: List<File>,
 ) : Adapter<VH>() {
 
   constructor(
     results: Map<File, List<SearchResult>?>,
     onFileClick: (File) -> Unit,
-    onMatchClick: (SearchResult) -> Unit
+    onMatchClick: (SearchResult) -> Unit,
   ) : this(results, onFileClick, onMatchClick, results.keys.toList())
 
   override fun onCreateViewHolder(p1: ViewGroup, p2: Int): VH {
@@ -58,8 +59,10 @@ class SearchListAdapter(
     binding.title.text = file.name
     binding.icon.setImageResource(FileExtension.Factory.forFile(file).icon)
     binding.icon.setColorFilter(color, SRC_ATOP)
+    p1.headerAccessibilityDelegate.updateItemCount(binding.item, matches.size)
     binding.items.layoutManager = LinearLayoutManager(binding.items.context)
     binding.items.adapter = ChildAdapter(matches)
+    binding.item.setOnClickListener { onFileClick(file) }
     binding.root.setOnClickListener { onFileClick(file) }
   }
 
@@ -93,6 +96,10 @@ class SearchListAdapter(
     }
   }
 
-  class VH(val binding: LayoutSearchResultGroupBinding) : ViewHolder(binding.root)
+  class VH(val binding: LayoutSearchResultGroupBinding) : ViewHolder(binding.root) {
+    val headerAccessibilityDelegate =
+      GroupHeaderAccessibilityDelegate().also { it.attachTo(binding.item) }
+  }
+
   class ChildVH(val binding: LayoutSearchResultItemBinding) : ViewHolder(binding.root)
 }

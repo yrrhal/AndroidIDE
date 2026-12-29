@@ -67,6 +67,14 @@ public class DiagnosticItemAdapter extends RecyclerView.Adapter<DiagnosticItemAd
         PorterDuff.Mode.SRC_ATOP);
     binding.title.setText(diagnostic.getMessage());
 
+    final var context = binding.getRoot().getContext();
+    final String severityLabel = context.getString(getDiagnosticSeverityLabelRes(diagnostic));
+    final String message = diagnostic.getMessage() == null ? "" : diagnostic.getMessage();
+    binding
+        .getRoot()
+        .setContentDescription(
+            context.getString(R.string.a11y_diagnostic_item_description, severityLabel, message));
+
     binding
         .getRoot()
         .setOnClickListener(
@@ -86,6 +94,23 @@ public class DiagnosticItemAdapter extends RecyclerView.Adapter<DiagnosticItemAd
     if (diagnostic.getSeverity() == DiagnosticSeverity.ERROR)
       return R.drawable.ic_compilation_error;
     return R.drawable.ic_info;
+  }
+
+  private int getDiagnosticSeverityLabelRes(DiagnosticItem diagnostic) {
+    if (diagnostic.getSeverity() == null) {
+      return R.string.a11y_diagnostic_severity_info;
+    }
+    switch (diagnostic.getSeverity()) {
+      case ERROR:
+        return R.string.a11y_diagnostic_severity_error;
+      case WARNING:
+        return R.string.a11y_diagnostic_severity_warning;
+      case HINT:
+        return R.string.a11y_diagnostic_severity_hint;
+      case INFO:
+      default:
+        return R.string.a11y_diagnostic_severity_info;
+    }
   }
 
   public static class VH extends RecyclerView.ViewHolder {

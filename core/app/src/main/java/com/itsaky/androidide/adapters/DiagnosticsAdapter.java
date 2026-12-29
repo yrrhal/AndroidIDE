@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.itsaky.androidide.databinding.LayoutDiagnosticGroupBinding;
 import com.itsaky.androidide.interfaces.DiagnosticClickListener;
 import com.itsaky.androidide.models.DiagnosticGroup;
+import com.itsaky.androidide.ui.accessibility.GroupHeaderAccessibilityDelegate;
 import java.util.List;
 import java.util.Objects;
 
@@ -50,9 +51,11 @@ public class DiagnosticsAdapter extends RecyclerView.Adapter<DiagnosticsAdapter.
   public void onBindViewHolder(DiagnosticsAdapter.VH p1, int p2) {
     final DiagnosticGroup group = diagnostics.get(p2);
     final LayoutDiagnosticGroupBinding binding = p1.binding;
+    final int diagnosticCount = group.diagnostics == null ? 0 : group.diagnostics.size();
 
     binding.info.icon.setImageResource(group.icon);
     binding.info.title.setText(group.text);
+    p1.headerAccessibilityDelegate.updateItemCount(binding.info.getRoot(), diagnosticCount);
     binding.diagnostics.setLayoutManager(new LinearLayoutManager(binding.diagnostics.getContext()));
     binding.diagnostics.setAdapter(
         new DiagnosticItemAdapter(group.diagnostics, group.file, listener));
@@ -75,10 +78,13 @@ public class DiagnosticsAdapter extends RecyclerView.Adapter<DiagnosticsAdapter.
 
   public class VH extends RecyclerView.ViewHolder {
     private LayoutDiagnosticGroupBinding binding;
+    private final GroupHeaderAccessibilityDelegate headerAccessibilityDelegate;
 
     public VH(LayoutDiagnosticGroupBinding binding) {
       super(binding.getRoot());
       this.binding = binding;
+      this.headerAccessibilityDelegate = new GroupHeaderAccessibilityDelegate();
+      this.headerAccessibilityDelegate.attachTo(binding.info.getRoot());
     }
   }
 }
