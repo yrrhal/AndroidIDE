@@ -91,7 +91,8 @@ fun Project.configureAndroidModule(
             "about.mappings",
             "about.properties",
             "about.ini",
-            "modeling32.png"
+            "modeling32.png",
+            "**/*.kotlin_builtins"
           )
         )
       }

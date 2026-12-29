@@ -81,6 +81,11 @@ buildscript {
   }
   dependencies {
     classpath("com.mooltiverse.oss.nyx:gradle:2.5.2")
+    // Align BouncyCastle with AGP 8.5.0 (1.77) so Nyx's older bcprov-jdk18on in the
+    // settings classloader does not shadow 1.77 classes during debug keystore creation.
+    classpath("org.bouncycastle:bcprov-jdk18on:1.77")
+    classpath("org.bouncycastle:bcpkix-jdk18on:1.77")
+    classpath("org.bouncycastle:bcutil-jdk18on:1.77")
   }
 }
 
