@@ -21,7 +21,7 @@ import com.google.gson.annotations.SerializedName
 
 class MetadataElement {
   @SerializedName("type") var type: String? = null
-  @SerializedName("filters") var filters: List<Any>? = null
+  @SerializedName("filters") var filters: List<MetadataFilter>? = null
   @SerializedName("attributes") var attributes: List<Any>? = null
   @SerializedName("versionCode") var versionCode = 0
   @SerializedName("versionName") var versionName: String? = null
