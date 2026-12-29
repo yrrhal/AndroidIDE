@@ -35,6 +35,7 @@ constructor(val setValue: ((Boolean) -> Unit)? = null, val getValue: (() -> Bool
 
   override fun onCreatePreference(context: Context): Preference {
     val pref = androidx.preference.SwitchPreference(context)
+    pref.isPersistent = false
     pref.isChecked = prefValue()
     return pref
   }

@@ -77,7 +77,8 @@ public class JavaCompilerService implements CompilerProvider {
   private static final Cache<String, Boolean> cacheContainsWord = new Cache<>();
   private static final Cache<Void, List<String>> cacheContainsType = new Cache<>();
   private static final Logger LOG = LoggerFactory.getLogger(JavaCompilerService.class);
-  protected final Set<String> classPathClasses;
+  private final Object classNamesLock = new Object();
+  @Nullable protected volatile Set<String> classPathClasses;
   protected final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
   protected final Map<JavaFileObject, Long> cachedModified = new HashMap<>();
   protected final Cache<Void, List<String>> cacheFileImports = new Cache<>();
@@ -85,9 +86,7 @@ public class JavaCompilerService implements CompilerProvider {
   protected final SourceFileManager fileManager;
   protected final ModuleProject module;
   public ReusableCompiler compiler = new JCReusableCompiler();
-  protected Set<String> bootClasspathClasses =
-      BootClasspathProvider.getTopLevelClasses(
-          Collections.singleton(Environment.ANDROID_JAR.getAbsolutePath()));
+  @Nullable protected volatile Set<String> bootClasspathClasses;
   private CompileBatch cachedCompile;
   private int changeDelta = 0;
 
@@ -103,29 +102,60 @@ public class JavaCompilerService implements CompilerProvider {
       this.classPathClasses = Collections.emptySet();
     } else {
       this.fileManager = SourceFileManager.forModule(module);
-      this.classPathClasses =
-          Collections.unmodifiableSet(module.compileClasspathClasses.allClassNames());
-      this.bootClasspathClasses = Collections.unmodifiableSet(getBootclasspathClasses());
     }
   }
 
-  private Set<String> getBootclasspathClasses() {
-    if (module != null && module instanceof AndroidModule) {
-      final List<String> classpaths =
-          ((AndroidModule) module)
-              .getBootClassPaths().stream().map(File::getPath).collect(Collectors.toList());
-      BootClasspathProvider.update(classpaths);
-      this.bootClasspathClasses =
-          Collections.unmodifiableSet(BootClasspathProvider.getTopLevelClasses(classpaths));
+  @NonNull
+  protected Set<String> getClassPathClasses() {
+    Set<String> classes = this.classPathClasses;
+    if (classes == null) {
+      synchronized (classNamesLock) {
+        classes = this.classPathClasses;
+        if (classes == null) {
+          if (module == null) {
+            classes = Collections.emptySet();
+          } else {
+            classes = Collections.unmodifiableSet(module.compileClasspathClasses.allClassNames());
+          }
+          this.classPathClasses = classes;
+        }
+      }
     }
-    return bootClasspathClasses;
+    return classes;
+  }
+
+  @NonNull
+  protected Set<String> getBootClasspathClasses() {
+    Set<String> classes = this.bootClasspathClasses;
+    if (classes == null) {
+      synchronized (classNamesLock) {
+        classes = this.bootClasspathClasses;
+        if (classes == null) {
+          if (module instanceof AndroidModule) {
+            final List<String> classpaths =
+                ((AndroidModule) module)
+                    .getBootClassPaths().stream().map(File::getPath).collect(Collectors.toList());
+            BootClasspathProvider.update(classpaths);
+            classes =
+                Collections.unmodifiableSet(BootClasspathProvider.getTopLevelClasses(classpaths));
+          } else {
+            classes =
+                Collections.unmodifiableSet(
+                    BootClasspathProvider.getTopLevelClasses(
+                        Collections.singleton(Environment.ANDROID_JAR.getAbsolutePath())));
+          }
+          this.bootClasspathClasses = classes;
+        }
+      }
+    }
+    return classes;
   }
 
   private JavaCompilerService(
       @Nullable ModuleProject module,
       SourceFileManager fileManager,
-      Set<String> bootClasspathClasses,
-      Set<String> classPathClasses) {
+      @Nullable Set<String> bootClasspathClasses,
+      @Nullable Set<String> classPathClasses) {
     this.module = module;
     this.fileManager = fileManager;
     this.bootClasspathClasses = bootClasspathClasses;
@@ -144,8 +174,8 @@ public class JavaCompilerService implements CompilerProvider {
     for (SourceClassTrie.SourceNode node : sourceClasses) {
       all.add(node.getQualifiedName());
     }
-    all.addAll(classPathClasses);
-    all.addAll(bootClasspathClasses);
+    all.addAll(getClassPathClasses());
+    all.addAll(getBootClasspathClasses());
     return all;
   }
 

@@ -271,6 +271,7 @@ class InstallationResultHandlerTest {
       assertThat(failure.isAborted).isEqualTo(status == PackageInstaller.STATUS_FAILURE_ABORTED)
       assertThat(InstallationResultHandler.formatFailureMessage(application, failure))
         .contains(message)
+      assertThat(shadowOf(application).nextStartedActivity).isNull()
     }
   }
 
@@ -296,6 +297,14 @@ class InstallationResultHandlerTest {
         putExtra(PackageInstaller.EXTRA_STATUS, 9999)
       }
     assertThat(InstallationResultHandler.onResult(application, unknownStatusIntent)).isNull()
+
+    val pendingWithoutIntent =
+      Intent(INSTALL_PACKAGE_ACTION).apply {
+        putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+      }
+    assertThat(InstallationResultHandler.onResult(application, pendingWithoutIntent))
+      .isEqualTo(InstallationResult.PendingUserAction)
+    assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
   @Test

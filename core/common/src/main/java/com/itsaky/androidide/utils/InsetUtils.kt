@@ -17,9 +17,7 @@
 
 package com.itsaky.androidide.utils
 
-import android.os.Build
 import android.view.View
-import android.view.WindowInsets
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 
@@ -42,18 +40,7 @@ fun getSystemBarInsets(view: View): Insets {
  * @return [Insets] containing acquired insets.
  */
 fun getSystemBarInsets(insets: WindowInsetsCompat): Insets {
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-    @Suppress("DEPRECATION")
-    return insets.stableInsets
-  }
-
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-    @Suppress("DEPRECATION")
-    return insets.stableInsets
-  }
-
-  val typeMask = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-
-  // noinspection WrongConstant
-  return insets.getInsetsIgnoringVisibility(typeMask)
+  return insets.getInsetsIgnoringVisibility(
+    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+  )
 }
