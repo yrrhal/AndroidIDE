@@ -358,8 +358,10 @@ constructor(
 
   private fun writeTempFile(text: String, type: String): File {
     // use a common name to avoid multiple files
-    val file: Path = context.filesDir.toPath().resolve("$type.txt")
+    val sharedDir: Path = context.filesDir.toPath().resolve("shared")
+    val file: Path = sharedDir.resolve("$type.txt")
     try {
+      Files.createDirectories(sharedDir)
       if (Files.exists(file)) {
         Files.delete(file)
       }

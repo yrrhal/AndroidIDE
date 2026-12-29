@@ -101,13 +101,8 @@
 
     <receiver
       android:enabled="true"
-      android:exported="true"
-      android:name=".services.InstallationResultReceiver"
-      tools:ignore="ExportedReceiver">
-      <intent-filter>
-        <action android:name="com.itsaky.androidide.installer.INSTALL_PACKAGE" />
-      </intent-filter>
-    </receiver>
+      android:exported="false"
+      android:name=".services.InstallationResultReceiver" />
 
     <service
       android:exported="false"
