@@ -177,18 +177,19 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
 
         stopWatch.lapFromLast("Project connection established")
 
-        this.buildCancellationToken = GradleConnector.newCancellationTokenSource()
+        val cancellationToken = GradleConnector.newCancellationTokenSource()
+        this.buildCancellationToken = cancellationToken
 
         val project = try {
           val modelBuilderParams = RootProjectModelBuilderParams(
             connection,
-            this.buildCancellationToken!!.token()
+            cancellationToken.token()
           )
           val impl = RootModelBuilder(params).build(modelBuilderParams) as? ProjectImpl?
             ?: throw ModelBuilderException("Failed to build project model")
           impl
-        } catch (err: Throwable) {
-          throw err
+        } finally {
+          clearCancellationToken(cancellationToken)
         }
 
         stopWatch.lapFromLast("Project read successful")
@@ -263,19 +264,20 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
       builder.forTasks(*message.tasks.filter { it.isNotBlank() }.toTypedArray())
       Main.finalizeLauncher(builder)
 
-      this.buildCancellationToken = GradleConnector.newCancellationTokenSource()
-      builder.withCancellationToken(this.buildCancellationToken!!.token())
-
-      notifyBeforeBuild(BuildInfo(message.tasks))
+      val cancellationToken = GradleConnector.newCancellationTokenSource()
+      this.buildCancellationToken = cancellationToken
+      builder.withCancellationToken(cancellationToken.token())
 
       try {
+        notifyBeforeBuild(BuildInfo(message.tasks))
         builder.run()
-        this.buildCancellationToken = null
         notifyBuildSuccess(message.tasks)
         return@runBuild TaskExecutionResult.SUCCESS
       } catch (error: Throwable) {
         notifyBuildFailure(message.tasks)
         return@runBuild TaskExecutionResult(false, getTaskFailureType(error))
+      } finally {
+        clearCancellationToken(cancellationToken)
       }
     }
   }
@@ -319,9 +321,23 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
     client?.prepareBuild(buildInfo)
   }
 
+  private fun clearCancellationToken(token: CancellationTokenSource) {
+    cancellationTokenAccessLock.withLock {
+      if (_buildCancellationToken === token) {
+        _buildCancellationToken = null
+      }
+    }
+  }
+
   override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> {
     return CompletableFuture.supplyAsync {
-      if (this.buildCancellationToken == null) {
+      val token = cancellationTokenAccessLock.withLock {
+        val current = _buildCancellationToken
+        _buildCancellationToken = null
+        current
+      }
+
+      if (token == null) {
         return@supplyAsync BuildCancellationRequestResult(
           false,
           BuildCancellationRequestResult.Reason.NO_RUNNING_BUILD
@@ -329,12 +345,16 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) :
       }
 
       try {
-        this.buildCancellationToken!!.cancel()
-        this.buildCancellationToken = null
+        token.cancel()
       } catch (e: Exception) {
         val failureReason = CANCELLATION_ERROR
-        failureReason.message = "${failureReason.message}: ${e.message}"
-        return@supplyAsync BuildCancellationRequestResult(false, failureReason)
+        val detail = e.message?.takeIf { it.isNotBlank() }
+        val errorMessage = if (detail != null) {
+          "${failureReason.message}: $detail"
+        } else {
+          failureReason.message
+        }
+        return@supplyAsync BuildCancellationRequestResult(false, failureReason, errorMessage)
       }
 
       return@supplyAsync BuildCancellationRequestResult(true, null)

@@ -72,6 +72,7 @@ import java.util.Objects
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A foreground service that handles interaction with the Gradle Tooling API.
@@ -82,9 +83,19 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   ToolingServerRunner.Observer {
 
   private var mBinder: GradleServiceBinder? = null
+  @Volatile
   private var isToolingServerStarted = false
-  override var isBuildInProgress = false
-    private set
+  private val _isBuildInProgress = AtomicBoolean(false)
+  override val isBuildInProgress: Boolean
+    get() = _isBuildInProgress.get()
+
+  private val buildStateLock = Any()
+  private var activeBuildFuture: CompletableFuture<*>? = null
+
+  internal var toolingServerRunnerFactory: (OnServerStartListener?, ToolingServerRunner.Observer) -> ToolingServerRunner =
+    { listener, observer -> ToolingServerRunner(listener, observer) }
+  internal var envProvider: () -> Map<String, String> =
+    { TermuxShellEnvironment().getEnvironment(this, false) }
 
   /**
    * We do not provide direct access to GradleBuildService instance to the Tooling API launcher as
@@ -135,7 +146,9 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   }
 
   override fun isToolingServerStarted(): Boolean {
-    return isToolingServerStarted && server != null
+    return synchronized(buildStateLock) {
+      isToolingServerStarted && server != null
+    }
   }
 
   private fun showNotification(message: String,
@@ -188,7 +201,28 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     lookup.unregister(BuildService.KEY_BUILD_SERVICE)
     lookup.unregister(BuildService.KEY_PROJECT_PROXY)
 
-    server?.also { server ->
+    val activeServer: IToolingApiServer?
+    val runner: ToolingServerRunner?
+    val readerJob: Job?
+    val inFlightFuture: CompletableFuture<*>?
+    synchronized(buildStateLock) {
+      activeServer = server
+      server = null
+      runner = toolingServerRunner
+      toolingServerRunner = null
+      readerJob = outputReaderJob
+      outputReaderJob = null
+      inFlightFuture = activeBuildFuture
+      activeBuildFuture = null
+      _isBuildInProgress.set(false)
+      isToolingServerStarted = false
+    }
+
+    inFlightFuture?.completeExceptionally(
+      ToolingServerNotStartedException("GradleBuildService is being destroyed")
+    )
+
+    activeServer?.also { server ->
       try {
         log.info("Shutting down Tooling API server...")
         // send the shutdown request but do not wait for the server to respond
@@ -201,19 +235,13 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     }
 
     log.debug("Cancelling tooling server runner...")
-    toolingServerRunner?.release()
-    toolingServerRunner = null
+    runner?.release()
 
     _toolingApiClient?.client = null
     _toolingApiClient = null
 
     log.debug("Cancelling tooling server output reader job...")
-    outputReaderJob?.cancel()
-    outputReaderJob = null
-
-    server = null
-    isBuildInProgress = false
-    isToolingServerStarted = false
+    readerJob?.cancel()
   }
 
   override fun onBind(intent: Intent): IBinder? {
@@ -229,38 +257,49 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     errorStream: InputStream
   ) {
     startServerOutputReader(errorStream)
-    this.server = server
+    synchronized(buildStateLock) {
+      this.server = server
+      isToolingServerStarted = true
+    }
     Lookup.getDefault().update(BuildService.KEY_PROJECT_PROXY, projectProxy)
-    isToolingServerStarted = true
   }
 
   override fun onServerExited(exitCode: Int) {
     log.warn("Tooling API process terminated with exit code: {}", exitCode)
-    resetServerState()
-    runOnUiThread {
-      stopForeground(STOP_FOREGROUND_REMOVE)
-    }
+    resetServerState(
+      ToolingServerNotStartedException("Tooling API server exited with code $exitCode")
+    )
     eventListener?.onServerExited(exitCode)
   }
 
   override fun onServerStartFailed(error: Throwable) {
     log.error("Failed to start Tooling API server", error)
-    resetServerState()
-    runOnUiThread {
-      stopForeground(STOP_FOREGROUND_REMOVE)
-    }
+    resetServerState(
+      ToolingServerNotStartedException(error.message ?: "Failed to start Tooling API server")
+    )
     eventListener?.onServerStartFailed(error)
   }
 
-  private fun resetServerState() {
-    isToolingServerStarted = false
-    isBuildInProgress = false
-    server = null
-    toolingServerRunner?.release()
-    toolingServerRunner = null
-    outputReaderJob?.cancel()
-    outputReaderJob = null
+  private fun resetServerState(inFlightError: ToolingServerNotStartedException) {
+    val inFlightFuture: CompletableFuture<*>?
+    val readerJob: Job?
+    val runner: ToolingServerRunner?
+    synchronized(buildStateLock) {
+      isToolingServerStarted = false
+      server = null
+      runner = toolingServerRunner
+      toolingServerRunner = null
+      _isBuildInProgress.set(false)
+      readerJob = outputReaderJob
+      outputReaderJob = null
+      inFlightFuture = activeBuildFuture
+      activeBuildFuture = null
+    }
+    runner?.release()
+    readerJob?.cancel()
     Lookup.getDefault().unregister(BuildService.KEY_PROJECT_PROXY)
+    inFlightFuture?.completeExceptionally(inFlightError)
+    stopForeground(STOP_FOREGROUND_REMOVE)
   }
 
   override fun getClient(): IToolingApiClient {
@@ -395,15 +434,13 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
 
   override fun initializeProject(
     params: InitializeProjectParams): CompletableFuture<InitializeResult> {
-    checkServerStarted()
     Objects.requireNonNull(params)
-    return performBuildTasks(server!!.initialize(params))
+    return performBuildTasks { activeServer -> activeServer.initialize(params) }
   }
 
   override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> {
-    checkServerStarted()
     val message = TaskExecutionMessage(listOf(*tasks))
-    return performBuildTasks(server!!.executeTasks(message))
+    return performBuildTasks { activeServer -> activeServer.executeTasks(message) }
   }
 
   override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> {
@@ -411,24 +448,74 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     return server!!.cancelCurrentBuild()
   }
 
-  private fun <T> performBuildTasks(future: CompletableFuture<T>): CompletableFuture<T> {
-    return CompletableFuture.runAsync(this::onPrepareBuildRequest).handleAsync { _, _ ->
-      try {
-        return@handleAsync future.get()
-      } catch (e: Throwable) {
-        throw CompletionException(e)
+  private fun <T> performBuildTasks(
+    action: (IToolingApiServer) -> CompletableFuture<T>
+  ): CompletableFuture<T> {
+    val activeServer = try {
+      onPrepareBuildRequest()
+    } catch (e: Throwable) {
+      return CompletableFuture<T>().apply { completeExceptionally(e) }
+    }
+
+    val resultFuture = CompletableFuture<T>()
+    synchronized(buildStateLock) {
+      if (!isToolingServerStarted() || server !== activeServer) {
+        _isBuildInProgress.set(false)
+        resultFuture.completeExceptionally(ToolingServerNotStartedException())
+        return resultFuture
       }
-    }.handle(this::markBuildAsFinished)
+      activeBuildFuture = resultFuture
+    }
+
+    val remoteFuture = try {
+      action(activeServer)
+    } catch (e: Throwable) {
+      finishBuild(resultFuture)
+      resultFuture.completeExceptionally(e)
+      return resultFuture
+    }
+
+    remoteFuture.handle { result, throwable ->
+      markBuildAsFinished(resultFuture, result, throwable)
+    }.whenComplete { result, throwable ->
+      if (throwable != null) {
+        resultFuture.completeExceptionally(throwable)
+      } else {
+        resultFuture.complete(result)
+      }
+    }
+
+    resultFuture.whenComplete { _, _ ->
+      finishBuild(resultFuture)
+    }
+
+    return resultFuture
   }
 
-  private fun onPrepareBuildRequest() {
-    checkServerStarted()
-    ensureTmpdir()
-    if (isBuildInProgress) {
-      logBuildInProgress()
-      throw BuildInProgressException()
+  private fun onPrepareBuildRequest(): IToolingApiServer {
+    val activeServer = synchronized(buildStateLock) {
+      checkServerStarted()
+      if (isBuildInProgress) {
+        logBuildInProgress()
+        throw BuildInProgressException()
+      }
+      val currentServer = server ?: throw ToolingServerNotStartedException()
+      _isBuildInProgress.set(true)
+      currentServer
     }
-    isBuildInProgress = true
+
+    try {
+      ensureTmpdir()
+    } catch (e: Throwable) {
+      synchronized(buildStateLock) {
+        if (activeBuildFuture == null) {
+          _isBuildInProgress.set(false)
+        }
+      }
+      throw e
+    }
+
+    return activeServer
   }
 
   @Throws(ToolingServerNotStartedException::class)
@@ -446,22 +533,43 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
     log.warn("A build is already in progress!")
   }
 
-  @Suppress("UNUSED_PARAMETER")
-  private fun <T> markBuildAsFinished(result: T, throwable: Throwable?): T {
-    isBuildInProgress = false
+  private fun finishBuild(buildFuture: CompletableFuture<*>) {
+    synchronized(buildStateLock) {
+      if (activeBuildFuture === buildFuture) {
+        activeBuildFuture = null
+        _isBuildInProgress.set(false)
+      }
+    }
+  }
+
+  private fun <T> markBuildAsFinished(
+    buildFuture: CompletableFuture<T>,
+    result: T,
+    throwable: Throwable?
+  ): T {
+    finishBuild(buildFuture)
+    if (throwable != null) {
+      throw if (throwable is CompletionException) throwable else CompletionException(throwable)
+    }
     return result
   }
 
   internal fun startToolingServer(listener: OnServerStartListener?) {
-    if (toolingServerRunner?.isStarted != true) {
-      toolingServerRunner?.release()
-      val envs = TermuxShellEnvironment().getEnvironment(this, false)
-      toolingServerRunner = ToolingServerRunner(listener, this).also { it.startAsync(envs) }
+    val runner = synchronized(buildStateLock) { toolingServerRunner }
+    if (runner?.isStarted != true) {
+      runner?.release()
+      val envs = envProvider()
+      val newRunner = toolingServerRunnerFactory(listener, this)
+      synchronized(buildStateLock) {
+        toolingServerRunner = newRunner
+      }
+      newRunner.startAsync(envs)
       return
     }
 
-    if (toolingServerRunner!!.isStarted && listener != null) {
-      listener.onServerStarted(toolingServerRunner!!.pid!!)
+    val currentPid = runner.pid
+    if (runner.isStarted && currentPid != null && listener != null) {
+      listener.onServerStarted(currentPid)
     } else {
       setServerListener(listener)
     }

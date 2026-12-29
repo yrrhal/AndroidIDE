@@ -101,13 +101,13 @@ public final class LogSender extends ILogSender.Stub implements ServiceConnectio
   }
 
   @Override
-  public void startReader(int port) {
+  public void startReader(int port, String token) {
     if (reader != null && reader.isAlive()) {
       Logger.warn("LogReader has already been started");
       return;
     }
 
-    reader = new LogReader(getId(), getPackageName(), port);
+    reader = new LogReader(getId(), getPackageName(), port, token);
     reader.start();
   }
 

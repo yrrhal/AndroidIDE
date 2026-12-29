@@ -43,6 +43,8 @@ import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.projects.GradleProject
 import com.itsaky.androidide.projects.builder.BuildService
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
+import com.itsaky.androidide.services.ToolingServerNotStartedException
+import com.itsaky.androidide.services.builder.BuildInProgressException
 import com.itsaky.androidide.services.builder.GradleBuildService
 import com.itsaky.androidide.services.builder.GradleBuildServiceConnnection
 import com.itsaky.androidide.services.builder.gradleDistributionParams
@@ -70,6 +72,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
 import java.util.regex.Pattern
 import java.util.stream.Collectors
 
@@ -398,13 +402,14 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       return
     }
 
-    //noinspection ConstantConditions
-    ThreadUtils.runOnUiThread { preProjectInit() }
-
-    this.initializingFuture =
+    val future: CompletableFuture<out InitializeResult?> =
       if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
         log.debug("Sending init request to tooling server..")
-        buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
+        try {
+          buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
+        } catch (err: Throwable) {
+          CompletableFuture<InitializeResult>().apply { completeExceptionally(err) }
+        }
       } else {
         // The project initialization was in progress before the configuration change
         // In this case, we should not start another project initialization
@@ -415,22 +420,72 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         }
       }
 
-    this.initializingFuture!!.whenCompleteAsync { result, error ->
+    val immediateError = if (future.isCompletedExceptionally) {
+      try {
+        future.join()
+        null
+      } catch (e: Throwable) {
+        unwrapInitError(e)
+      }
+    } else {
+      null
+    }
+
+    if (immediateError is BuildInProgressException) {
+      log.warn("Skipping project initialization because a build is already in progress", immediateError)
+      flashError(immediateError.message ?: getString(string.msg_project_initialization_failed))
+      return
+    }
+
+    //noinspection ConstantConditions
+    ThreadUtils.runOnUiThread { preProjectInit() }
+
+    this.initializingFuture = future
+
+    future.whenCompleteAsync { result, error ->
       releaseServerListener()
 
       if (result == null || !result.isSuccessful || error != null) {
+        val cause = error?.let(::unwrapInitError)
         if (!CancelChecker.isCancelled(error)) {
-          log.error("An error occurred initializing the project with Tooling API", error)
+          log.error("An error occurred initializing the project with Tooling API", cause ?: error)
         }
 
         ThreadUtils.runOnUiThread {
+          if (cause is BuildInProgressException) {
+            flashError(cause.message ?: getString(string.msg_project_initialization_failed))
+            return@runOnUiThread
+          }
           postProjectInit(false, result?.failure)
+          if (result?.failure == null && cause != null && !CancelChecker.isCancelled(error)) {
+            val detail = when {
+              cause is ToolingServerNotStartedException ->
+                getString(string.msg_tooling_server_unavailable)
+              !cause.message.isNullOrBlank() ->
+                "${getString(string.msg_project_initialization_failed)}: ${cause.message}"
+              else -> null
+            }
+            if (detail != null) {
+              showRecoveryFlashbar(
+                message = detail,
+                onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } }
+              )
+            }
+          }
         }
         return@whenCompleteAsync
       }
 
       onProjectInitialized(result)
     }
+  }
+
+  private fun unwrapInitError(error: Throwable): Throwable {
+    var current = error
+    while ((current is CompletionException || current is ExecutionException) && current.cause != null) {
+      current = current.cause!!
+    }
+    return current
   }
 
   private fun createProjectInitParams(

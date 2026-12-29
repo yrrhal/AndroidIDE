@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class GradleBuildServiceLifecycleTest {
@@ -67,7 +68,7 @@ class GradleBuildServiceLifecycleTest {
     service.onListenerStarted(server, projectProxy, ByteArrayInputStream(ByteArray(0)))
     setPrivateField(service, "toolingServerRunner", runner)
     setPrivateField(service, "outputReaderJob", outputJob)
-    setPrivateField(service, "isBuildInProgress", true)
+    (getPrivateField(service, "_isBuildInProgress") as AtomicBoolean).set(true)
 
     assertThat(service.isToolingServerStarted()).isTrue()
     assertThat(service.isBuildInProgress).isTrue()
@@ -100,7 +101,7 @@ class GradleBuildServiceLifecycleTest {
     service.onListenerStarted(server, projectProxy, ByteArrayInputStream(ByteArray(0)))
     setPrivateField(service, "toolingServerRunner", runner)
     setPrivateField(service, "outputReaderJob", outputJob)
-    setPrivateField(service, "isBuildInProgress", true)
+    (getPrivateField(service, "_isBuildInProgress") as AtomicBoolean).set(true)
 
     service.onServerStartFailed(error)
     ShadowLooper.idleMainLooper()

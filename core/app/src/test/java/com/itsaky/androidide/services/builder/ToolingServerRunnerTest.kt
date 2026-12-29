@@ -112,7 +112,7 @@ class ToolingServerRunnerTest {
     val runner = ToolingServerRunner(
       listener = listener,
       observer = observer,
-      processStarter = { _, _ -> throw expectedError },
+      processStarter = { _ -> throw expectedError },
       pidProvider = { 1234 },
     )
 
@@ -163,7 +163,7 @@ class ToolingServerRunnerTest {
     val runner = ToolingServerRunner(
       listener = listener,
       observer = observer,
-      processStarter = { _, _ -> fakeProcess },
+      processStarter = { _ -> fakeProcess },
       pidProvider = { 4242 },
     )
 
