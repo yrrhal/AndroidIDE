@@ -17,6 +17,9 @@
 
 package com.itsaky.androidide.utils
 
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,13 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Action to take when closing one or more modified editor buffers.
- */
+/** Action to take when closing one or more modified editor buffers. */
 enum class UnsavedCloseAction {
   SHOW_PROMPT,
   AUTO_SAVE_AND_CLOSE,
@@ -40,17 +38,13 @@ enum class UnsavedCloseAction {
   PERSIST_DRAFT_ON_DESTROY,
 }
 
-/**
- * Action to take for dirty buffers when the editor activity pauses.
- */
+/** Action to take for dirty buffers when the editor activity pauses. */
 enum class PausePersistenceAction {
   AUTO_SAVE_DIRECT,
   SAVE_DRAFT,
 }
 
-/**
- * Decision rules for [com.itsaky.androidide.preferences.internal.EditorPreferences.autoSave].
- */
+/** Decision rules for [com.itsaky.androidide.preferences.internal.EditorPreferences.autoSave]. */
 object EditorAutoSavePolicy {
 
   fun resolveCloseAction(isDestroying: Boolean, autoSaveEnabled: Boolean): UnsavedCloseAction {
@@ -88,16 +82,14 @@ data class DirtyBufferSnapshot(
  * activity teardown never cancels in-flight writes and stale snapshots never overwrite newer saves.
  */
 class EditorPersistenceManager(
-  private val scope: CoroutineScope = CoroutineScope(
-    SupervisorJob() + Dispatchers.IO + CoroutineName("EditorPersistenceManager")
-  ),
+  private val scope: CoroutineScope =
+    CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("EditorPersistenceManager"))
 ) {
 
   companion object {
     private val log = LoggerFactory.getLogger(EditorPersistenceManager::class.java)
 
-    @JvmStatic
-    val instance: EditorPersistenceManager = EditorPersistenceManager()
+    @JvmStatic val instance: EditorPersistenceManager = EditorPersistenceManager()
   }
 
   private val fileMutexes = ConcurrentHashMap<String, Mutex>()
@@ -108,9 +100,7 @@ class EditorPersistenceManager(
     return fileMutexes.computeIfAbsent(file.absolutePath) { Mutex() }
   }
 
-  /**
-   * Allocates a monotonic per-file sequence number for ordering concurrent snapshots and saves.
-   */
+  /** Allocates a monotonic per-file sequence number for ordering concurrent snapshots and saves. */
   fun nextSequence(file: File): Long {
     return fileSequences.computeIfAbsent(file.absolutePath) { AtomicLong(0L) }.incrementAndGet()
   }
@@ -129,11 +119,8 @@ class EditorPersistenceManager(
     return mutexFor(file).withLock {
       val result = action()
       updateLastPersistedSequence(path, sequence)
-      runCatching {
-        draftStore?.deleteDraft(file)
-      }.onFailure { err ->
-        log.warn("Failed to delete draft after saving {}", path, err)
-      }
+      runCatching { draftStore?.deleteDraft(file) }
+        .onFailure { err -> log.warn("Failed to delete draft after saving {}", path, err) }
       result
     }
   }
@@ -158,7 +145,7 @@ class EditorPersistenceManager(
           "Skipping stale snapshot for {} (snapshotSeq={}, latestSeq={})",
           path,
           snapshot.sequence,
-          latest
+          latest,
         )
         return@withLock false
       }
@@ -168,17 +155,20 @@ class EditorPersistenceManager(
           EditorDraftStore.atomicWriteText(snapshot.file, snapshot.content)
           updateLastPersistedSequence(path, snapshot.sequence)
           runCatching { draftStore?.deleteDraft(snapshot.file) }
-            .onFailure { err -> log.warn("Failed to delete draft after direct auto-save for {}", path, err) }
+            .onFailure { err ->
+              log.warn("Failed to delete draft after direct auto-save for {}", path, err)
+            }
           true
         } catch (err: Throwable) {
           log.error("Failed to auto-save file {}", path, err)
           // Fall back to writing a crash-safe draft if direct write fails
           if (draftStore != null) {
             runCatching {
-              draftStore.writeDraft(snapshot.file, snapshot.content, snapshot.diskLastModified)
-            }.onFailure { draftErr ->
-              log.error("Failed to write fallback draft for {}", path, draftErr)
-            }
+                draftStore.writeDraft(snapshot.file, snapshot.content, snapshot.diskLastModified)
+              }
+              .onFailure { draftErr ->
+                log.error("Failed to write fallback draft for {}", path, draftErr)
+              }
           }
           false
         }
@@ -197,9 +187,7 @@ class EditorPersistenceManager(
     }
   }
 
-  /**
-   * Launches an application-scoped background job to persist [snapshots].
-   */
+  /** Launches an application-scoped background job to persist [snapshots]. */
   fun persistSnapshotsAsync(
     snapshots: List<DirtyBufferSnapshot>,
     draftStore: EditorDraftStore?,
@@ -226,28 +214,27 @@ class EditorPersistenceManager(
     return scope.launch {
       mutexFor(file).withLock {
         updateLastPersistedSequence(path, sequence)
-        runCatching {
-          draftStore?.deleteDraft(file)
-        }.onFailure { err ->
-          log.warn("Failed to delete draft for {}", path, err)
-        }
+        runCatching { draftStore?.deleteDraft(file) }
+          .onFailure { err -> log.warn("Failed to delete draft for {}", path, err) }
       }
     }
   }
 
-  /**
-   * Migrates any draft from [oldFile] to [newFile] in the background.
-   */
+  /** Migrates any draft from [oldFile] to [newFile] in the background. */
   fun renameDraftAsync(oldFile: File, newFile: File, draftStore: EditorDraftStore?): Job {
     return scope.launch {
       if (draftStore == null) return@launch
       mutexFor(oldFile).withLock {
         mutexFor(newFile).withLock {
-          runCatching {
-            draftStore.renameDraft(oldFile, newFile)
-          }.onFailure { err ->
-            log.warn("Failed to rename draft from {} to {}", oldFile.absolutePath, newFile.absolutePath, err)
-          }
+          runCatching { draftStore.renameDraft(oldFile, newFile) }
+            .onFailure { err ->
+              log.warn(
+                "Failed to rename draft from {} to {}",
+                oldFile.absolutePath,
+                newFile.absolutePath,
+                err,
+              )
+            }
         }
       }
     }

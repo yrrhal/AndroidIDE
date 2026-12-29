@@ -20,7 +20,6 @@ package com.itsaky.androidide.utils
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.annotations.SerializedName
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -30,10 +29,9 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
-/**
- * Serialized representation of an unsaved editor buffer draft.
- */
+/** Serialized representation of an unsaved editor buffer draft. */
 data class EditorDraft(
   @SerializedName("filePath") val filePath: String,
   @SerializedName("diskLastModified") val diskLastModified: Long,
@@ -41,18 +39,16 @@ data class EditorDraft(
   @SerializedName("content") val content: String,
 )
 
-/**
- * Outcome of attempting to load a crash-recovery draft for a source file.
- */
+/** Outcome of attempting to load a crash-recovery draft for a source file. */
 sealed class DraftLoadResult {
   data class Valid(val draft: EditorDraft) : DraftLoadResult()
+
   data class Stale(val draft: EditorDraft, val currentDiskLastModified: Long) : DraftLoadResult()
+
   object NotFound : DraftLoadResult()
 }
 
-/**
- * Crash-safe atomic draft store backed by `<projectCacheDir>/editor/drafts/`.
- */
+/** Crash-safe atomic draft store backed by `<projectCacheDir>/editor/drafts/`. */
 class EditorDraftStore(val draftsDir: File) {
 
   companion object {
@@ -61,8 +57,9 @@ class EditorDraftStore(val draftsDir: File) {
     private val gson: Gson = GsonBuilder().create()
 
     internal fun hashPath(absolutePath: String): String {
-      val digest = MessageDigest.getInstance("SHA-256")
-        .digest(absolutePath.toByteArray(StandardCharsets.UTF_8))
+      val digest =
+        MessageDigest.getInstance("SHA-256")
+          .digest(absolutePath.toByteArray(StandardCharsets.UTF_8))
       return buildString(digest.size * 2) {
         for (b in digest) {
           val hex = Integer.toHexString(0xff and b.toInt())
@@ -78,8 +75,11 @@ class EditorDraftStore(val draftsDir: File) {
         throw IOException("Failed to create parent directory: ${parent.absolutePath}")
       }
 
-      val tempFile = File(parent ?: targetFile.absoluteFile.parentFile,
-        ".${targetFile.name}.${UUID.randomUUID()}.tmp")
+      val tempFile =
+        File(
+          parent ?: targetFile.absoluteFile.parentFile,
+          ".${targetFile.name}.${UUID.randomUUID()}.tmp",
+        )
 
       try {
         FileOutputStream(tempFile).use { fos ->
@@ -99,14 +99,10 @@ class EditorDraftStore(val draftsDir: File) {
             sourcePath,
             targetPath,
             StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE
+            StandardCopyOption.ATOMIC_MOVE,
           )
         } catch (_: AtomicMoveNotSupportedException) {
-          Files.move(
-            sourcePath,
-            targetPath,
-            StandardCopyOption.REPLACE_EXISTING
-          )
+          Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING)
         }
       } catch (err: Throwable) {
         tempFile.delete()
@@ -115,9 +111,7 @@ class EditorDraftStore(val draftsDir: File) {
     }
   }
 
-  /**
-   * Returns the deterministic draft file path corresponding to [sourceFile].
-   */
+  /** Returns the deterministic draft file path corresponding to [sourceFile]. */
   fun draftFileFor(sourceFile: File): File {
     val hash = hashPath(sourceFile.absolutePath)
     return File(draftsDir, "$hash$DRAFT_EXTENSION")
@@ -133,12 +127,13 @@ class EditorDraftStore(val draftsDir: File) {
     diskLastModified: Long = sourceFile.lastModified(),
     savedAt: Long = System.currentTimeMillis(),
   ): File {
-    val draft = EditorDraft(
-      filePath = sourceFile.absolutePath,
-      diskLastModified = diskLastModified,
-      savedAt = savedAt,
-      content = content
-    )
+    val draft =
+      EditorDraft(
+        filePath = sourceFile.absolutePath,
+        diskLastModified = diskLastModified,
+        savedAt = savedAt,
+        content = content,
+      )
     val targetFile = draftFileFor(sourceFile)
     atomicWriteText(targetFile, gson.toJson(draft))
     return targetFile
@@ -154,20 +149,21 @@ class EditorDraftStore(val draftsDir: File) {
       return DraftLoadResult.NotFound
     }
 
-    val draft = try {
-      draftFile.bufferedReader(StandardCharsets.UTF_8).use { reader ->
-        gson.fromJson(reader, EditorDraft::class.java)
-      }
-    } catch (err: Throwable) {
-      log.warn("Failed to parse editor draft for {}", sourceFile.absolutePath, err)
-      return DraftLoadResult.NotFound
-    } ?: return DraftLoadResult.NotFound
+    val draft =
+      try {
+        draftFile.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+          gson.fromJson(reader, EditorDraft::class.java)
+        }
+      } catch (err: Throwable) {
+        log.warn("Failed to parse editor draft for {}", sourceFile.absolutePath, err)
+        return DraftLoadResult.NotFound
+      } ?: return DraftLoadResult.NotFound
 
     if (draft.filePath != sourceFile.absolutePath) {
       log.warn(
         "Ignoring editor draft with mismatched path: expected={}, actual={}",
         sourceFile.absolutePath,
-        draft.filePath
+        draft.filePath,
       )
       return DraftLoadResult.NotFound
     }
@@ -182,9 +178,7 @@ class EditorDraftStore(val draftsDir: File) {
     return DraftLoadResult.Valid(draft)
   }
 
-  /**
-   * Deletes the draft associated with [sourceFile], if present.
-   */
+  /** Deletes the draft associated with [sourceFile], if present. */
   fun deleteDraft(sourceFile: File): Boolean {
     val draftFile = draftFileFor(sourceFile)
     return if (draftFile.exists()) {
@@ -194,33 +188,33 @@ class EditorDraftStore(val draftsDir: File) {
     }
   }
 
-  /**
-   * Migrates an existing draft from [oldFile] to [newFile] after a file rename.
-   */
+  /** Migrates an existing draft from [oldFile] to [newFile] after a file rename. */
   fun renameDraft(oldFile: File, newFile: File) {
     val oldDraftFile = draftFileFor(oldFile)
     if (!oldDraftFile.exists() || oldDraftFile.length() == 0L) {
       return
     }
 
-    val draft = try {
-      oldDraftFile.bufferedReader(StandardCharsets.UTF_8).use { reader ->
-        gson.fromJson(reader, EditorDraft::class.java)
+    val draft =
+      try {
+        oldDraftFile.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+          gson.fromJson(reader, EditorDraft::class.java)
+        }
+      } catch (err: Throwable) {
+        log.warn("Failed to read draft during rename from {} to {}", oldFile, newFile, err)
+        oldDraftFile.delete()
+        return
       }
-    } catch (err: Throwable) {
-      log.warn("Failed to read draft during rename from {} to {}", oldFile, newFile, err)
-      oldDraftFile.delete()
-      return
-    } ?: run {
-      oldDraftFile.delete()
-      return
-    }
+        ?: run {
+          oldDraftFile.delete()
+          return
+        }
 
     writeDraft(
       sourceFile = newFile,
       content = draft.content,
       diskLastModified = if (newFile.exists()) newFile.lastModified() else draft.diskLastModified,
-      savedAt = draft.savedAt
+      savedAt = draft.savedAt,
     )
     oldDraftFile.delete()
   }

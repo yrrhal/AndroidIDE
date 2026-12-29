@@ -18,6 +18,7 @@
 package com.itsaky.androidide.utils
 
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,19 +26,21 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class EditorDraftAndAutoSaveTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private fun createStore(): EditorDraftStore {
     val draftsDir = File(tempFolder.root, "cache/editor/drafts")
     return EditorDraftStore(draftsDir)
   }
 
-  private fun createSourceFile(name: String, content: String, lastModifiedMs: Long = 1_700_000_000_000L): File {
+  private fun createSourceFile(
+    name: String,
+    content: String,
+    lastModifiedMs: Long = 1_700_000_000_000L,
+  ): File {
     val file = File(tempFolder.root, name)
     file.parentFile?.mkdirs()
     file.writeText(content)
@@ -48,18 +51,21 @@ class EditorDraftAndAutoSaveTest {
   @Test
   fun `atomic draft write persists content and leaves no temp files`() {
     val store = createStore()
-    val source = createSourceFile("src/Main.java", "class Main {}", lastModifiedMs = 1_700_000_000_000L)
+    val source =
+      createSourceFile("src/Main.java", "class Main {}", lastModifiedMs = 1_700_000_000_000L)
 
     val draftContent = "class Main {\n  // unsaved edit ✨\n}\n"
-    val draftFile = store.writeDraft(
-      sourceFile = source,
-      content = draftContent,
-      diskLastModified = source.lastModified(),
-      savedAt = 1_700_000_001_000L
-    )
+    val draftFile =
+      store.writeDraft(
+        sourceFile = source,
+        content = draftContent,
+        diskLastModified = source.lastModified(),
+        savedAt = 1_700_000_001_000L,
+      )
 
     assertThat(draftFile.exists()).isTrue()
-    val leftoverTemps = store.draftsDir.listFiles()?.filter { it.name.endsWith(".tmp") } ?: emptyList()
+    val leftoverTemps =
+      store.draftsDir.listFiles()?.filter { it.name.endsWith(".tmp") } ?: emptyList()
     assertThat(leftoverTemps).isEmpty()
 
     val loaded = store.readDraft(source)
@@ -82,7 +88,11 @@ class EditorDraftAndAutoSaveTest {
     val initialTimestamp = 1_700_000_000_000L
     val source = createSourceFile("src/App.kt", "fun main() {}", lastModifiedMs = initialTimestamp)
 
-    store.writeDraft(source, "fun main() { println(\"draft\") }", diskLastModified = initialTimestamp)
+    store.writeDraft(
+      source,
+      "fun main() { println(\"draft\") }",
+      diskLastModified = initialTimestamp,
+    )
 
     // Simulate external git checkout / external edit advancing lastModified
     val newerTimestamp = initialTimestamp + 10_000L
@@ -117,9 +127,7 @@ class EditorDraftAndAutoSaveTest {
     assertThat(store.readDraft(source)).isInstanceOf(DraftLoadResult.Valid::class.java)
 
     // Manual save via withFileWriteLock deletes draft
-    manager.withFileWriteLock(source, store) {
-      source.writeText("val v = 2")
-    }
+    manager.withFileWriteLock(source, store) { source.writeText("val v = 2") }
     assertThat(store.readDraft(source)).isEqualTo(DraftLoadResult.NotFound)
 
     // Explicit discard via deleteDraftAsync deletes draft
@@ -131,83 +139,88 @@ class EditorDraftAndAutoSaveTest {
   }
 
   @Test
-  fun `stale snapshot does not overwrite newer manual save or resurrect deleted draft`() = runBlocking {
-    val store = createStore()
-    val manager = EditorPersistenceManager(CoroutineScope(SupervisorJob() + Dispatchers.IO))
-    val source = createSourceFile("src/Race.kt", "initial")
+  fun `stale snapshot does not overwrite newer manual save or resurrect deleted draft`() =
+    runBlocking {
+      val store = createStore()
+      val manager = EditorPersistenceManager(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+      val source = createSourceFile("src/Race.kt", "initial")
 
-    // Capture an earlier snapshot (e.g., from onPause or debounced change)
-    val staleSnapshot = DirtyBufferSnapshot(
-      file = source,
-      content = "stale pause snapshot",
-      diskLastModified = source.lastModified(),
-      sequence = manager.nextSequence(source)
-    )
+      // Capture an earlier snapshot (e.g., from onPause or debounced change)
+      val staleSnapshot =
+        DirtyBufferSnapshot(
+          file = source,
+          content = "stale pause snapshot",
+          diskLastModified = source.lastModified(),
+          sequence = manager.nextSequence(source),
+        )
 
-    // A newer manual save completes first
-    manager.withFileWriteLock(source, store) {
-      source.writeText("newer manual save")
+      // A newer manual save completes first
+      manager.withFileWriteLock(source, store) { source.writeText("newer manual save") }
+
+      // Attempting to persist the stale snapshot directly must be skipped
+      val persistedDirect = manager.persistSnapshot(staleSnapshot, store, writeDirectly = true)
+      assertThat(persistedDirect).isFalse()
+      assertThat(source.readText()).isEqualTo("newer manual save")
+
+      // Attempting to persist the stale snapshot as a draft must also be skipped
+      val persistedDraft = manager.persistSnapshot(staleSnapshot, store, writeDirectly = false)
+      assertThat(persistedDraft).isFalse()
+      assertThat(store.readDraft(source)).isEqualTo(DraftLoadResult.NotFound)
     }
 
-    // Attempting to persist the stale snapshot directly must be skipped
-    val persistedDirect = manager.persistSnapshot(staleSnapshot, store, writeDirectly = true)
-    assertThat(persistedDirect).isFalse()
-    assertThat(source.readText()).isEqualTo("newer manual save")
-
-    // Attempting to persist the stale snapshot as a draft must also be skipped
-    val persistedDraft = manager.persistSnapshot(staleSnapshot, store, writeDirectly = false)
-    assertThat(persistedDraft).isFalse()
-    assertThat(store.readDraft(source)).isEqualTo(DraftLoadResult.NotFound)
-  }
-
   @Test
-  fun `persistSnapshotsAsync writes directly when autoSave enabled and writes draft when disabled`() = runBlocking {
-    val store = createStore()
-    val manager = EditorPersistenceManager(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+  fun `persistSnapshotsAsync writes directly when autoSave enabled and writes draft when disabled`() =
+    runBlocking {
+      val store = createStore()
+      val manager = EditorPersistenceManager(CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
-    val directFile = createSourceFile("src/Direct.kt", "old direct")
-    store.writeDraft(directFile, "old draft", diskLastModified = directFile.lastModified())
+      val directFile = createSourceFile("src/Direct.kt", "old direct")
+      store.writeDraft(directFile, "old draft", diskLastModified = directFile.lastModified())
 
-    val directSnapshot = DirtyBufferSnapshot(
-      file = directFile,
-      content = "new direct content",
-      diskLastModified = directFile.lastModified(),
-      sequence = manager.nextSequence(directFile),
-      editRevision = 3L
-    )
+      val directSnapshot =
+        DirtyBufferSnapshot(
+          file = directFile,
+          content = "new direct content",
+          diskLastModified = directFile.lastModified(),
+          sequence = manager.nextSequence(directFile),
+          editRevision = 3L,
+        )
 
-    var callbackInvoked = false
-    manager.persistSnapshotsAsync(
-      snapshots = listOf(directSnapshot),
-      draftStore = store,
-      writeDirectly = true,
-      onFilePersisted = { snap, _ ->
-        callbackInvoked = (snap == directSnapshot)
-      }
-    ).join()
+      var callbackInvoked = false
+      manager
+        .persistSnapshotsAsync(
+          snapshots = listOf(directSnapshot),
+          draftStore = store,
+          writeDirectly = true,
+          onFilePersisted = { snap, _ -> callbackInvoked = (snap == directSnapshot) },
+        )
+        .join()
 
-    assertThat(callbackInvoked).isTrue()
-    assertThat(directFile.readText()).isEqualTo("new direct content")
-    assertThat(store.readDraft(directFile)).isEqualTo(DraftLoadResult.NotFound)
+      assertThat(callbackInvoked).isTrue()
+      assertThat(directFile.readText()).isEqualTo("new direct content")
+      assertThat(store.readDraft(directFile)).isEqualTo(DraftLoadResult.NotFound)
 
-    val draftOnlyFile = createSourceFile("src/DraftOnly.kt", "disk content")
-    val draftSnapshot = DirtyBufferSnapshot(
-      file = draftOnlyFile,
-      content = "unsaved draft content",
-      diskLastModified = draftOnlyFile.lastModified(),
-      sequence = manager.nextSequence(draftOnlyFile)
-    )
+      val draftOnlyFile = createSourceFile("src/DraftOnly.kt", "disk content")
+      val draftSnapshot =
+        DirtyBufferSnapshot(
+          file = draftOnlyFile,
+          content = "unsaved draft content",
+          diskLastModified = draftOnlyFile.lastModified(),
+          sequence = manager.nextSequence(draftOnlyFile),
+        )
 
-    manager.persistSnapshotsAsync(
-      snapshots = listOf(draftSnapshot),
-      draftStore = store,
-      writeDirectly = false
-    ).join()
+      manager
+        .persistSnapshotsAsync(
+          snapshots = listOf(draftSnapshot),
+          draftStore = store,
+          writeDirectly = false,
+        )
+        .join()
 
-    assertThat(draftOnlyFile.readText()).isEqualTo("disk content")
-    val loadedDraft = store.readDraft(draftOnlyFile) as DraftLoadResult.Valid
-    assertThat(loadedDraft.draft.content).isEqualTo("unsaved draft content")
-  }
+      assertThat(draftOnlyFile.readText()).isEqualTo("disk content")
+      val loadedDraft = store.readDraft(draftOnlyFile) as DraftLoadResult.Valid
+      assertThat(loadedDraft.draft.content).isEqualTo("unsaved draft content")
+    }
 
   @Test
   fun `renameDraft migrates draft to new file path`() {
@@ -215,7 +228,11 @@ class EditorDraftAndAutoSaveTest {
     val oldFile = createSourceFile("src/OldName.kt", "class OldName")
     val newFile = File(tempFolder.root, "src/NewName.kt")
 
-    store.writeDraft(oldFile, "class OldName { /* unsaved */ }", diskLastModified = oldFile.lastModified())
+    store.writeDraft(
+      oldFile,
+      "class OldName { /* unsaved */ }",
+      diskLastModified = oldFile.lastModified(),
+    )
     assertThat(oldFile.renameTo(newFile)).isTrue()
 
     store.renameDraft(oldFile, newFile)
@@ -223,18 +240,25 @@ class EditorDraftAndAutoSaveTest {
     assertThat(store.readDraft(oldFile)).isEqualTo(DraftLoadResult.NotFound)
     val loaded = store.readDraft(newFile)
     assertThat(loaded).isInstanceOf(DraftLoadResult.Valid::class.java)
-    assertThat((loaded as DraftLoadResult.Valid).draft.content).isEqualTo("class OldName { /* unsaved */ }")
+    assertThat((loaded as DraftLoadResult.Valid).draft.content)
+      .isEqualTo("class OldName { /* unsaved */ }")
   }
 
   @Test
   fun `EditorAutoSavePolicy resolves all autoSave and lifecycle decision paths`() {
-    assertThat(EditorAutoSavePolicy.resolveCloseAction(isDestroying = false, autoSaveEnabled = false))
+    assertThat(
+        EditorAutoSavePolicy.resolveCloseAction(isDestroying = false, autoSaveEnabled = false)
+      )
       .isEqualTo(UnsavedCloseAction.SHOW_PROMPT)
-    assertThat(EditorAutoSavePolicy.resolveCloseAction(isDestroying = false, autoSaveEnabled = true))
+    assertThat(
+        EditorAutoSavePolicy.resolveCloseAction(isDestroying = false, autoSaveEnabled = true)
+      )
       .isEqualTo(UnsavedCloseAction.AUTO_SAVE_AND_CLOSE)
     assertThat(EditorAutoSavePolicy.resolveCloseAction(isDestroying = true, autoSaveEnabled = true))
       .isEqualTo(UnsavedCloseAction.PERSIST_DIRECT_ON_DESTROY)
-    assertThat(EditorAutoSavePolicy.resolveCloseAction(isDestroying = true, autoSaveEnabled = false))
+    assertThat(
+        EditorAutoSavePolicy.resolveCloseAction(isDestroying = true, autoSaveEnabled = false)
+      )
       .isEqualTo(UnsavedCloseAction.PERSIST_DRAFT_ON_DESTROY)
 
     assertThat(EditorAutoSavePolicy.resolvePauseAction(autoSaveEnabled = true))
