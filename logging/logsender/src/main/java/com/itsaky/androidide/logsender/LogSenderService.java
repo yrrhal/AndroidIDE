@@ -133,11 +133,11 @@ public class LogSenderService extends Service {
       return;
     }
 
-    NotificationChannel channel = new NotificationChannel(
-        NOTIFICATION_CHANNEL_ID,
-        getString(R.string.notification_channel_name),
-        NotificationManager.IMPORTANCE_LOW
-    );
+    NotificationChannel channel =
+        new NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW);
 
     NotificationManager notificationManager = getSystemService(NotificationManager.class);
     if (notificationManager != null) {
@@ -149,7 +149,8 @@ public class LogSenderService extends Service {
     Resources res = getResources();
 
     // Set notification priority
-    // If holding a wake or wifi lock consider the notification of high priority since it's using power,
+    // If holding a wake or wifi lock consider the notification of high priority since it's using
+    // power,
     // otherwise use a low priority
     int priority = Notification.PRIORITY_LOW;
 
@@ -180,7 +181,8 @@ public class LogSenderService extends Service {
 
     // Set Exit button action
     Intent exitIntent = new Intent(this, LogSenderService.class).setAction(ACTION_STOP_SERVICE);
-    builder.addAction(android.R.drawable.ic_delete,
+    builder.addAction(
+        android.R.drawable.ic_delete,
         res.getString(R.string.notification_action_exit),
         PendingIntent.getService(this, 0, exitIntent, PendingIntent.FLAG_IMMUTABLE));
 
