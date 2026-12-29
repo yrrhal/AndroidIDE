@@ -25,6 +25,11 @@ import com.itsaky.androidide.templates.base.util.AndroidModuleResManager.Resourc
 import com.itsaky.androidide.templates.impl.R
 import com.itsaky.androidide.templates.impl.base.createRecipe
 import com.itsaky.androidide.templates.impl.base.emptyThemesAndColors
+import com.itsaky.androidide.templates.impl.base.navFragmentSrcJava
+import com.itsaky.androidide.templates.impl.base.navFragmentSrcKt
+import com.itsaky.androidide.templates.impl.base.navMobileNavigationXmlSrc
+import com.itsaky.androidide.templates.impl.base.navViewModelSrcJava
+import com.itsaky.androidide.templates.impl.base.navViewModelSrcKt
 import com.itsaky.androidide.templates.impl.base.writeMainActivity
 import com.itsaky.androidide.templates.impl.baseProjectImpl
 import com.itsaky.androidide.templates.impl.templateAsset
@@ -42,8 +47,14 @@ fun bottomNavActivityProject() = baseProjectImpl {
       res {
         copyAssetsRecursively(templateAsset("bottomNav", "res"), mainResDir())
 
-        writeXmlResource("mobile_navigation", NAVIGATION,
-          source = ::bottomNavNavigationXmlSrc)
+        writeXmlResource("mobile_navigation", NAVIGATION) {
+          navMobileNavigationXmlSrc(
+            idPrefix = "navigation_",
+            labelPrefix = "title_",
+            startDestination = "home",
+            screens = listOf("home", "dashboard", "notifications")
+          )
+        }
 
         putStringRes("title_home", "Home")
         putStringRes("title_dashboard", "Dashboard")
@@ -69,20 +80,28 @@ fun AndroidModuleTemplateBuilder.bottomNavActivityProjectKt() {
     addDependency(Dependency.AndroidX.LifeCycle_ViewModel_Ktx)
 
     sources {
-      writeKtSrc("${data.packageName}.ui.dashboard", "DashboardFragment",
-        source = ::bottomNavFragmentDashSrcKt)
-      writeKtSrc("${data.packageName}.ui.dashboard", "DashboardViewModel",
-        source = ::bottomNavModelDashSrcKt)
+      writeKtSrc("${data.packageName}.ui.dashboard", "DashboardFragment") {
+        navFragmentSrcKt("dashboard", blankLineBeforeBindingImport = false)
+      }
+      writeKtSrc("${data.packageName}.ui.dashboard", "DashboardViewModel") {
+        navViewModelSrcKt("dashboard")
+      }
 
-      writeKtSrc("${data.packageName}.ui.home", "HomeFragment",
-        source = ::bottomNavFragmentHomeSrcKt)
-      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel",
-        source = ::bottomNavModelHomeSrcKt)
+      writeKtSrc("${data.packageName}.ui.home", "HomeFragment") {
+        navFragmentSrcKt("home", blankLineBeforeBindingImport = false)
+      }
+      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") {
+        navViewModelSrcKt("home")
+      }
 
       writeKtSrc("${data.packageName}.ui.notifications",
-        "NotificationsFragment", source = ::bottomNavFragmentNotificationsSrcKt)
+        "NotificationsFragment") {
+        navFragmentSrcKt("notifications", blankLineBeforeBindingImport = false)
+      }
       writeKtSrc("${data.packageName}.ui.notifications",
-        "NotificationsViewModel", source = ::bottomNavModelNotificationsSrcKt)
+        "NotificationsViewModel") {
+        navViewModelSrcKt("notifications")
+      }
 
     }
   }
@@ -96,21 +115,28 @@ private fun AndroidModuleTemplateBuilder.bottomNavActivityProjectJava() {
     addDependency(Dependency.AndroidX.LifeCycle_ViewModel)
 
     sources {
-      writeJavaSrc("${data.packageName}.ui.dashboard", "DashboardFragment",
-        source = ::bottomNavFragmentDashSrcJava)
-      writeJavaSrc("${data.packageName}.ui.dashboard", "DashboardViewModel",
-        source = ::bottomNavModelDashSrcJava)
+      writeJavaSrc("${data.packageName}.ui.dashboard", "DashboardFragment") {
+        navFragmentSrcJava("dashboard")
+      }
+      writeJavaSrc("${data.packageName}.ui.dashboard", "DashboardViewModel") {
+        navViewModelSrcJava("dashboard")
+      }
 
-      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment",
-        source = ::bottomNavFragmentHomeSrcJava)
-      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel",
-        source = ::bottomNavModelHomeSrcJava)
+      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") {
+        navFragmentSrcJava("home")
+      }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") {
+        navViewModelSrcJava("home")
+      }
 
       writeJavaSrc("${data.packageName}.ui.notifications",
-        "NotificationsFragment",
-        source = ::bottomNavFragmentNotificationsSrcJava)
+        "NotificationsFragment") {
+        navFragmentSrcJava("notifications")
+      }
       writeJavaSrc("${data.packageName}.ui.notifications",
-        "NotificationsViewModel", source = ::bottomNavModelNotificationsSrcJava)
+        "NotificationsViewModel") {
+        navViewModelSrcJava("notifications")
+      }
 
     }
   }

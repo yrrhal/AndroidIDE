@@ -19,8 +19,9 @@ package com.itsaky.androidide.actions
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import androidx.core.content.ContextCompat
+import com.itsaky.androidide.R
 import com.itsaky.androidide.editor.ui.IDEEditor
+import com.itsaky.androidide.utils.resolveAttr
 
 /** @author Akash Yadav */
 abstract class BaseEditorAction : EditorActionItem {
@@ -55,9 +56,7 @@ abstract class BaseEditorAction : EditorActionItem {
   }
 
   fun tintDrawable(context: Context, drawable: Drawable): Drawable {
-    drawable.setTint(
-      ContextCompat.getColor(context, com.itsaky.androidide.resources.R.color.primaryIconColor)
-    )
+    drawable.setTint(context.resolveAttr(R.attr.colorOnSurface))
     return drawable
   }
 }

@@ -19,7 +19,9 @@ package com.itsaky.androidide.xml.internal.versions
 
 import androidx.collection.mutableIntObjectMapOf
 import com.itsaky.androidide.xml.versions.ApiVersion
+import jaxp.xml.XMLConstants
 import jaxp.xml.namespace.QName
+import jaxp.xml.stream.XMLEventReader
 import jaxp.xml.stream.XMLInputFactory
 import jaxp.xml.stream.events.Attribute
 import jaxp.xml.stream.events.EndElement
@@ -64,22 +66,31 @@ open class ApiVersionsParser {
       return
     }
 
-    val inputFactory = XMLInputFactory.newInstance()
-    val reader = inputFactory.createXMLEventReader(apiVersionsXml)
-
-    while (reader.hasNext()) {
-      val event = reader.nextEvent()
-      if (event.isStartElement) {
-        consumeStartElement(event.asStartElement())
-        continue
-      }
-
-      if (event.isEndElement) {
-        consumeEndElement(event.asEndElement())
-      }
+    val inputFactory = XMLInputFactory.newInstance().apply {
+      setProperty(XMLInputFactory.SUPPORT_DTD, false)
+      setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+      setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
     }
+    var reader: XMLEventReader? = null
+    try {
+      reader = inputFactory.createXMLEventReader(apiVersionsXml)
 
-    onFinishParse()
+      while (reader.hasNext()) {
+        val event = reader.nextEvent()
+        if (event.isStartElement) {
+          consumeStartElement(event.asStartElement())
+          continue
+        }
+
+        if (event.isEndElement) {
+          consumeEndElement(event.asEndElement())
+        }
+      }
+
+      onFinishParse()
+    } finally {
+      reader?.close()
+    }
   }
 
   /**

@@ -56,6 +56,7 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.TaskExecutor.CallbackWithError
 import com.itsaky.androidide.tasks.TaskExecutor.executeAsync
 import com.itsaky.androidide.tasks.TaskExecutor.executeAsyncProvideError
+import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.IntentUtils.shareFile
 import com.itsaky.androidide.utils.Symbols.forFile
 import com.itsaky.androidide.utils.flashError
@@ -144,6 +145,10 @@ constructor(
       }
     )
 
+    TooltipCompat.setTooltipText(
+      binding.shareOutputFab,
+      context.getString(string.title_share_output)
+    )
     binding.shareOutputFab.setOnClickListener {
       val fragment = pagerAdapter.getFragmentAtIndex(binding.tabs.selectedTabPosition)
 
@@ -154,9 +159,11 @@ constructor(
 
       val filename = fragment.getFilename()
 
-      @Suppress("DEPRECATION")
-      val progress = android.app.ProgressDialog.show(context, null,
-        context.getString(string.please_wait))
+      val progress = DialogUtils.newProgressDialog(
+        context = context,
+        title = context.getString(string.please_wait),
+        cancelable = false
+      ).show()
       executeAsync(fragment::getContent) {
         progress.dismiss()
         shareText(it, filename)
@@ -335,14 +342,16 @@ constructor(
     shareFile(context, file, "text/plain")
   }
 
-  @Suppress("DEPRECATION")
   private fun shareText(text: String?, type: String) {
     if (text == null || TextUtils.isEmpty(text)) {
       flashError(context.getString(string.msg_output_text_extraction_failed))
       return
     }
-    val pd = android.app.ProgressDialog.show(context, null, context.getString(string.please_wait),
-      true, false)
+    val pd = DialogUtils.newProgressDialog(
+      context = context,
+      title = context.getString(string.please_wait),
+      cancelable = false
+    ).show()
     executeAsyncProvideError(
       Callable { writeTempFile(text, type) },
       CallbackWithError<File> { result: File?, error: Throwable? ->
