@@ -20,10 +20,8 @@ package com.itsaky.androidide.app
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
-import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.annotation.CallSuper
 import androidx.core.graphics.Insets
@@ -82,7 +80,6 @@ abstract class EdgeToEdgeIDEActivity : IDEActivity() {
 
   private val log = LoggerFactory.getLogger(EdgeToEdgeIDEActivity::class.java)
 
-  @SuppressLint("WrongConstant")
   private val onApplyWindowInsetsListener = OnApplyWindowInsetsListener { v, insets ->
     onApplyWindowInsets(insets)
     if (!eteUpdateDecorViewPaddingInLandscape ||
@@ -106,23 +103,13 @@ abstract class EdgeToEdgeIDEActivity : IDEActivity() {
       }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val systemBarInsets = insets.getInsets(WindowInsets.Type.systemBars())
-      v.setPadding(
-        systemBarInsets.left,
-        0,
-        systemBarInsets.right,
-        systemBarInsets.bottom
-      )
-    } else {
-      @Suppress("DEPRECATION")
-      v.setPadding(
-        insets.stableInsetLeft,
-        0,
-        insets.stableInsetRight,
-        insets.stableInsetBottom
-      )
-    }
+    val systemBarInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+    v.setPadding(
+      systemBarInsets.left,
+      0,
+      systemBarInsets.right,
+      systemBarInsets.bottom
+    )
 
     insets
   }

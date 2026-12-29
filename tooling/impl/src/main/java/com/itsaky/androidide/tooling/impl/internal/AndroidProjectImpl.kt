@@ -119,16 +119,16 @@ internal class AndroidProjectImpl(
 
   private fun fillLibrary(item: GraphItem, libraries: Map<String, Library>,
     seen: HashMap<String, DefaultLibrary>): DefaultLibrary? {
+    seen[item.key]?.let { return it }
 
     val lib = libraries[item.key] ?: return null
     val library = copy(lib)
+    seen[item.key] = library
 
     for (dependency in item.dependencies) {
-      val dep = fillLibrary(dependency, libraries, seen)!!
+      val dep = fillLibrary(dependency, libraries, seen) ?: continue
       library.dependencies.add(dep.key)
     }
-
-    seen[item.key] = library
 
     return library
   }
@@ -239,19 +239,17 @@ internal class AndroidProjectImpl(
     }
   }
 
-  override fun getMetadata(): CompletableFuture<ProjectMetadata> {
-    return CompletableFuture.supplyAsync {
-      val gradleMetadata = super.getMetadata().get()
+  override fun createMetadata(): ProjectMetadata {
+    val gradleMetadata = super.createMetadata()
 
-      val viewBindingOptions = androidProject.viewBindingOptions?.let(
-        AndroidModulePropertyCopier::copy) ?: DefaultViewBindingOptions()
+    val viewBindingOptions = androidProject.viewBindingOptions?.let(
+      AndroidModulePropertyCopier::copy) ?: DefaultViewBindingOptions()
 
-      return@supplyAsync AndroidProjectMetadata(gradleMetadata,
-        basicAndroidProject.projectType, copy(androidProject.flags),
-        copy(androidProject.javaCompileOptions), viewBindingOptions, androidProject.resourcePrefix,
-        androidProject.namespace, androidProject.androidTestNamespace,
-        androidProject.testFixturesNamespace, getClassesJar())
-    }
+    return AndroidProjectMetadata(gradleMetadata,
+      basicAndroidProject.projectType, copy(androidProject.flags),
+      copy(androidProject.javaCompileOptions), viewBindingOptions, androidProject.resourcePrefix,
+      androidProject.namespace, androidProject.androidTestNamespace,
+      androidProject.testFixturesNamespace, getClassesJar())
   }
 
   private fun AndroidArtifact.computeApplicationId(variantName: String): String? {

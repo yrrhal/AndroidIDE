@@ -103,30 +103,46 @@ private class TextSize(
   override val dialogMessage: Int? = string.msg_editor_font_size,
 ) : DialogPreference() {
 
+  override fun getSummary(preference: Preference): CharSequence {
+    val size = normalizedFontSize()
+    return if (size % 1f == 0f) {
+      "${size.toInt()}sp"
+    } else {
+      "${size}sp"
+    }
+  }
+
   override fun onConfigureDialog(preference: Preference, dialog: MaterialAlertDialogBuilder) {
     val binding = LayoutTextSizeSliderBinding.inflate(LayoutInflater.from(preference.context))
-    var size = EditorPreferences.fontSize
-    if (size < 6 || size > 32) {
-      size = 14f
-    }
-    changeTextSize(binding, size)
+    val size = normalizedFontSize()
+    changeTextSize(preference, binding, size)
     binding.slider.setLabelFormatter { it.toString() }
 
     dialog.setView(binding.root)
     dialog.setPositiveButton(android.R.string.ok) { iface, _ ->
       iface.dismiss()
-      changeTextSize(binding, binding.slider.value)
+      changeTextSize(preference, binding, binding.slider.value)
     }
     dialog.setNegativeButton(android.R.string.cancel, null)
     dialog.setNeutralButton(string.reset) { iface, _ ->
       iface.dismiss()
-      changeTextSize(binding, 14f)
+      changeTextSize(preference, binding, 14f)
     }
   }
 
-  private fun changeTextSize(binding: LayoutTextSizeSliderBinding, size: Float) {
+  private fun normalizedFontSize(): Float {
+    val size = EditorPreferences.fontSize
+    return if (size < 6f || size > 32f) 14f else size
+  }
+
+  private fun changeTextSize(
+    preference: Preference,
+    binding: LayoutTextSizeSliderBinding,
+    size: Float
+  ) {
     EditorPreferences.fontSize = size
     binding.slider.value = size
+    updateSummary(preference)
   }
 }
 

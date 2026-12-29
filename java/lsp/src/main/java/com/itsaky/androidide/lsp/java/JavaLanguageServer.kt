@@ -78,7 +78,7 @@ import java.util.Objects
 class JavaLanguageServer : ILanguageServer {
 
   private val completionProvider: CompletionProvider = CompletionProvider()
-  private val diagnosticProvider: JavaDiagnosticProvider?
+  internal val diagnosticProvider: JavaDiagnosticProvider?
   override var client: ILanguageClient? = null
     private set
 
@@ -115,6 +115,7 @@ class JavaLanguageServer : ILanguageServer {
   }
 
   override fun shutdown() {
+    diagnosticProvider?.shutdown()
     JavaCompilerProvider.getInstance().destroy()
     SourceFileManager.clearCache()
     CacheFSInfoSingleton.clearCache()
@@ -149,6 +150,7 @@ class JavaLanguageServer : ILanguageServer {
 
     // Clear cached module-specific compilers
     JavaCompilerProvider.getInstance().destroy()
+    diagnosticProvider?.destroyCompilers()
 
     // Cache classpath locations
     for (subModule in workspace.getSubProjects()) {
