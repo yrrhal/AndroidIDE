@@ -18,6 +18,7 @@
 package com.itsaky.androidide.actions.etc
 
 import android.content.Context
+import android.view.MenuItem
 import androidx.core.content.ContextCompat
 import com.itsaky.androidide.R
 import com.itsaky.androidide.actions.ActionData
@@ -60,5 +61,9 @@ class DisconnectLogSendersAction(context: Context, override val order: Int) : Ed
     markInvisible()
     data.getActivity()?.invalidateOptionsMenu()
     return true
+  }
+
+  override fun getShowAsActionFlags(data: ActionData): Int {
+    return MenuItem.SHOW_AS_ACTION_NEVER
   }
 }
