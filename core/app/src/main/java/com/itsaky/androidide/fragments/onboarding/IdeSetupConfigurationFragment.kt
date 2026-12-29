@@ -30,14 +30,14 @@ import android.net.NetworkRequest
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Html
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.URLSpan
+import android.text.TextUtils
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.annotation.StringRes
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import com.github.appintro.SlidePolicy
+import com.google.android.material.button.MaterialButton
 import com.itsaky.androidide.R
 import com.itsaky.androidide.databinding.LayoutOnboardngSetupConfigBinding
 import com.itsaky.androidide.models.IdeSetupArgument
@@ -159,63 +159,79 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
   private fun updateConnectionStatus(networkCapabilities: NetworkCapabilities? = null) =
     updateConnectionStatus(getConnectionInfo(requireContext(), networkCapabilities))
 
-  private fun updateConnectionStatus(connectionInfo: ConnectionInfo) = runOnUiThread {
-    content.noConnection.root.isVisible = false
-    content.cellularConnection.root.isVisible = false
-    content.meteredConnection.root.isVisible = false
-    content.backgroundDataRestricted.root.isVisible = false
-
-    if (connectionInfo === ConnectionInfo.UNKNOWN || !connectionInfo.isConnected) {
-      showNoConnectionWarning()
+  internal fun updateConnectionStatus(connectionInfo: ConnectionInfo) = runOnUiThread {
+    if (_content == null) {
       return@runOnUiThread
     }
 
-    if (connectionInfo.isCellularTransport) {
+    val isDisconnected = connectionInfo === ConnectionInfo.UNKNOWN || !connectionInfo.isConnected
+    val showNoConnection = isDisconnected
+    val showCellular = !isDisconnected && connectionInfo.isCellularTransport
+    val showMetered =
+      !isDisconnected && connectionInfo.isMeteredConnection && !connectionInfo.isCellularTransport
+    val showBackgroundRestricted = !isDisconnected && connectionInfo.isBackgroundDataRestricted
+
+    updateChipState(content.noConnection.root, showNoConnection) {
+      showNoConnectionWarning()
+    }
+    updateChipState(content.cellularConnection.root, showCellular) {
       addCellularTransportWarning()
     }
-
-    if (connectionInfo.isMeteredConnection && !connectionInfo.isCellularTransport) {
+    updateChipState(content.meteredConnection.root, showMetered) {
       addMeteredConnectionWarning()
     }
-
-    if (connectionInfo.isBackgroundDataRestricted) {
+    updateChipState(content.backgroundDataRestricted.root, showBackgroundRestricted) {
       addBackgroundDataRestrictedWarning()
     }
   }
 
-  private fun addBackgroundDataRestrictedWarning() {
-    content.backgroundDataRestricted.root.apply {
-      setText(R.string.msg_disable_background_data_restriction)
-      isVisible = true
+  private fun updateChipState(
+    chip: MaterialButton,
+    shouldShow: Boolean,
+    onShow: () -> Unit
+  ) {
+    if (shouldShow) {
+      onShow()
+    } else if (chip.isVisible) {
+      chip.isVisible = false
     }
+  }
+
+  private fun showChipWithText(chip: MaterialButton, @StringRes textRes: Int) {
+    val expectedText = getString(textRes)
+    if (!TextUtils.equals(chip.text, expectedText)) {
+      chip.text = expectedText
+    }
+    if (!chip.isVisible) {
+      chip.isVisible = true
+    }
+  }
+
+  private fun addBackgroundDataRestrictedWarning() {
+    showChipWithText(
+      content.backgroundDataRestricted.root,
+      R.string.msg_disable_background_data_restriction
+    )
   }
 
   private fun addMeteredConnectionWarning() {
-    content.meteredConnection.root.apply {
-      setText(R.string.msg_connected_to_metered_connection)
-      isVisible = true
-    }
+    showChipWithText(
+      content.meteredConnection.root,
+      R.string.msg_connected_to_metered_connection
+    )
   }
 
   private fun addCellularTransportWarning() {
-    content.cellularConnection.root.apply {
-      setText(R.string.msg_connected_to_cellular)
-      isVisible = true
-    }
+    showChipWithText(
+      content.cellularConnection.root,
+      R.string.msg_connected_to_cellular
+    )
   }
 
   private fun showNoConnectionWarning() {
-    val msg = SpannableStringBuilder(getString(R.string.msg_no_internet))
-    msg.append(" ")
-    msg.append(getString(R.string.action_open_settings), URLSpan(""),
-      Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-    )
-
-    content.noConnection.root.apply {
-      isVisible = true
-      setOnClickListener {
-        it.context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-      }
+    showChipWithText(content.noConnection.root, R.string.msg_no_internet)
+    content.noConnection.root.setOnClickListener {
+      it.context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
     }
   }
 

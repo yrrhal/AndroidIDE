@@ -22,6 +22,7 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuff.Mode.SRC_ATOP
 import android.os.Looper
+import android.view.View
 import android.widget.ImageView.ScaleType
 import android.widget.ImageView.ScaleType.FIT_CENTER
 import androidx.annotation.ColorInt
@@ -82,7 +83,11 @@ fun Activity.flashSuccess(msg: String?) {
 
 fun Activity.flashError(msg: String?) {
   msg ?: return
-  flashbarBuilder().errorIcon().message(msg).showOnUiThread()
+  flashbarBuilder()
+    .errorIcon()
+    .accessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE)
+    .message(msg)
+    .showOnUiThread()
 }
 
 fun Activity.flashInfo(msg: String?) {
@@ -95,7 +100,11 @@ fun Activity.flashSuccess(@StringRes msg: Int) {
 }
 
 fun Activity.flashError(@StringRes msg: Int) {
-  flashbarBuilder().errorIcon().message(msg).showOnUiThread()
+  flashbarBuilder()
+    .errorIcon()
+    .accessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE)
+    .message(msg)
+    .showOnUiThread()
 }
 
 fun Activity.flashInfo(@StringRes msg: Int) {

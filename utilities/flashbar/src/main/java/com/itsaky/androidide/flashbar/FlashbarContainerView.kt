@@ -20,12 +20,14 @@ package com.itsaky.androidide.flashbar
 import android.app.Activity
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.view.HapticFeedbackConstants.VIRTUAL_KEY
 import android.view.MotionEvent
 import android.view.MotionEvent.ACTION_DOWN
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.accessibility.AccessibilityManager
 import android.widget.RelativeLayout
 import com.itsaky.androidide.flashbar.Flashbar.Companion.DURATION_INDEFINITE
 import com.itsaky.androidide.flashbar.Flashbar.DismissEvent
@@ -174,6 +176,7 @@ internal class FlashbarContainerView(context: Context)
                 override fun onStart() {
                     isBarShowing = true
                     onBarShowListener?.onShowing(parentFlashbar)
+                    flashbarView.notifyLiveRegionContentChanged()
                 }
 
                 override fun onUpdate(progress: Float) {
@@ -263,9 +266,36 @@ internal class FlashbarContainerView(context: Context)
         this.iconAnimBuilder = builder
     }
 
+    internal fun resolveEffectiveDuration(requestedDuration: Long): Long {
+        if (requestedDuration == DURATION_INDEFINITE || requestedDuration <= 0L) {
+            return requestedDuration
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return requestedDuration
+        }
+
+        val accessibilityManager =
+            context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                ?: return requestedDuration
+        if (!accessibilityManager.isEnabled) {
+            return requestedDuration
+        }
+
+        var contentFlags =
+            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS
+        if (this::flashbarView.isInitialized && flashbarView.hasInteractiveActions()) {
+            contentFlags = contentFlags or AccessibilityManager.FLAG_CONTENT_CONTROLS
+        }
+
+        val originalTimeout = requestedDuration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val recommended =
+            accessibilityManager.getRecommendedTimeoutMillis(originalTimeout, contentFlags).toLong()
+        return maxOf(requestedDuration, recommended)
+    }
+
     private fun handleDismiss() {
         if (duration != DURATION_INDEFINITE) {
-            postDelayed(dismissRunnable, duration)
+            postDelayed(dismissRunnable, resolveEffectiveDuration(duration))
         }
     }
 

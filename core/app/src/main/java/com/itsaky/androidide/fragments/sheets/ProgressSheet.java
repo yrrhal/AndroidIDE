@@ -19,6 +19,7 @@ package com.itsaky.androidide.fragments.sheets;
 
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -68,14 +69,20 @@ public class ProgressSheet extends BaseBottomSheetFragment {
   public void setSubMessage(String msg) {
     this.subMessage = msg;
     if (isShowing()) {
-      binding.subMessage.setText(msg);
+      final String normalized = msg != null ? msg : "";
+      if (!TextUtils.equals(binding.subMessage.getText(), normalized)) {
+        binding.subMessage.setText(normalized);
+      }
     }
   }
 
   public ProgressSheet setMessage(String message) {
     this.message = message;
     if (isShowing()) {
-      binding.message.setText(message);
+      final String normalized = message != null ? message : "";
+      if (!TextUtils.equals(binding.message.getText(), normalized)) {
+        binding.message.setText(normalized);
+      }
     }
 
     return this;
