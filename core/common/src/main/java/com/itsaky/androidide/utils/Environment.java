@@ -18,17 +18,13 @@ package com.itsaky.androidide.utils;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-
 import androidx.annotation.NonNull;
-
 import com.blankj.utilcode.util.FileUtils;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.io.File;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @SuppressLint("SdCardPath")
 public final class Environment {
@@ -48,14 +44,13 @@ public final class Environment {
   public static File PROJECTS_DIR;
   public static File REALM_DB_DIR;
 
-  /**
-   * Used by Java LSP until the project is initialized.
-   */
+  /** Used by Java LSP until the project is initialized. */
   public static File ANDROID_JAR;
 
   public static File TOOLING_API_JAR;
 
   public static File INIT_SCRIPT;
+  public static File LOCAL_MAVEN_REPO;
   public static File GRADLE_USER_HOME;
   public static File AAPT2;
   public static File JAVA;
@@ -72,13 +67,14 @@ public final class Environment {
     LIB_DIR = mkdirIfNotExits(new File(PREFIX, "lib"));
     PROJECTS_DIR = mkdirIfNotExits(new File(FileUtil.getExternalStorageDir(), PROJECTS_FOLDER));
     ANDROID_JAR = mkdirIfNotExits(new File(ANDROIDIDE_HOME, "android.jar"));
-    TOOLING_API_JAR = new File(mkdirIfNotExits(new File(ANDROIDIDE_HOME, "tooling-api")),
-      "tooling-api-all.jar");
+    TOOLING_API_JAR =
+        new File(mkdirIfNotExits(new File(ANDROIDIDE_HOME, "tooling-api")), "tooling-api-all.jar");
     AAPT2 = new File(ANDROIDIDE_HOME, "aapt2");
     ANDROIDIDE_UI = mkdirIfNotExits(new File(ANDROIDIDE_HOME, "ui"));
     REALM_DB_DIR = mkdirIfNotExits(new File(ROOT, "realm-dbs"));
 
     INIT_SCRIPT = new File(mkdirIfNotExits(new File(ANDROIDIDE_HOME, "init")), "init.gradle");
+    LOCAL_MAVEN_REPO = new File(ANDROIDIDE_HOME, "maven-repo");
     GRADLE_USER_HOME = new File(HOME, ".gradle");
 
     ANDROID_HOME = new File(HOME, "android-sdk");

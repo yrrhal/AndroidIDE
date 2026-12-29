@@ -25,62 +25,79 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
-/**
- * Generates the Gradle init script for AndroidIDE.
- */
+/** Generates the Gradle init script for AndroidIDE. */
 abstract class GenerateInitScriptTask : DefaultTask() {
 
-  @get:Input
-  abstract val downloadVersion: Property<String>
+  @get:Input abstract val publishingVersion: Property<String>
 
-  @get:Input
-  abstract val mavenGroupId: Property<String>
+  @get:Input abstract val mavenGroupId: Property<String>
 
-  @get:OutputDirectory
-  abstract val outputDir: DirectoryProperty
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
   @TaskAction
   fun generate() {
 
-    val outFile = this.outputDir.file("data/common/androidide.init.gradle")
-      .also {
+    val outFile =
+      this.outputDir.file("data/common/androidide.init.gradle").also {
         it.get().asFile.parentFile.mkdirs()
       }
 
-    outFile.get().asFile.bufferedWriter().use {
+    val groupId = mavenGroupId.get()
+    val groupPath = groupId.replace('.', '/')
+    val version = publishingVersion.get()
 
+    outFile.get().asFile.bufferedWriter().use {
       it.write(
         """
       initscript {
+          def localRepoPath = gradle.startParameter.projectProperties['androidide.plugins.mavenLocalRepository']
+          def localRepoDir = localRepoPath ? new File(localRepoPath) : null
+          def hasLocalRepo = localRepoDir != null && localRepoDir.isDirectory()
+          def isOffline = gradle.startParameter.isOffline()
+          def hasAllBundledArtifacts = hasLocalRepo && [
+              '$groupPath/tooling/plugin/$version/plugin-$version.pom',
+              '$groupPath/tooling/plugin-config/$version/plugin-config-$version.pom',
+              '$groupPath/utilities/build-info/$version/build-info-$version.pom',
+              '$groupPath/logging/logsender/$version/logsender-$version.pom'
+          ].every { new File(localRepoDir, it).isFile() }
+
           repositories {
-              
-              // Always specify the snapshots repository first
-              maven {
-                  // Add snapshots repository for AndroidIDE CI builds
-                  url "${VersionUtils.SONATYPE_SNAPSHOTS_REPO}"
+              if (hasLocalRepo) {
+                  maven {
+                      url localRepoDir.toURI()
+                  }
               }
-              
-              maven {
-                  // Add public repository for AndroidIDE release builds
-                  url "${VersionUtils.SONATYPE_PUBLIC_REPO}"
+
+              if (!isOffline && !hasAllBundledArtifacts) {
+                  // Always specify the snapshots repository first
+                  maven {
+                      // Add snapshots repository for AndroidIDE CI builds
+                      url "${VersionUtils.SONATYPE_SNAPSHOTS_REPO}"
+                  }
+
+                  maven {
+                      // Add public repository for AndroidIDE release builds
+                      url "${VersionUtils.SONATYPE_PUBLIC_REPO}"
+                  }
               }
-              
-              mavenCentral()
-              google()
+
+              if (!isOffline) {
+                  mavenCentral()
+                  google()
+              }
           }
 
           dependencies {
-              classpath('${mavenGroupId.get()}:gradle-plugin:${downloadVersion.get()}') {
+              classpath('$groupId.tooling:plugin:$version') {
                   setChanging(false)
               }
           }
       }
-      
+
       apply plugin: com.itsaky.androidide.gradle.AndroidIDEInitScriptPlugin
     """
           .trimIndent()
       )
     }
   }
-
 }
