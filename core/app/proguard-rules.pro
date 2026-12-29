@@ -10,6 +10,9 @@
 # keep javac classes
 -keep class openjdk.** { *; }
 
+# keep embedded Kotlin compiler classes
+-keep class org.jetbrains.kotlin.** { *; }
+
 # Android builder model interfaces
 -keep class com.android.** { *; }
 

@@ -285,8 +285,6 @@
   <string name="msg_installing_apk">正在安装 APK …</string>
   <string name="msg_action_open_application">您想打开该应用吗？</string>
   <string name="title_gradle_service_notification_channel">AndroidIDE Gradle 构建服务</string>
-  <string name="msg_hex_color_code">十六进制颜色代码</string>
-  <string name="msg_color_picker_pick">选择</string>
   <string name="msg_chmod_exec">正在设置可执行权限…</string>
   <string name="msg_linking">正在将 %1$s 链接到 %2$s</string>
   <string name="msg_extracting_hooks">正在提取钩子库…</string>

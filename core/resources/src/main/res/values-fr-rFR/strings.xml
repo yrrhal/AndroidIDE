@@ -286,8 +286,6 @@ Dernier projet ouvert : \n%s</string>
   <string name="msg_installing_apk">Installation de l\'application...</string>
   <string name="msg_action_open_application">Voulez-vous ouvrir l\'application ?</string>
   <string name="title_gradle_service_notification_channel">Gradle Build Service d\'AndroidIDE</string>
-  <string name="msg_hex_color_code">Code de couleur Hex</string>
-  <string name="msg_color_picker_pick">Prendre</string>
   <string name="msg_chmod_exec">Définition des permissions exécutables…</string>
   <string name="msg_linking">Liaison %1$s à %2$s</string>
   <string name="msg_extracting_hooks">Extraction des librairies hook…</string>

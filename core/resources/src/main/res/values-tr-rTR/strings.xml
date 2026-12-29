@@ -285,8 +285,6 @@
   <string name="msg_installing_apk">APK kuruluyor...</string>
   <string name="msg_action_open_application">Uygulamayı açmak ister misiniz?</string>
   <string name="title_gradle_service_notification_channel">AndroidIDE Gradle inşa servisi</string>
-  <string name="msg_hex_color_code">Onaltılık renk kodu</string>
-  <string name="msg_color_picker_pick">Seç</string>
   <string name="msg_chmod_exec">Çalıştırılabilir izinleri ayarlanıyor…</string>
   <string name="msg_linking">%1$s, %2$s üzerine bağlanıyor</string>
   <string name="msg_extracting_hooks">Kanca kütüphaneleri çıkartılıyor…</string>
