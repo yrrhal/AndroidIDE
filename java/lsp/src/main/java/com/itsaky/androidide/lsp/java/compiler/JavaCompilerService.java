@@ -77,7 +77,8 @@ public class JavaCompilerService implements CompilerProvider {
   private static final Cache<String, Boolean> cacheContainsWord = new Cache<>();
   private static final Cache<Void, List<String>> cacheContainsType = new Cache<>();
   private static final Logger LOG = LoggerFactory.getLogger(JavaCompilerService.class);
-  private final Object classNamesLock = new Object();
+  private final Object classNamesLock;
+  private final SharedTypeIndex sharedTypeIndex;
   @Nullable protected volatile Set<String> classPathClasses;
   protected final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
   protected final Map<JavaFileObject, Long> cachedModified = new HashMap<>();
@@ -97,6 +98,8 @@ public class JavaCompilerService implements CompilerProvider {
   // It is marked as nullable just for some special cases like tests
   public JavaCompilerService(@Nullable ModuleProject module) {
     this.module = module;
+    this.classNamesLock = new Object();
+    this.sharedTypeIndex = new SharedTypeIndex();
     if (module == null) {
       this.fileManager = SourceFileManager.NO_MODULE;
       this.classPathClasses = Collections.emptySet();
@@ -155,11 +158,34 @@ public class JavaCompilerService implements CompilerProvider {
       @Nullable ModuleProject module,
       SourceFileManager fileManager,
       @Nullable Set<String> bootClasspathClasses,
-      @Nullable Set<String> classPathClasses) {
+      @Nullable Set<String> classPathClasses,
+      @NonNull Object classNamesLock,
+      @NonNull SharedTypeIndex sharedTypeIndex) {
     this.module = module;
     this.fileManager = fileManager;
     this.bootClasspathClasses = bootClasspathClasses;
     this.classPathClasses = classPathClasses;
+    this.classNamesLock = classNamesLock;
+    this.sharedTypeIndex = sharedTypeIndex;
+  }
+
+  @NonNull
+  TypeIndex getTypeIndex() {
+    TypeIndex index = sharedTypeIndex.instance;
+    if (index == null) {
+      synchronized (classNamesLock) {
+        index = sharedTypeIndex.instance;
+        if (index == null) {
+          index =
+              new TypeIndex(
+                  getClassPathClasses(),
+                  getBootClasspathClasses(),
+                  module != null ? module.compileJavaSourceClasses : null);
+          sharedTypeIndex.instance = index;
+        }
+      }
+    }
+    return index;
   }
 
   public ModuleProject getModule() {
@@ -168,15 +194,7 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public TreeSet<String> publicTopLevelTypes() {
-    TreeSet<String> all = new TreeSet<>();
-    List<SourceClassTrie.SourceNode> sourceClasses =
-        module != null ? module.compileJavaSourceClasses.allSources() : Collections.emptyList();
-    for (SourceClassTrie.SourceNode node : sourceClasses) {
-      all.add(node.getQualifiedName());
-    }
-    all.addAll(getClassPathClasses());
-    all.addAll(getBootClasspathClasses());
-    return all;
+    return getTypeIndex().publicTopLevelTypes();
   }
 
   @Override
@@ -250,21 +268,28 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public List<String> findQualifiedNames(String simpleName, boolean onlyOne) {
-    final var names = new ArrayList<String>();
-    for (var name : publicTopLevelTypes()) {
-      // This will be true in a test environment
-      if (name.contains("/")) {
-        name = name.replace('/', '.');
-      }
+    return getTypeIndex().findQualifiedNames(simpleName, onlyOne);
+  }
 
-      if (name.endsWith("." + simpleName)) {
-        names.add(name);
-        if (onlyOne) {
-          break;
-        }
-      }
+  @Override
+  public boolean hasCachedQualifiedName(String simpleName) {
+    if (simpleName == null || simpleName.isEmpty()) {
+      return false;
     }
-    return names;
+    final TypeIndex index = sharedTypeIndex.instance;
+    if (index == null) {
+      return true;
+    }
+    return index.hasQualifiedNameNonBlocking(simpleName);
+  }
+
+  @Override
+  public List<TypeCandidate> findTopCompletionTypes(
+      @NonNull String partial,
+      int maxItems,
+      @Nullable Set<String> excludedFqns,
+      @Nullable Runnable cancelCheck) {
+    return getTypeIndex().findTopCompletionTypes(partial, maxItems, excludedFqns, cancelCheck);
   }
 
   @Override
@@ -561,7 +586,12 @@ public class JavaCompilerService implements CompilerProvider {
   public JavaCompilerService copy() {
     final JavaCompilerService compiler =
         new JavaCompilerService(
-            this.module, this.fileManager, this.bootClasspathClasses, this.classPathClasses);
+            this.module,
+            this.fileManager,
+            this.bootClasspathClasses,
+            this.classPathClasses,
+            this.classNamesLock,
+            this.sharedTypeIndex);
     compiler.cachedCompile = null;
     compiler.newCursorPosition = Position.NONE;
     compiler.lastReparsePosition = Position.NONE;
@@ -602,5 +632,9 @@ public class JavaCompilerService implements CompilerProvider {
       return NOT_FOUND;
     }
     return file;
+  }
+
+  private static final class SharedTypeIndex {
+    @Nullable volatile TypeIndex instance;
   }
 }

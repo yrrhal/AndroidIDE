@@ -72,7 +72,7 @@ class AddImportAction : BaseJavaCodeAction() {
     }
 
     val found =
-      jcDiagnostic.args[1]?.toString()?.let { compiler.findQualifiedNames(it, true).isNotEmpty() }
+      jcDiagnostic.args[1]?.toString()?.let { compiler.hasCachedQualifiedName(it) }
         ?: false
 
     visible = found
@@ -94,17 +94,8 @@ class AddImportAction : BaseJavaCodeAction() {
 
     val titles = mutableListOf<String>()
     val rewrites = mutableListOf<AddImport>()
-    val simpleName = diagnostic.d.args[1]
-    for (name in compiler.publicTopLevelTypes()) {
-      var klass = name
-      if (klass.contains('/')) {
-        klass = klass.replace('/', '.')
-      }
-
-      if (!klass.endsWith(".$simpleName")) {
-        continue
-      }
-
+    val simpleName = diagnostic.d.args[1]?.toString() ?: return false
+    for (klass in compiler.findQualifiedNames(simpleName)) {
       titles.add(klass)
       rewrites.add(AddImport(data.requirePath(), klass))
     }
