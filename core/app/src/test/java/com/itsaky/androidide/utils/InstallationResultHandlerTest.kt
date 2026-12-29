@@ -30,13 +30,13 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.services.InstallationResultReceiver
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
@@ -49,10 +49,8 @@ class InstallationResultHandlerTest {
     private const val EXTERNAL_INSTALLER_PKG = "com.android.packageinstaller"
     private const val EXTERNAL_EXPORTED_ACTIVITY = "com.android.packageinstaller.InstallStaging"
     private const val EXTERNAL_PRIVATE_ACTIVITY = "com.android.packageinstaller.InternalActivity"
-    private const val INTERNAL_PRIVATE_ACTIVITY =
-      "com.itsaky.androidide.activities.MainActivity"
-    private const val INTERNAL_EXPORTED_ACTIVITY =
-      "com.itsaky.androidide.activities.SplashActivity"
+    private const val INTERNAL_PRIVATE_ACTIVITY = "com.itsaky.androidide.activities.MainActivity"
+    private const val INTERNAL_EXPORTED_ACTIVITY = "com.itsaky.androidide.activities.SplashActivity"
   }
 
   @Before
@@ -110,7 +108,7 @@ class InstallationResultHandlerTest {
     val receiverInfo =
       application.packageManager.getReceiverInfo(
         ComponentName(application, InstallationResultReceiver::class.java),
-        PackageManager.MATCH_DISABLED_COMPONENTS
+        PackageManager.MATCH_DISABLED_COMPONENTS,
       )
     assertThat(receiverInfo.exported).isFalse()
   }
@@ -129,7 +127,7 @@ class InstallationResultHandlerTest {
         application,
         2304,
         broadcastIntent,
-        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_MUTABLE
+        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_MUTABLE,
       )
     assertThat(existingPendingIntent).isNotNull()
 
@@ -153,7 +151,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(maliciousIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -166,7 +164,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(ownExportedIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -179,7 +177,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(nonExportedExternalIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -192,7 +190,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(unresolvableIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -201,7 +199,10 @@ class InstallationResultHandlerTest {
     val confirmIntent =
       Intent().apply {
         component = ComponentName(EXTERNAL_INSTALLER_PKG, EXTERNAL_EXPORTED_ACTIVITY)
-        data = Uri.parse("content://${application.packageName}.providers.fileprovider/shared_files/test.txt")
+        data =
+          Uri.parse(
+            "content://${application.packageName}.providers.fileprovider/shared_files/test.txt"
+          )
         addFlags(
           Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
@@ -212,7 +213,7 @@ class InstallationResultHandlerTest {
     val broadcast = createPendingUserActionBroadcast(confirmIntent)
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isNull()
+    assertThat(result).isEqualTo(InstallationResult.PendingUserAction)
 
     val started = shadowOf(application).nextStartedActivity
     assertThat(started).isNotNull()
@@ -227,7 +228,7 @@ class InstallationResultHandlerTest {
   }
 
   @Test
-  fun `onResult returns installed package name on STATUS_SUCCESS`() {
+  fun `onResult returns Success with package name on STATUS_SUCCESS`() {
     val broadcast =
       Intent(INSTALL_PACKAGE_ACTION).apply {
         putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
@@ -235,42 +236,74 @@ class InstallationResultHandlerTest {
       }
 
     val result = InstallationResultHandler.onResult(application, broadcast)
-    assertThat(result).isEqualTo("com.example.installed")
+    assertThat(result).isEqualTo(InstallationResult.Success("com.example.installed"))
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
   @Test
-  fun `onResult returns null for null inputs, wrong action, missing extras, or failure statuses`() {
-    assertThat(InstallationResultHandler.onResult(null, Intent(INSTALL_PACKAGE_ACTION))).isNull()
-    assertThat(InstallationResultHandler.onResult(application, null)).isNull()
-    assertThat(InstallationResultHandler.onResult(application, Intent("com.example.OTHER"))).isNull()
-    assertThat(InstallationResultHandler.onResult(application, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+  fun `onResult returns Failure with status and message for all STATUS_FAILURE codes`() {
+    val failureCases =
+      listOf(
+        PackageInstaller.STATUS_FAILURE to "INSTALL_FAILED_INTERNAL_ERROR",
+        PackageInstaller.STATUS_FAILURE_ABORTED to "INSTALL_FAILED_ABORTED: User cancelled",
+        PackageInstaller.STATUS_FAILURE_BLOCKED to "INSTALL_FAILED_USER_RESTRICTED",
+        PackageInstaller.STATUS_FAILURE_CONFLICT to "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE to "INSTALL_FAILED_OLDER_SDK",
+        PackageInstaller.STATUS_FAILURE_INVALID to "INSTALL_PARSE_FAILED_NO_CERTIFICATES",
+        PackageInstaller.STATUS_FAILURE_STORAGE to "INSTALL_FAILED_INSUFFICIENT_STORAGE",
+      )
 
-    val failureStatuses = listOf(
-      PackageInstaller.STATUS_FAILURE,
-      PackageInstaller.STATUS_FAILURE_ABORTED,
-      PackageInstaller.STATUS_FAILURE_BLOCKED,
-      PackageInstaller.STATUS_FAILURE_CONFLICT,
-      PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
-      PackageInstaller.STATUS_FAILURE_INVALID,
-      PackageInstaller.STATUS_FAILURE_STORAGE,
-      9999
-    )
+    for ((status, message) in failureCases) {
+      val broadcast =
+        Intent(INSTALL_PACKAGE_ACTION).apply {
+          putExtra(PackageInstaller.EXTRA_STATUS, status)
+          putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message)
+          putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.app")
+        }
 
-    for (status in failureStatuses) {
-      val broadcast = Intent(INSTALL_PACKAGE_ACTION).apply {
-        putExtra(PackageInstaller.EXTRA_STATUS, status)
-        putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "failed-$status")
-        putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.failed")
-      }
-      assertThat(InstallationResultHandler.onResult(application, broadcast)).isNull()
+      val result = InstallationResultHandler.onResult(application, broadcast)
+      assertThat(result)
+        .isEqualTo(
+          InstallationResult.Failure(
+            status = status,
+            message = message,
+            packageName = "com.example.app",
+          )
+        )
+      val failure = result as InstallationResult.Failure
+      assertThat(failure.isAborted).isEqualTo(status == PackageInstaller.STATUS_FAILURE_ABORTED)
+      assertThat(InstallationResultHandler.formatFailureMessage(application, failure))
+        .contains(message)
       assertThat(shadowOf(application).nextStartedActivity).isNull()
     }
+  }
 
-    val pendingWithoutIntent = Intent(INSTALL_PACKAGE_ACTION).apply {
-      putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
-    }
-    assertThat(InstallationResultHandler.onResult(application, pendingWithoutIntent)).isNull()
+  @Test
+  fun `formatFailureMessage falls back to readable reason when status message is missing`() {
+    val failure =
+      InstallationResult.Failure(status = PackageInstaller.STATUS_FAILURE_CONFLICT, message = null)
+    val formatted = InstallationResultHandler.formatFailureMessage(application, failure)
+    assertThat(formatted).contains("conflicts")
+  }
+
+  @Test
+  fun `onResult returns null for invalid action, missing extras, or unknown status`() {
+    assertThat(InstallationResultHandler.onResult(null, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, null)).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent("wrong.action"))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent(INSTALL_PACKAGE_ACTION)))
+      .isNull()
+
+    val unknownStatusIntent =
+      Intent(INSTALL_PACKAGE_ACTION).apply { putExtra(PackageInstaller.EXTRA_STATUS, 9999) }
+    assertThat(InstallationResultHandler.onResult(application, unknownStatusIntent)).isNull()
+
+    val pendingWithoutIntent =
+      Intent(INSTALL_PACKAGE_ACTION).apply {
+        putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+      }
+    assertThat(InstallationResultHandler.onResult(application, pendingWithoutIntent))
+      .isEqualTo(InstallationResult.PendingUserAction)
     assertThat(shadowOf(application).nextStartedActivity).isNull()
   }
 
@@ -278,15 +311,17 @@ class InstallationResultHandlerTest {
   fun `IDEFileProvider rejects private internal files and root paths while allowing shared dir`() {
     val authority = "${application.packageName}.providers.fileprovider"
 
-    val privateFile = File(application.filesDir, "private_secret.txt").apply {
-      parentFile?.mkdirs()
-      writeText("secret")
-    }
+    val privateFile =
+      File(application.filesDir, "private_secret.txt").apply {
+        parentFile?.mkdirs()
+        writeText("secret")
+      }
     val rootFile = File("/etc/hosts")
-    val sharedFile = File(File(application.filesDir, "shared"), "output.txt").apply {
-      parentFile?.mkdirs()
-      writeText("shared output")
-    }
+    val sharedFile =
+      File(File(application.filesDir, "shared"), "output.txt").apply {
+        parentFile?.mkdirs()
+        writeText("shared output")
+      }
 
     var privateRejected = false
     try {
