@@ -65,6 +65,7 @@ fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModu
     lint {
       checkDependencies = true
       enable.add("ContentDescription")
+      error += setOf("ContentDescription", "LabelFor")
     }
 
     packaging {

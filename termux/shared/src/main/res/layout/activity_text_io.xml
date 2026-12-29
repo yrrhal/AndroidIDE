@@ -1,5 +1,4 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -14,6 +13,8 @@
         android:layout_height="wrap_content"
         android:padding="@dimen/content_padding"
         android:gravity="start|center_vertical"
+        android:labelFor="@id/text_io_text"
+        android:text="@string/hint_text_io_input"
         android:textSize="14sp"
         android:textStyle="bold"
         android:textColor="@android:color/black"
@@ -69,8 +70,7 @@
                             android:layout_height="match_parent"
                             android:gravity="start|top"
                             android:inputType="textMultiLine"
-                            android:importantForAutofill="no"
-                            tools:ignore="LabelFor" />
+                            android:importantForAutofill="no" />
                     </LinearLayout>
 
                 </HorizontalScrollView>
