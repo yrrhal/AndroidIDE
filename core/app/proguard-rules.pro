@@ -10,6 +10,11 @@
 # keep javac classes
 -keep class openjdk.** { *; }
 
+# keep Kotlin compiler & ktfmt classes (used by :kotlin:lsp)
+-keep class org.jetbrains.kotlin.** { *; }
+-keep class com.facebook.ktfmt.** { *; }
+-keep class com.itsaky.androidide.lsp.kotlin.** { *; }
+
 # Android builder model interfaces
 -keep class com.android.** { *; }
 
