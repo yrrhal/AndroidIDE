@@ -46,10 +46,10 @@ import com.itsaky.androidide.xml.internal.resources.DefaultResourceTableRegistry
 import com.itsaky.androidide.xml.res.IResourceTable
 import com.itsaky.androidide.xml.resources.ResourceTableRegistry
 import com.itsaky.androidide.xml.resources.ResourceTableRegistry.Companion.PCK_ANDROID
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import org.slf4j.LoggerFactory
 
 /**
  * Default implementation of the [ResourceTableRegistry].
@@ -70,13 +70,13 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     BROADCAST_ACTIONS(FN_INTENT_ACTIONS_BROADCAST),
     SERVICE_ACTIONS(FN_INTENT_ACTIONS_SERVICE),
     CATEGORIES(FN_INTENT_CATEGORIES),
-    FEATURES("features.txt")
+    FEATURES("features.txt"),
   }
 
   private data class FileReferenceEntry(
     val type: AaptResourceType,
     val entryName: String,
-    val path: String
+    val path: String,
   )
 
   private data class ExtractedResourceEntry(
@@ -86,13 +86,13 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     val visibility: com.android.aaptcompiler.Visibility?,
     val allowNew: com.android.aaptcompiler.AllowNew?,
     val overlayable: com.android.aaptcompiler.OverlayableItem?,
-    val values: List<com.android.aaptcompiler.ResourceConfigValue>
+    val values: List<com.android.aaptcompiler.ResourceConfigValue>,
   )
 
   private class PackageResourceCache(
     var resDirs: List<File>,
     val valueSnapshots: LinkedHashMap<String, List<ExtractedResourceEntry>>,
-    var fileReferences: List<FileReferenceEntry>
+    var fileReferences: List<FileReferenceEntry>,
   )
 
   private val tables = ConcurrentHashMap<String, ResourceTable>()
@@ -105,44 +105,52 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   private val singleLineValueEntries =
     ConcurrentHashMap<String, ConcurrentHashMap<SingleLineValueEntryType, List<String>>>()
 
-  @VisibleForTesting
-  internal var extractStreamObserver: ((InputStream) -> Unit)? = null
+  @VisibleForTesting internal var extractStreamObserver: ((InputStream) -> Unit)? = null
 
-  @VisibleForTesting
-  internal var extractFileObserver: ((File) -> Unit)? = null
+  @VisibleForTesting internal var extractFileObserver: ((File) -> Unit)? = null
 
-  @VisibleForTesting
-  internal var fileReferenceScanObserver: ((File) -> Unit)? = null
+  @VisibleForTesting internal var fileReferenceScanObserver: ((File) -> Unit)? = null
 
   companion object {
 
     private val log = LoggerFactory.getLogger(DefaultResourceTableRegistry::class.java)
   }
 
-  override var isLoggingEnabled: Boolean = true
+  @Volatile override var isLoggingEnabled: Boolean = true
 
-  private fun lockForPackage(name: String): Any =
-    packageLocks.computeIfAbsent(name) { Any() }
+  private fun lockForPackage(name: String): Any = packageLocks.computeIfAbsent(name) { Any() }
 
   private fun normalizePath(file: File): String =
     file.toPath().toAbsolutePath().normalize().toString()
 
   override fun forPackage(name: String, vararg resDirs: File): ResourceTable? {
+    return forPackage(name, isLoggingEnabled, *resDirs)
+  }
 
+  override fun forPackage(
+    name: String,
+    isLoggingEnabled: Boolean,
+    vararg resDirs: File,
+  ): ResourceTable? {
     if (name == PCK_ANDROID) {
-      return platformResourceTable(resDirs.iterator().next())
+      val dir = resDirs.firstOrNull() ?: return null
+      return platformResourceTable(dir, isLoggingEnabled)
     }
 
-    tables[name]?.let { return it }
+    tables[name]?.let {
+      return it
+    }
 
     if (resDirs.isEmpty()) {
       return null
     }
 
     return synchronized(lockForPackage(name)) {
-      tables[name]?.let { return@synchronized it }
+      tables[name]?.let {
+        return@synchronized it
+      }
 
-      val cache = buildPackageCache(resDirs.toList())
+      val cache = buildPackageCache(resDirs.toList(), isLoggingEnabled)
       val table = assembleTable(name, cache)
       packageCaches[name] = cache
       tables[name] = table
@@ -153,7 +161,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   override fun updateResourceFile(
     packageName: String,
     file: File,
-    vararg resDirs: File
+    vararg resDirs: File,
   ): ResourceTable? {
     if (packageName == PCK_ANDROID) {
       return forPackage(packageName, *resDirs)
@@ -166,11 +174,13 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
           return@synchronized null
         }
 
-        val cache = buildPackageCache(resDirs.toList())
+        val cache = buildPackageCache(resDirs.toList(), isLoggingEnabled)
         if (file.exists() && file.isFile && file.extension == "xml") {
           val key = normalizePath(file)
           if (!cache.valueSnapshots.containsKey(key)) {
-            parseValueFile(file)?.let { cache.valueSnapshots[key] = it }
+            parseValueFile(file, loggingEnabled = isLoggingEnabled)?.let {
+              cache.valueSnapshots[key] = it
+            }
           }
         }
 
@@ -184,7 +194,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       if (!file.exists() || !file.isFile) {
         existingCache.valueSnapshots.remove(key)
       } else if (file.extension == "xml") {
-        val snapshot = parseValueFile(file)
+        val snapshot = parseValueFile(file, loggingEnabled = isLoggingEnabled)
         if (snapshot != null) {
           existingCache.valueSnapshots[key] = snapshot
         } else {
@@ -198,10 +208,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     }
   }
 
-  override fun updateFileReferences(
-    packageName: String,
-    vararg resDirs: File
-  ): ResourceTable? {
+  override fun updateFileReferences(packageName: String, vararg resDirs: File): ResourceTable? {
     if (packageName == PCK_ANDROID) {
       return forPackage(packageName, *resDirs)
     }
@@ -213,7 +220,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
           return@synchronized null
         }
 
-        val cache = buildPackageCache(resDirs.toList())
+        val cache = buildPackageCache(resDirs.toList(), isLoggingEnabled)
         val table = assembleTable(packageName, cache)
         packageCaches[packageName] = cache
         tables[packageName] = table
@@ -222,7 +229,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
 
       val effectiveResDirs = if (resDirs.isNotEmpty()) resDirs.toList() else existingCache.resDirs
       existingCache.resDirs = effectiveResDirs
-      existingCache.fileReferences = scanFileReferences(effectiveResDirs)
+      existingCache.fileReferences = scanFileReferences(effectiveResDirs, isLoggingEnabled)
 
       val newTable = assembleTable(packageName, existingCache)
       tables[packageName] = newTable
@@ -230,10 +237,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     }
   }
 
-  override fun refreshPackage(
-    packageName: String,
-    vararg resDirs: File
-  ): ResourceTable? {
+  override fun refreshPackage(packageName: String, vararg resDirs: File): ResourceTable? {
     if (packageName == PCK_ANDROID) {
       return forPackage(packageName, *resDirs)
     }
@@ -241,17 +245,20 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     return synchronized(lockForPackage(packageName)) {
       val existingCache = packageCaches[packageName]
       val effectiveResDirs =
-        if (resDirs.isNotEmpty()) resDirs.toList() else existingCache?.resDirs ?: return@synchronized null
+        if (resDirs.isNotEmpty()) resDirs.toList()
+        else existingCache?.resDirs ?: return@synchronized null
       if (effectiveResDirs.isEmpty()) {
         return@synchronized null
       }
 
-      val newCache = buildPackageCache(effectiveResDirs)
+      val newCache = buildPackageCache(effectiveResDirs, isLoggingEnabled)
       existingCache?.valueSnapshots?.keys?.forEach { trackedPath ->
         if (!newCache.valueSnapshots.containsKey(trackedPath)) {
           val trackedFile = File(trackedPath)
           if (trackedFile.exists() && trackedFile.isFile && trackedFile.extension == "xml") {
-            parseValueFile(trackedFile)?.let { newCache.valueSnapshots[trackedPath] = it }
+            parseValueFile(trackedFile, loggingEnabled = isLoggingEnabled)?.let {
+              newCache.valueSnapshots[trackedPath] = it
+            }
           }
         }
       }
@@ -274,11 +281,15 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   }
 
   override fun getManifestAttrTable(platform: File): ResourceTable? {
-    manifestAttrs[platform.path]?.let { return it }
+    manifestAttrs[platform.path]?.let {
+      return it
+    }
 
     return synchronized(manifestAttrLocks.computeIfAbsent(platform.path) { Any() }) {
-      manifestAttrs[platform.path]?.let { return@synchronized it }
-      createManifestAttrTable(platform)?.also {
+      manifestAttrs[platform.path]?.let {
+        return@synchronized it
+      }
+      createManifestAttrTable(platform, isLoggingEnabled)?.also {
         it.packages.firstOrNull()?.name = PCK_ANDROID
         manifestAttrs[platform.path] = it
       }
@@ -318,42 +329,23 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   }
 
   private fun getSingleLineEntry(platform: File, type: SingleLineValueEntryType): List<String> {
-    var entries = singleLineValueEntries[platform.path]
-    if (entries == null) {
-      entries = readSingleLineEntry(platform, type)
-      singleLineValueEntries[platform.path] = entries
+    val entries = singleLineValueEntries.computeIfAbsent(platform.path) { ConcurrentHashMap() }
+    entries[type]?.let {
+      return it
     }
-
-    return entries[type]
-      ?: run {
-        readSingleLineEntriesTo(platform, type, entries)
-        entries[type] ?: emptyList()
-      }
+    return entries.computeIfAbsent(type) { readSingleLineEntries(platform, type) }
   }
 
-  private fun readSingleLineEntry(
-    platform: File,
-    type: SingleLineValueEntryType
-  ): ConcurrentHashMap<SingleLineValueEntryType, List<String>> {
-    val map = ConcurrentHashMap<SingleLineValueEntryType, List<String>>()
-    readSingleLineEntriesTo(platform, type, map)
-    return map
-  }
-
-  private fun readSingleLineEntriesTo(
-    platform: File,
-    type: SingleLineValueEntryType,
-    map: ConcurrentHashMap<SingleLineValueEntryType, List<String>>
-  ) {
+  private fun readSingleLineEntries(platform: File, type: SingleLineValueEntryType): List<String> {
     val file = File(platform, "${SdkConstants.FD_DATA}/${type.filename}")
     if (!file.exists() || !file.canRead()) {
-      return
+      return emptyList()
     }
 
-    map[type] = file.readLines()
+    return file.readLines()
   }
 
-  private fun createManifestAttrTable(platform: File): ResourceTable? {
+  private fun createManifestAttrTable(platform: File, loggingEnabled: Boolean): ResourceTable? {
     val attrs = File(platform, OS_PLATFORM_ATTRS_MANIFEST_XML)
     if (!attrs.exists()) {
       return null
@@ -362,26 +354,33 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     val logger = BlameLogger(IDELogger)
     val table = ResourceTable(logger = logger)
     val options = getDefaultOptions()
-    extractTable(attrs, table, options, logger)
+    extractTable(attrs, table, options, logger, loggingEnabled)
 
     return table
   }
 
-  private fun platformResourceTable(dir: File): ResourceTable? {
-    platformTables[dir.path]?.let { return it }
+  private fun platformResourceTable(dir: File, loggingEnabled: Boolean): ResourceTable? {
+    platformTables[dir.path]?.let {
+      return it
+    }
 
     return synchronized(platformLocks.computeIfAbsent(dir.path) { Any() }) {
-      platformTables[dir.path]?.let { return@synchronized it }
-      createTable(dir)?.also { table ->
+      platformTables[dir.path]?.let {
+        return@synchronized it
+      }
+      createTable(loggingEnabled, dir)?.also { table ->
         table.packages.firstOrNull()?.name = PCK_ANDROID
-        addFileReferences(table, PCK_ANDROID, dir)
+        addFileReferences(table, PCK_ANDROID, dir, loggingEnabled)
         platformTables[dir.path] = table
       }
     }
   }
 
-  private fun buildPackageCache(resDirs: List<File>): PackageResourceCache {
-    if (isLoggingEnabled) {
+  private fun buildPackageCache(
+    resDirs: List<File>,
+    loggingEnabled: Boolean = isLoggingEnabled,
+  ): PackageResourceCache {
+    if (loggingEnabled) {
       log.info("Creating resource table for {} resource directories", resDirs.size)
     }
 
@@ -399,27 +398,28 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
         if (file.isDirectory || file.extension != "xml") {
           return@forEach
         }
-        parseValueFile(file, options, logger)?.let { snapshot ->
+        parseValueFile(file, options, logger, loggingEnabled)?.let { snapshot ->
           valueSnapshots[normalizePath(file)] = snapshot
         }
       }
     }
 
-    val fileReferences = scanFileReferences(resDirs)
+    val fileReferences = scanFileReferences(resDirs, loggingEnabled)
     return PackageResourceCache(resDirs, valueSnapshots, fileReferences)
   }
 
   private fun parseValueFile(
     file: File,
     options: TableExtractorOptions = getDefaultOptions(),
-    logger: BlameLogger = BlameLogger(IDELogger)
+    logger: BlameLogger = BlameLogger(IDELogger),
+    loggingEnabled: Boolean = isLoggingEnabled,
   ): List<ExtractedResourceEntry>? {
     if (file.path.endsWith(OS_PLATFORM_ATTRS_MANIFEST_XML)) {
       return null
     }
 
     val snapshotTable = ResourceTable()
-    extractTable(file, snapshotTable, options, logger)
+    extractTable(file, snapshotTable, options, logger, loggingEnabled)
 
     val extracted = mutableListOf<ExtractedResourceEntry>()
     for (pkg in snapshotTable.packages) {
@@ -432,10 +432,12 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
               packageName = pkg.name,
               type = type,
               entryName = resEntry.name,
-              visibility = if (resEntry.visibility.level != ResourceVisibility.UNDEFINED) resEntry.visibility else null,
+              visibility =
+                if (resEntry.visibility.level != ResourceVisibility.UNDEFINED) resEntry.visibility
+                else null,
               allowNew = resEntry.allowNew,
               overlayable = resEntry.overlayable,
-              values = resEntry.values.toList()
+              values = resEntry.values.toList(),
             )
           )
         }
@@ -444,7 +446,10 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     return extracted
   }
 
-  private fun scanFileReferences(resDirs: List<File>): List<FileReferenceEntry> {
+  private fun scanFileReferences(
+    resDirs: List<File>,
+    loggingEnabled: Boolean = isLoggingEnabled,
+  ): List<FileReferenceEntry> {
     val references = mutableListOf<FileReferenceEntry>()
     for (resDir in resDirs) {
       fileReferenceScanObserver?.invoke(resDir)
@@ -459,14 +464,15 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
             typeName = typeName.substringBefore('-')
           }
 
-          val type = try {
-            AaptResourceType.valueOf(typeName.uppercase())
-          } catch (error: Exception) {
-            if (isLoggingEnabled) {
-              log.warn("Unknown resource type: {} :: {}", typeName.uppercase(), error.message)
+          val type =
+            try {
+              AaptResourceType.valueOf(typeName.uppercase())
+            } catch (error: Exception) {
+              if (loggingEnabled) {
+                log.warn("Unknown resource type: {} :: {}", typeName.uppercase(), error.message)
+              }
+              AaptResourceType.UNKNOWN
             }
-            AaptResourceType.UNKNOWN
-          }
 
           references.add(FileReferenceEntry(type, file.nameWithoutExtension, file.path))
         }
@@ -498,23 +504,18 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
 
     for (ref in cache.fileReferences) {
       val resName = ResourceName(packageName, ref.type, ref.entryName)
-      table.addFileReference(
-        resName,
-        ConfigDescription(),
-        Source(ref.path),
-        ref.path
-      )
+      table.addFileReference(resName, ConfigDescription(), Source(ref.path), ref.path)
     }
 
     return table
   }
 
-  private fun createTable(vararg resDirs: File): ResourceTable? {
+  private fun createTable(loggingEnabled: Boolean, vararg resDirs: File): ResourceTable? {
     if (resDirs.isEmpty()) {
       return null
     }
 
-    if (isLoggingEnabled) {
+    if (loggingEnabled) {
       log.info("Creating resource table for {} resource directories", resDirs.size)
     }
 
@@ -527,13 +528,18 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       if (!values.exists() || !values.isDirectory) {
         continue
       }
-      updateFromDirectory(values, table, options, logger)
+      updateFromDirectory(values, table, options, logger, loggingEnabled)
     }
 
     return table
   }
 
-  private fun addFileReferences(table: ResourceTable, pck: String, resDir: File) {
+  private fun addFileReferences(
+    table: ResourceTable,
+    pck: String,
+    resDir: File,
+    loggingEnabled: Boolean,
+  ) {
     resDir.listFiles()?.forEach { dir ->
       if (dir.name.startsWith(SdkConstants.FD_RES_VALUES)) {
         return@forEach
@@ -545,27 +551,26 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
           typeName = typeName.substringBefore('-')
         }
 
-        val type = try {
-          AaptResourceType.valueOf(typeName.uppercase())
-        } catch (error: Exception) {
-          if (isLoggingEnabled) {
-            log.warn("Unknown resource type: {} :: {}", typeName.uppercase(), error.message)
+        val type =
+          try {
+            AaptResourceType.valueOf(typeName.uppercase())
+          } catch (error: Exception) {
+            if (loggingEnabled) {
+              log.warn("Unknown resource type: {} :: {}", typeName.uppercase(), error.message)
+            }
+            AaptResourceType.UNKNOWN
           }
-          AaptResourceType.UNKNOWN
-        }
         val resName = ResourceName(pck, type, file.nameWithoutExtension)
-        table.addFileReference(
-          resName, ConfigDescription(),
-          Source(file.path), file.path
-        )
+        table.addFileReference(resName, ConfigDescription(), Source(file.path), file.path)
       }
     }
   }
 
   private fun getDefaultOptions(): TableExtractorOptions {
     return TableExtractorOptions(
-      translatable = true, errorOnPositionalArgs = false,
-      visibility = PUBLIC
+      translatable = true,
+      errorOnPositionalArgs = false,
+      visibility = PUBLIC,
     )
   }
 
@@ -573,14 +578,15 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     directory: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger = BlameLogger(IDELogger)
+    logger: BlameLogger = BlameLogger(IDELogger),
+    loggingEnabled: Boolean = isLoggingEnabled,
   ) {
     directory.listFiles()?.forEach {
       if (it.isDirectory || it.extension != "xml") {
         return@forEach
       }
 
-      updateFromFile(it, table, options, logger)
+      updateFromFile(it, table, options, logger, loggingEnabled)
     }
   }
 
@@ -588,7 +594,8 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     it: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger
+    logger: BlameLogger,
+    loggingEnabled: Boolean,
   ) {
 
     if (it.path.endsWith(OS_PLATFORM_ATTRS_MANIFEST_XML)) {
@@ -596,7 +603,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       return
     }
 
-    extractTable(it, table, options, logger)
+    extractTable(it, table, options, logger, loggingEnabled)
     return
   }
 
@@ -604,7 +611,8 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     file: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger
+    logger: BlameLogger,
+    loggingEnabled: Boolean,
   ) {
     val pathData = extractPathData(file)
     if (pathData.extension != "xml") {
@@ -620,7 +628,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
         source = pathData.source,
         config = pathData.config,
         options = options,
-        logger = logger
+        logger = logger,
       )
 
     pathData.file.inputStream().buffered().use { stream ->
@@ -628,7 +636,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       try {
         extractor.extract(stream)
       } catch (err: Exception) {
-        if (isLoggingEnabled) {
+        if (loggingEnabled) {
           log.warn("Failed to compile {}", pathData.file)
         }
       }
