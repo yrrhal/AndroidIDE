@@ -62,7 +62,6 @@ import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.IntentUtils.shareFile
 import com.itsaky.androidide.utils.Symbols.forFile
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -72,9 +71,11 @@ import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.concurrent.Callable
 import kotlin.math.roundToInt
+import org.slf4j.LoggerFactory
 
 /**
  * Bottom sheet shown in editor activity.
+ *
  * @author Akash Yadav
  */
 class EditorBottomSheet
@@ -97,8 +98,7 @@ constructor(
     }
   }
 
-  @JvmField
-  var binding: LayoutEditorBottomSheetBinding
+  @JvmField var binding: LayoutEditorBottomSheetBinding
   val pagerAdapter: EditorBottomSheetTabAdapter
 
   private var anchorOffset = 0
@@ -143,13 +143,14 @@ constructor(
         }
 
         override fun onTabUnselected(tab: Tab) {}
+
         override fun onTabReselected(tab: Tab) {}
       }
     )
 
     TooltipCompat.setTooltipText(
       binding.shareOutputFab,
-      context.getString(string.title_share_output)
+      context.getString(string.title_share_output),
     )
     binding.shareOutputFab.setOnClickListener {
       val fragment = pagerAdapter.getFragmentAtIndex(binding.tabs.selectedTabPosition)
@@ -161,11 +162,13 @@ constructor(
 
       val filename = fragment.getFilename()
 
-      val progress = DialogUtils.newProgressDialog(
-        context = context,
-        title = context.getString(string.please_wait),
-        cancelable = false
-      ).show()
+      val progress =
+        DialogUtils.newProgressDialog(
+            context = context,
+            title = context.getString(string.please_wait),
+            cancelable = false,
+          )
+          .show()
       executeAsync(fragment::getContent) {
         progress.dismiss()
         shareText(it, filename)
@@ -210,9 +213,7 @@ constructor(
     initialize(context)
   }
 
-  /**
-   * Set whether the input method is visible.
-   */
+  /** Set whether the input method is visible. */
   fun setImeVisible(isVisible: Boolean) {
     isImeVisible = isVisible
     behavior.isGestureInsetBottomIgnored = isVisible
@@ -243,26 +244,26 @@ constructor(
   }
 
   fun onSlide(sheetOffset: Float) {
-    val heightScale = if (sheetOffset >= COLLAPSE_HEADER_AT_OFFSET) {
-      ((COLLAPSE_HEADER_AT_OFFSET - sheetOffset) + COLLAPSE_HEADER_AT_OFFSET) * 2f
-    } else {
-      1f
-    }
+    val heightScale =
+      if (sheetOffset >= COLLAPSE_HEADER_AT_OFFSET) {
+        ((COLLAPSE_HEADER_AT_OFFSET - sheetOffset) + COLLAPSE_HEADER_AT_OFFSET) * 2f
+      } else {
+        1f
+      }
 
-    val paddingScale = if (!isImeVisible && sheetOffset <= COLLAPSE_HEADER_AT_OFFSET) {
-      ((1f - sheetOffset) * 2f) - 1f
-    } else {
-      0f
-    }
-    
+    val paddingScale =
+      if (!isImeVisible && sheetOffset <= COLLAPSE_HEADER_AT_OFFSET) {
+        ((1f - sheetOffset) * 2f) - 1f
+      } else {
+        0f
+      }
+
     val padding = insetBottom * paddingScale
     binding.headerContainer.apply {
       updateLayoutParams<ViewGroup.LayoutParams> {
         height = ((collapsedHeight + padding) * heightScale).roundToInt()
       }
-      updatePaddingRelative(
-        bottom = padding.roundToInt()
-      )
+      updatePaddingRelative(bottom = padding.roundToInt())
     }
   }
 
@@ -290,13 +291,12 @@ constructor(
     pagerAdapter.buildOutputFragment?.clearOutput()
   }
 
-  /**
-   * Selects the Build Output tab and expands the bottom sheet.
-   */
+  /** Selects the Build Output tab and expands the bottom sheet. */
   fun openBuildOutput() {
     runOnUiThread {
-      val index = pagerAdapter.findIndexOfFragmentByClass(BuildOutputFragment::class.java)
-        .takeIf { it >= 0 } ?: 0
+      val index =
+        pagerAdapter.findIndexOfFragmentByClass(BuildOutputFragment::class.java).takeIf { it >= 0 }
+          ?: 0
       binding.pager.setCurrentItem(index, false)
       binding.tabs.getTabAt(index)?.select()
       if (behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
@@ -348,7 +348,7 @@ constructor(
 
     TransitionManager.beginDelayedTransition(
       binding.root,
-      MaterialSharedAxis(MaterialSharedAxis.Y, false)
+      MaterialSharedAxis(MaterialSharedAxis.Y, false),
     )
 
     val activity = context as Activity
@@ -377,11 +377,13 @@ constructor(
       flashError(context.getString(string.msg_output_text_extraction_failed))
       return
     }
-    val pd = DialogUtils.newProgressDialog(
-      context = context,
-      title = context.getString(string.please_wait),
-      cancelable = false
-    ).show()
+    val pd =
+      DialogUtils.newProgressDialog(
+          context = context,
+          title = context.getString(string.please_wait),
+          cancelable = false,
+        )
+        .show()
     executeAsyncProvideError(
       Callable { writeTempFile(text, type) },
       CallbackWithError<File> { result: File?, error: Throwable? ->
@@ -391,7 +393,7 @@ constructor(
           return@CallbackWithError
         }
         shareFile(result)
-      }
+      },
     )
   }
 

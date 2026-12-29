@@ -71,14 +71,14 @@ import com.itsaky.androidide.utils.resolveAttr
 import com.itsaky.androidide.utils.showOnUiThread
 import com.itsaky.androidide.utils.withIcon
 import com.itsaky.androidide.viewmodel.BuildVariantsViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.regex.Pattern
 import java.util.stream.Collectors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** @author Akash Yadav */
 @Suppress("MemberVisibilityCanBePrivate")
@@ -219,9 +219,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         log.error("Unable to unbind service")
       } finally {
         Lookup.getDefault().apply {
-
-          (lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService?)
-            ?.setEventListener(null)
+          (lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService?)?.setEventListener(null)
 
           unregister(BuildService.KEY_BUILD_SERVICE)
         }
@@ -262,28 +260,29 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun notifySyncNeeded(onConfirm: () -> Unit) {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
-    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress) return
+    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress)
+      return
 
     this.syncNotificationFlashbar?.dismiss()
 
-    this.syncNotificationFlashbar = flashbarBuilder(
-      duration = DURATION_INDEFINITE,
-      backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
-      messageColor = resolveAttr(R.attr.colorOnSecondaryContainer)
-    )
-      .withIcon(R.drawable.ic_sync, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
-      .message(string.msg_sync_needed)
-      .positiveActionText(string.btn_sync)
-      .positiveActionTapListener {
-        onConfirm()
-        it.dismiss()
-      }
-      .negativeActionText(string.btn_ignore_changes)
-      .negativeActionTapListener(Flashbar::dismiss)
-      .build()
+    this.syncNotificationFlashbar =
+      flashbarBuilder(
+          duration = DURATION_INDEFINITE,
+          backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
+          messageColor = resolveAttr(R.attr.colorOnSecondaryContainer),
+        )
+        .withIcon(R.drawable.ic_sync, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
+        .message(string.msg_sync_needed)
+        .positiveActionText(string.btn_sync)
+        .positiveActionTapListener {
+          onConfirm()
+          it.dismiss()
+        }
+        .negativeActionText(string.btn_ignore_changes)
+        .negativeActionTapListener(Flashbar::dismiss)
+        .build()
 
     this.syncNotificationFlashbar?.showOnUiThread()
-
   }
 
   fun startServices() {
@@ -302,7 +301,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       bindService(
         Intent(this, GradleBuildService::class.java),
         buildServiceConnection,
-        BIND_AUTO_CREATE or BIND_IMPORTANT
+        BIND_AUTO_CREATE or BIND_IMPORTANT,
       )
     ) {
       log.info("Bind request for Gradle build service was successful...")
@@ -310,7 +309,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       log.error("Gradle build service doesn't exist or the IDE is not allowed to access it.")
       showRecoveryFlashbar(
         message = getString(string.msg_build_service_bind_failed),
-        onRetry = { startServices() }
+        onRetry = { startServices() },
       )
     }
 
@@ -327,31 +326,31 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   private fun bindDebuggerService() {
-    val existing = Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE) as? DebuggerService
+    val existing =
+      Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE) as? DebuggerService
     if (existing != null) {
       onDebuggerServiceConnected(existing)
       return
     }
     debuggerServiceConnection.onConnected = this::onDebuggerServiceConnected
-    isBoundToDebuggerService = bindService(
-      Intent(this, DebuggerService::class.java),
-      debuggerServiceConnection,
-      BIND_AUTO_CREATE or BIND_IMPORTANT
-    )
+    isBoundToDebuggerService =
+      bindService(
+        Intent(this, DebuggerService::class.java),
+        debuggerServiceConnection,
+        BIND_AUTO_CREATE or BIND_IMPORTANT,
+      )
   }
 
   /**
    * Initialize (sync) the project.
    *
-   * @param buildVariantsProvider A function which returns the map of project paths to the selected build variants.
-   *    This function is called asynchronously.
+   * @param buildVariantsProvider A function which returns the map of project paths to the selected
+   *   build variants. This function is called asynchronously.
    */
   fun initializeProject(buildVariantsProvider: () -> Map<String, String>) {
     executeWithProgress { progress ->
       executeAsyncProvideError(buildVariantsProvider::invoke) { result, error ->
-        com.itsaky.androidide.tasks.runOnUiThread {
-          progress.dismiss()
-        }
+        com.itsaky.androidide.tasks.runOnUiThread { progress.dismiss() }
 
         if (result == null || error != null) {
           val msg = getString(string.msg_build_variants_fetch_failed)
@@ -360,9 +359,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           return@executeAsyncProvideError
         }
 
-        com.itsaky.androidide.tasks.runOnUiThread {
-          initializeProject(result)
-        }
+        com.itsaky.androidide.tasks.runOnUiThread { initializeProject(result) }
       }
     }
   }
@@ -430,15 +427,13 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       log.error("No build service found. Cannot initialize project.")
       showRecoveryFlashbar(
         message = getString(string.msg_build_service_bind_failed),
-        onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } }
+        onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } },
       )
       return
     }
 
     if (!buildService.isToolingServerStarted()) {
-      showToolingServerUnavailableBanner {
-        initializeProject(buildVariants)
-      }
+      showToolingServerUnavailableBanner { initializeProject(buildVariants) }
       return
     }
 
@@ -460,19 +455,23 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         }
       }
 
-    val immediateError = if (future.isCompletedExceptionally) {
-      try {
-        future.join()
+    val immediateError =
+      if (future.isCompletedExceptionally) {
+        try {
+          future.join()
+          null
+        } catch (e: Throwable) {
+          unwrapInitError(e)
+        }
+      } else {
         null
-      } catch (e: Throwable) {
-        unwrapInitError(e)
       }
-    } else {
-      null
-    }
 
     if (immediateError is BuildInProgressException) {
-      log.warn("Skipping project initialization because a build is already in progress", immediateError)
+      log.warn(
+        "Skipping project initialization because a build is already in progress",
+        immediateError,
+      )
       flashError(immediateError.message ?: getString(string.msg_project_initialization_failed))
       return
     }
@@ -498,17 +497,18 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           }
           postProjectInit(false, result?.failure)
           if (result?.failure == null && cause != null && !CancelChecker.isCancelled(error)) {
-            val detail = when {
-              cause is ToolingServerNotStartedException ->
-                getString(string.msg_tooling_server_unavailable)
-              !cause.message.isNullOrBlank() ->
-                "${getString(string.msg_project_initialization_failed)}: ${cause.message}"
-              else -> null
-            }
+            val detail =
+              when {
+                cause is ToolingServerNotStartedException ->
+                  getString(string.msg_tooling_server_unavailable)
+                !cause.message.isNullOrBlank() ->
+                  "${getString(string.msg_project_initialization_failed)}: ${cause.message}"
+                else -> null
+              }
             if (detail != null) {
               showRecoveryFlashbar(
                 message = detail,
-                onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } }
+                onRetry = { ensureToolingServerAndRun { initializeProject(buildVariants) } },
               )
             }
           }
@@ -522,7 +522,9 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun unwrapInitError(error: Throwable): Throwable {
     var current = error
-    while ((current is CompletionException || current is ExecutionException) && current.cause != null) {
+    while (
+      (current is CompletionException || current is ExecutionException) && current.cause != null
+    ) {
       current = current.cause!!
     }
     return current
@@ -530,12 +532,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun createProjectInitParams(
     projectDir: File,
-    buildVariants: Map<String, String>
+    buildVariants: Map<String, String>,
   ): InitializeProjectParams {
     return InitializeProjectParams(
       projectDir.absolutePath,
       gradleDistributionParams,
-      createAndroidParams(buildVariants)
+      createAndroidParams(buildVariants),
     )
   }
 
@@ -582,7 +584,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   private fun startToolingServer(
     service: GradleBuildService,
-    onStarted: (GradleBuildService) -> Unit
+    onStarted: (GradleBuildService) -> Unit,
   ) {
     service.startToolingServer { pid ->
       memoryUsageWatcher.watchProcess(pid, PROC_GRADLE_TOOLING)
@@ -597,16 +599,15 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         if (pid != metadata.pid) {
           log.warn(
             "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
-            pid, metadata.pid
+            pid,
+            metadata.pid,
           )
           memoryUsageWatcher.watchProcess(metadata.pid, PROC_GRADLE_TOOLING)
           resetMemUsageChart()
         }
       }
 
-      com.itsaky.androidide.tasks.runOnUiThread {
-        onStarted(service)
-      }
+      com.itsaky.androidide.tasks.runOnUiThread { onStarted(service) }
     }
   }
 
@@ -634,7 +635,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     showRecoveryFlashbar(
       message = getString(string.msg_tooling_server_unavailable),
       positiveActionText = string.btn_restart_and_retry,
-      onRetry = { ensureToolingServerAndRun(onReady) }
+      onRetry = { ensureToolingServerAndRun(onReady) },
     )
   }
 
@@ -644,7 +645,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     setStatus(message)
     showRecoveryFlashbar(
       message = message,
-      onRetry = { ensureToolingServerAndRun { initializeProject() } }
+      onRetry = { ensureToolingServerAndRun { initializeProject() } },
     )
   }
 
@@ -654,7 +655,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     setStatus(message)
     showRecoveryFlashbar(
       message = message,
-      onRetry = { ensureToolingServerAndRun { initializeProject() } }
+      onRetry = { ensureToolingServerAndRun { initializeProject() } },
     )
   }
 
@@ -668,7 +669,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected fun showRecoveryFlashbar(
     message: CharSequence,
     @StringRes positiveActionText: Int = string.btn_retry,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
   ) {
     com.itsaky.androidide.tasks.runOnUiThread {
       if (isFinishing || isDestroyed) {
@@ -680,26 +681,27 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       val backgroundColor = resolveAttr(R.attr.colorErrorContainer)
       val contentColor = resolveAttr(R.attr.colorOnErrorContainer)
 
-      recoveryFlashbar = flashbarBuilder(
-        duration = DURATION_INDEFINITE,
-        backgroundColor = backgroundColor,
-        messageColor = contentColor
-      )
-        .withIcon(R.drawable.ic_error, colorFilter = contentColor)
-        .message(message.toString())
-        .positiveActionText(positiveActionText)
-        .positiveActionTextColor(contentColor)
-        .positiveActionTapListener {
-          it.dismiss()
-          onRetry()
-        }
-        .negativeActionText(string.btn_view_output)
-        .negativeActionTextColor(contentColor)
-        .negativeActionTapListener {
-          it.dismiss()
-          content.bottomSheet.openBuildOutput()
-        }
-        .build()
+      recoveryFlashbar =
+        flashbarBuilder(
+            duration = DURATION_INDEFINITE,
+            backgroundColor = backgroundColor,
+            messageColor = contentColor,
+          )
+          .withIcon(R.drawable.ic_error, colorFilter = contentColor)
+          .message(message.toString())
+          .positiveActionText(positiveActionText)
+          .positiveActionTextColor(contentColor)
+          .positiveActionTapListener {
+            it.dismiss()
+            onRetry()
+          }
+          .negativeActionText(string.btn_view_output)
+          .negativeActionTextColor(contentColor)
+          .negativeActionTapListener {
+            it.dismiss()
+            content.bottomSheet.openBuildOutput()
+          }
+          .build()
 
       recoveryFlashbar?.show()
     }
@@ -718,9 +720,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       manager.notifyProjectUpdate()
       updateBuildVariants(manager.requireWorkspace().getAndroidVariantSelections())
 
-      com.itsaky.androidide.tasks.runOnUiThread {
-        postProjectInit(true, null)
-      }
+      com.itsaky.androidide.tasks.runOnUiThread { postProjectInit(true, null) }
     }
   }
 
@@ -736,21 +736,20 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       val initFailed = getString(string.msg_project_initialization_failed)
       setStatus(initFailed)
 
-      val msg = when (failure) {
-        PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
-        PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
-        PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
-        else -> null
-      }?.let {
-        "$initFailed: ${getString(it)}"
-      }
+      val msg =
+        when (failure) {
+          PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
+          PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
+          PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
+          else -> null
+        }?.let { "$initFailed: ${getString(it)}" }
 
       editorViewModel.isInitializing = false
       manager.projectInitialized = false
 
       showRecoveryFlashbar(
         message = msg ?: initFailed,
-        onRetry = { ensureToolingServerAndRun { initializeProject() } }
+        onRetry = { ensureToolingServerAndRun { initializeProject() } },
       )
       return
     }
@@ -785,7 +784,11 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
     val moduleDirs =
       try {
-        manager.getWorkspace()!!.getSubProjects().stream().map(GradleProject::projectDir)
+        manager
+          .getWorkspace()!!
+          .getSubProjects()
+          .stream()
+          .map(GradleProject::projectDir)
           .collect(Collectors.toList())
       } catch (e: Throwable) {
         flashError(getString(string.msg_no_modules))
@@ -842,10 +845,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       if (extensions.isNotEmpty()) {
         if (extensions.contains("|")) {
           for (str in
-          extensions
-            .split(Pattern.quote("|").toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()) {
+            extensions
+              .split(Pattern.quote("|").toRegex())
+              .dropLastWhile { it.isEmpty() }
+              .toTypedArray()) {
             if (str.trim().isEmpty()) {
               continue
             }

@@ -37,8 +37,8 @@ import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.managers.ToolsManager
 import com.itsaky.androidide.preferences.internal.BuildPreferences
 import com.itsaky.androidide.preferences.internal.DevOpsPreferences
-import com.itsaky.androidide.projects.internal.ProjectManagerImpl
 import com.itsaky.androidide.projects.builder.BuildService
+import com.itsaky.androidide.projects.internal.ProjectManagerImpl
 import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.services.ToolingServerNotStartedException
 import com.itsaky.androidide.services.builder.ToolingServerRunner.OnServerStartListener
@@ -62,12 +62,6 @@ import com.itsaky.androidide.tooling.api.models.ToolingServerMetadata
 import com.itsaky.androidide.tooling.events.ProgressEvent
 import com.itsaky.androidide.utils.Environment
 import com.termux.shared.termux.shell.command.environment.TermuxShellEnvironment
-import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -76,18 +70,23 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.slf4j.LoggerFactory
 
 /**
  * A foreground service that handles interaction with the Gradle Tooling API.
  *
  * @author Akash Yadav
  */
-class GradleBuildService : Service(), BuildService, IToolingApiClient,
-  ToolingServerRunner.Observer {
+class GradleBuildService :
+  Service(), BuildService, IToolingApiClient, ToolingServerRunner.Observer {
 
   private var mBinder: GradleServiceBinder? = null
-  @Volatile
-  private var isToolingServerStarted = false
+  @Volatile private var isToolingServerStarted = false
   private val _isBuildInProgress = AtomicBoolean(false)
   override val isBuildInProgress: Boolean
     get() = _isBuildInProgress.get()
@@ -95,10 +94,14 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   private val buildStateLock = Any()
   private var activeBuildFuture: CompletableFuture<*>? = null
 
-  internal var toolingServerRunnerFactory: (OnServerStartListener?, ToolingServerRunner.Observer) -> ToolingServerRunner =
-    { listener, observer -> ToolingServerRunner(listener, observer) }
-  internal var envProvider: () -> Map<String, String> =
-    { TermuxShellEnvironment().getEnvironment(this, false) }
+  internal var toolingServerRunnerFactory:
+    (OnServerStartListener?, ToolingServerRunner.Observer) -> ToolingServerRunner =
+    { listener, observer ->
+      ToolingServerRunner(listener, observer)
+    }
+  internal var envProvider: () -> Map<String, String> = {
+    TermuxShellEnvironment().getEnvironment(this, false)
+  }
 
   /**
    * We do not provide direct access to GradleBuildService instance to the Tooling API launcher as
@@ -113,8 +116,8 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   private var server: IToolingApiServer? = null
   private var eventListener: EventListener? = null
 
-  private val buildServiceScope = CoroutineScope(
-    Dispatchers.Default + CoroutineName("GradleBuildService"))
+  private val buildServiceScope =
+    CoroutineScope(Dispatchers.Default + CoroutineName("GradleBuildService"))
 
   private val isGradleWrapperAvailable: Boolean
     get() {
@@ -149,13 +152,13 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   }
 
   override fun isToolingServerStarted(): Boolean {
-    return synchronized(buildStateLock) {
-      isToolingServerStarted && server != null
-    }
+    return synchronized(buildStateLock) { isToolingServerStarted && server != null }
   }
 
-  private fun showNotification(message: String,
-    @Suppress("SameParameterValue") isProgress: Boolean) {
+  private fun showNotification(
+    message: String,
+    @Suppress("SameParameterValue") isProgress: Boolean,
+  ) {
     log.info("Showing notification to user...")
     createNotificationChannels()
     val foregroundServiceType =
@@ -168,33 +171,39 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
       this,
       NOTIFICATION_ID,
       buildNotification(message, isProgress),
-      foregroundServiceType
+      foregroundServiceType,
     )
   }
 
   private fun createNotificationChannels() {
-    val buildNotificationChannel = NotificationChannel(
-      BaseApplication.NOTIFICATION_GRADLE_BUILD_SERVICE,
-      getString(string.title_gradle_service_notification_channel),
-      NotificationManager.IMPORTANCE_LOW)
-    NotificationManagerCompat.from(this)
-      .createNotificationChannel(buildNotificationChannel)
+    val buildNotificationChannel =
+      NotificationChannel(
+        BaseApplication.NOTIFICATION_GRADLE_BUILD_SERVICE,
+        getString(string.title_gradle_service_notification_channel),
+        NotificationManager.IMPORTANCE_LOW,
+      )
+    NotificationManagerCompat.from(this).createNotificationChannel(buildNotificationChannel)
   }
 
   private fun buildNotification(message: String, isProgress: Boolean): Notification {
     val ticker = getString(R.string.title_gradle_service_notification_ticker)
     val title = getString(R.string.title_gradle_service_notification)
     val launch = packageManager.getLaunchIntentForPackage(BuildConfig.APPLICATION_ID)
-    val intent = PendingIntent.getActivity(
-      this,
-      0,
-      launch,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    val builder = Notification.Builder(this, BaseApplication.NOTIFICATION_GRADLE_BUILD_SERVICE)
-      .setSmallIcon(R.drawable.ic_launcher_notification).setTicker(ticker)
-      .setWhen(System.currentTimeMillis()).setContentTitle(title).setContentText(message)
-      .setContentIntent(intent)
+    val intent =
+      PendingIntent.getActivity(
+        this,
+        0,
+        launch,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    val builder =
+      Notification.Builder(this, BaseApplication.NOTIFICATION_GRADLE_BUILD_SERVICE)
+        .setSmallIcon(R.drawable.ic_launcher_notification)
+        .setTicker(ticker)
+        .setWhen(System.currentTimeMillis())
+        .setContentTitle(title)
+        .setContentText(message)
+        .setContentIntent(intent)
 
     // Checking whether to add a ProgressBar to the notification
     if (isProgress) {
@@ -273,7 +282,7 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   override fun onListenerStarted(
     server: IToolingApiServer,
     projectProxy: IProject,
-    errorStream: InputStream
+    errorStream: InputStream,
   ) {
     startServerOutputReader(errorStream)
     synchronized(buildStateLock) {
@@ -335,7 +344,6 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
       'W' -> logger.warn(params.message)
       'E' -> logger.error(params.message)
       'I' -> logger.info(params.message)
-
       else -> logger.trace(params.message)
     }
   }
@@ -398,8 +406,9 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   }
 
   override fun checkGradleWrapperAvailability(): CompletableFuture<GradleWrapperCheckResult> {
-    return if (isGradleWrapperAvailable) CompletableFuture.completedFuture(
-      GradleWrapperCheckResult(true)) else installWrapper()
+    return if (isGradleWrapperAvailable)
+      CompletableFuture.completedFuture(GradleWrapperCheckResult(true))
+    else installWrapper()
   }
 
   internal fun setServerListener(listener: OnServerStartListener?) {
@@ -419,8 +428,11 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
 
   private fun doInstallWrapper(): GradleWrapperCheckResult {
     val extracted = File(Environment.TMP_DIR, "gradle-wrapper.zip")
-    if (!ResourceUtils.copyFileFromAssets(ToolsManager.getCommonAsset("gradle-wrapper.zip"),
-        extracted.absolutePath)
+    if (
+      !ResourceUtils.copyFileFromAssets(
+        ToolsManager.getCommonAsset("gradle-wrapper.zip"),
+        extracted.absolutePath,
+      )
     ) {
       log.error("Unable to extract gradle-plugin.zip from IDE resources.")
       return GradleWrapperCheckResult(false)
@@ -442,8 +454,10 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   }
 
   private fun doUpdateNotification(message: String, isProgress: Boolean) {
-    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID,
-      buildNotification(message, isProgress))
+    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(
+      NOTIFICATION_ID,
+      buildNotification(message, isProgress),
+    )
   }
 
   override fun metadata(): CompletableFuture<ToolingServerMetadata> {
@@ -452,7 +466,8 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   }
 
   override fun initializeProject(
-    params: InitializeProjectParams): CompletableFuture<InitializeResult> {
+    params: InitializeProjectParams
+  ): CompletableFuture<InitializeResult> {
     Objects.requireNonNull(params)
     return performBuildTasks { activeServer -> activeServer.initialize(params) }
   }
@@ -470,11 +485,12 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   private fun <T> performBuildTasks(
     action: (IToolingApiServer) -> CompletableFuture<T>
   ): CompletableFuture<T> {
-    val activeServer = try {
-      onPrepareBuildRequest()
-    } catch (e: Throwable) {
-      return CompletableFuture<T>().apply { completeExceptionally(e) }
-    }
+    val activeServer =
+      try {
+        onPrepareBuildRequest()
+      } catch (e: Throwable) {
+        return CompletableFuture<T>().apply { completeExceptionally(e) }
+      }
 
     val resultFuture = CompletableFuture<T>()
     synchronized(buildStateLock) {
@@ -486,42 +502,42 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
       activeBuildFuture = resultFuture
     }
 
-    val remoteFuture = try {
-      action(activeServer)
-    } catch (e: Throwable) {
-      finishBuild(resultFuture)
-      resultFuture.completeExceptionally(e)
-      return resultFuture
-    }
-
-    remoteFuture.handle { result, throwable ->
-      markBuildAsFinished(resultFuture, result, throwable)
-    }.whenComplete { result, throwable ->
-      if (throwable != null) {
-        resultFuture.completeExceptionally(throwable)
-      } else {
-        resultFuture.complete(result)
+    val remoteFuture =
+      try {
+        action(activeServer)
+      } catch (e: Throwable) {
+        finishBuild(resultFuture)
+        resultFuture.completeExceptionally(e)
+        return resultFuture
       }
-    }
 
-    resultFuture.whenComplete { _, _ ->
-      finishBuild(resultFuture)
-    }
+    remoteFuture
+      .handle { result, throwable -> markBuildAsFinished(resultFuture, result, throwable) }
+      .whenComplete { result, throwable ->
+        if (throwable != null) {
+          resultFuture.completeExceptionally(throwable)
+        } else {
+          resultFuture.complete(result)
+        }
+      }
+
+    resultFuture.whenComplete { _, _ -> finishBuild(resultFuture) }
 
     return resultFuture
   }
 
   private fun onPrepareBuildRequest(): IToolingApiServer {
-    val activeServer = synchronized(buildStateLock) {
-      checkServerStarted()
-      if (isBuildInProgress) {
-        logBuildInProgress()
-        throw BuildInProgressException()
+    val activeServer =
+      synchronized(buildStateLock) {
+        checkServerStarted()
+        if (isBuildInProgress) {
+          logBuildInProgress()
+          throw BuildInProgressException()
+        }
+        val currentServer = server ?: throw ToolingServerNotStartedException()
+        _isBuildInProgress.set(true)
+        currentServer
       }
-      val currentServer = server ?: throw ToolingServerNotStartedException()
-      _isBuildInProgress.set(true)
-      currentServer
-    }
 
     try {
       ensureTmpdir()
@@ -564,7 +580,7 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   private fun <T> markBuildAsFinished(
     buildFuture: CompletableFuture<T>,
     result: T,
-    throwable: Throwable?
+    throwable: Throwable?,
   ): T {
     finishBuild(buildFuture)
     if (throwable != null) {
@@ -579,9 +595,7 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
       runner?.release()
       val envs = envProvider()
       val newRunner = toolingServerRunnerFactory(listener, this)
-      synchronized(buildStateLock) {
-        toolingServerRunner = newRunner
-      }
+      synchronized(buildStateLock) { toolingServerRunner = newRunner }
       newRunner.startAsync(envs)
       return
     }
@@ -606,35 +620,36 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
   private fun wrap(listener: EventListener?): EventListener? {
     return if (listener == null) {
       null
-    } else object : EventListener {
-      override fun prepareBuild(buildInfo: BuildInfo) {
-        runOnUiThread { listener.prepareBuild(buildInfo) }
-      }
+    } else
+      object : EventListener {
+        override fun prepareBuild(buildInfo: BuildInfo) {
+          runOnUiThread { listener.prepareBuild(buildInfo) }
+        }
 
-      override fun onBuildSuccessful(tasks: List<String?>) {
-        runOnUiThread { listener.onBuildSuccessful(tasks) }
-      }
+        override fun onBuildSuccessful(tasks: List<String?>) {
+          runOnUiThread { listener.onBuildSuccessful(tasks) }
+        }
 
-      override fun onProgressEvent(event: ProgressEvent) {
-        runOnUiThread { listener.onProgressEvent(event) }
-      }
+        override fun onProgressEvent(event: ProgressEvent) {
+          runOnUiThread { listener.onProgressEvent(event) }
+        }
 
-      override fun onBuildFailed(tasks: List<String?>) {
-        runOnUiThread { listener.onBuildFailed(tasks) }
-      }
+        override fun onBuildFailed(tasks: List<String?>) {
+          runOnUiThread { listener.onBuildFailed(tasks) }
+        }
 
-      override fun onOutput(line: String?) {
-        runOnUiThread { listener.onOutput(line) }
-      }
+        override fun onOutput(line: String?) {
+          runOnUiThread { listener.onOutput(line) }
+        }
 
-      override fun onServerStartFailed(error: Throwable) {
-        runOnUiThread { listener.onServerStartFailed(error) }
-      }
+        override fun onServerStartFailed(error: Throwable) {
+          runOnUiThread { listener.onServerStartFailed(error) }
+        }
 
-      override fun onServerExited(exitCode: Int) {
-        runOnUiThread { listener.onServerExited(exitCode) }
+        override fun onServerExited(exitCode: Int) {
+          runOnUiThread { listener.onServerExited(exitCode) }
+        }
       }
-    }
   }
 
   private fun startServerOutputReader(input: InputStream) {
@@ -642,28 +657,24 @@ class GradleBuildService : Service(), BuildService, IToolingApiClient,
       return
     }
 
-    outputReaderJob = buildServiceScope.launch(
-      Dispatchers.IO + CoroutineName("ToolingServerErrorReader")) {
-      val reader = input.bufferedReader()
-      try {
-        reader.forEachLine { line ->
-          SERVER_System_err.error(line)
-        }
-      } catch (e: Throwable) {
-        e.ifCancelledOrInterrupted(suppress = true) {
-          // will be suppressed
-          return@launch
-        }
+    outputReaderJob =
+      buildServiceScope.launch(Dispatchers.IO + CoroutineName("ToolingServerErrorReader")) {
+        val reader = input.bufferedReader()
+        try {
+          reader.forEachLine { line -> SERVER_System_err.error(line) }
+        } catch (e: Throwable) {
+          e.ifCancelledOrInterrupted(suppress = true) {
+            // will be suppressed
+            return@launch
+          }
 
-        // log the error and fail silently
-        log.error("Failed to read tooling server output", e)
+          // log the error and fail silently
+          log.error("Failed to read tooling server output", e)
+        }
       }
-    }
   }
 
-  /**
-   * Handles events received from a Gradle build.
-   */
+  /** Handles events received from a Gradle build. */
   interface EventListener {
 
     /**

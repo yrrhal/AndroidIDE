@@ -25,14 +25,14 @@ import com.itsaky.androidide.tooling.api.IToolingApiServer
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
+import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
-import java.io.ByteArrayInputStream
-import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class GradleBuildServiceLifecycleTest {
@@ -72,7 +72,8 @@ class GradleBuildServiceLifecycleTest {
 
     assertThat(service.isToolingServerStarted()).isTrue()
     assertThat(service.isBuildInProgress).isTrue()
-    assertThat(Lookup.getDefault().lookup(BuildService.KEY_PROJECT_PROXY)).isSameInstanceAs(projectProxy)
+    assertThat(Lookup.getDefault().lookup(BuildService.KEY_PROJECT_PROXY))
+      .isSameInstanceAs(projectProxy)
 
     service.onServerExited(137)
     ShadowLooper.idleMainLooper()

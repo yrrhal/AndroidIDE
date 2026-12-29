@@ -32,10 +32,11 @@ class EditorBuildEventListenerTest {
 
   @Test
   fun `onServerExited resets build and init flags and triggers activity handler`() {
-    val viewModel = EditorViewModel().apply {
-      isBuildInProgress = true
-      isInitializing = true
-    }
+    val viewModel =
+      EditorViewModel().apply {
+        isBuildInProgress = true
+        isInitializing = true
+      }
     val activity = mockk<EditorHandlerActivity>(relaxed = true)
     every { activity.editorViewModel } returns viewModel
 
@@ -51,10 +52,11 @@ class EditorBuildEventListenerTest {
 
   @Test
   fun `onServerStartFailed resets build and init flags and triggers activity handler`() {
-    val viewModel = EditorViewModel().apply {
-      isBuildInProgress = true
-      isInitializing = true
-    }
+    val viewModel =
+      EditorViewModel().apply {
+        isBuildInProgress = true
+        isInitializing = true
+      }
     val activity = mockk<EditorHandlerActivity>(relaxed = true)
     every { activity.editorViewModel } returns viewModel
 

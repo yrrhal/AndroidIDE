@@ -23,9 +23,6 @@ import com.itsaky.androidide.tooling.api.IProject
 import com.itsaky.androidide.tooling.api.IToolingApiClient
 import com.itsaky.androidide.tooling.api.IToolingApiServer
 import com.itsaky.androidide.utils.Environment
-import kotlinx.coroutines.runBlocking
-import org.junit.Before
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -35,6 +32,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Test
 
 class ToolingServerRunnerTest {
 
@@ -44,16 +44,13 @@ class ToolingServerRunnerTest {
     Environment.TOOLING_API_JAR = File("tooling-api.jar")
   }
 
-  private class FakeProcess(
-    private val exitLatch: CountDownLatch,
-    private val exitCodeValue: Int,
-  ) : Process() {
+  private class FakeProcess(private val exitLatch: CountDownLatch, private val exitCodeValue: Int) :
+    Process() {
 
     private val input = ByteArrayInputStream(ByteArray(0))
     private val error = ByteArrayInputStream(ByteArray(0))
     private val output = ByteArrayOutputStream()
-    @Volatile
-    var destroyed = false
+    @Volatile var destroyed = false
 
     override fun getOutputStream(): OutputStream = output
 
@@ -81,40 +78,43 @@ class ToolingServerRunnerTest {
     val observerFailure = AtomicReference<Throwable?>()
     val exitCount = AtomicInteger(0)
 
-    val listener = object : ToolingServerRunner.OnServerStartListener {
-      override fun onServerStarted(pid: Int) {
-        throw AssertionError("onServerStarted should not be called on startup failure")
+    val listener =
+      object : ToolingServerRunner.OnServerStartListener {
+        override fun onServerStarted(pid: Int) {
+          throw AssertionError("onServerStarted should not be called on startup failure")
+        }
+
+        override fun onServerStartFailed(error: Throwable) {
+          listenerFailure.set(error)
+        }
       }
 
-      override fun onServerStartFailed(error: Throwable) {
-        listenerFailure.set(error)
+    val observer =
+      object : ToolingServerRunner.Observer {
+        override fun onListenerStarted(
+          server: IToolingApiServer,
+          projectProxy: IProject,
+          errorStream: InputStream,
+        ) = Unit
+
+        override fun onServerExited(exitCode: Int) {
+          exitCount.incrementAndGet()
+        }
+
+        override fun onServerStartFailed(error: Throwable) {
+          observerFailure.set(error)
+        }
+
+        override fun getClient(): IToolingApiClient = ForwardingToolingApiClient(null)
       }
-    }
 
-    val observer = object : ToolingServerRunner.Observer {
-      override fun onListenerStarted(
-        server: IToolingApiServer,
-        projectProxy: IProject,
-        errorStream: InputStream
-      ) = Unit
-
-      override fun onServerExited(exitCode: Int) {
-        exitCount.incrementAndGet()
-      }
-
-      override fun onServerStartFailed(error: Throwable) {
-        observerFailure.set(error)
-      }
-
-      override fun getClient(): IToolingApiClient = ForwardingToolingApiClient(null)
-    }
-
-    val runner = ToolingServerRunner(
-      listener = listener,
-      observer = observer,
-      processStarter = { _ -> throw expectedError },
-      pidProvider = { 1234 },
-    )
+    val runner =
+      ToolingServerRunner(
+        listener = listener,
+        observer = observer,
+        processStarter = { _ -> throw expectedError },
+        pidProvider = { 1234 },
+      )
 
     runner.startAsync(emptyMap()).join()
 
@@ -136,36 +136,39 @@ class ToolingServerRunnerTest {
 
     val fakeProcess = FakeProcess(exitLatch = exitLatch, exitCodeValue = 137)
 
-    val listener = ToolingServerRunner.OnServerStartListener { pid ->
-      startedPid.set(pid)
-      startedLatch.countDown()
-    }
-
-    val observer = object : ToolingServerRunner.Observer {
-      override fun onListenerStarted(
-        server: IToolingApiServer,
-        projectProxy: IProject,
-        errorStream: InputStream
-      ) = Unit
-
-      override fun onServerExited(exitCode: Int) {
-        exitedCode.set(exitCode)
-        exitNotifications.incrementAndGet()
+    val listener =
+      ToolingServerRunner.OnServerStartListener { pid ->
+        startedPid.set(pid)
+        startedLatch.countDown()
       }
 
-      override fun onServerStartFailed(error: Throwable) {
-        startFailures.incrementAndGet()
+    val observer =
+      object : ToolingServerRunner.Observer {
+        override fun onListenerStarted(
+          server: IToolingApiServer,
+          projectProxy: IProject,
+          errorStream: InputStream,
+        ) = Unit
+
+        override fun onServerExited(exitCode: Int) {
+          exitedCode.set(exitCode)
+          exitNotifications.incrementAndGet()
+        }
+
+        override fun onServerStartFailed(error: Throwable) {
+          startFailures.incrementAndGet()
+        }
+
+        override fun getClient(): IToolingApiClient = ForwardingToolingApiClient(null)
       }
 
-      override fun getClient(): IToolingApiClient = ForwardingToolingApiClient(null)
-    }
-
-    val runner = ToolingServerRunner(
-      listener = listener,
-      observer = observer,
-      processStarter = { _ -> fakeProcess },
-      pidProvider = { 4242 },
-    )
+    val runner =
+      ToolingServerRunner(
+        listener = listener,
+        observer = observer,
+        processStarter = { _ -> fakeProcess },
+        pidProvider = { 4242 },
+      )
 
     val job = runner.startAsync(emptyMap())
     assertThat(startedLatch.await(5, TimeUnit.SECONDS)).isTrue()
