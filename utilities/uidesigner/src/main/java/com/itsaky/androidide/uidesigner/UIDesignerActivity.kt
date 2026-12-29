@@ -34,15 +34,19 @@ import com.itsaky.androidide.actions.ActionItem.Location.UI_DESIGNER_TOOLBAR
 import com.itsaky.androidide.actions.ActionsRegistry
 import com.itsaky.androidide.actions.FillMenuParams
 import com.itsaky.androidide.app.BaseIDEActivity
+import com.itsaky.androidide.inflater.IView
+import com.itsaky.androidide.inflater.models.UiWidget
 import com.itsaky.androidide.uidesigner.actions.clearUiDesignerActions
 import com.itsaky.androidide.uidesigner.actions.registerUiDesignerActions
 import com.itsaky.androidide.uidesigner.databinding.ActivityUiDesignerBinding
 import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment
+import com.itsaky.androidide.uidesigner.models.UiViewGroup
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
+import com.itsaky.androidide.uidesigner.views.LayoutHierarchyView
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The UI Designer activity allows the user to design XML layouts with a drag-n-drop interface.
@@ -54,7 +58,7 @@ class UIDesignerActivity : BaseIDEActivity() {
   private var binding: ActivityUiDesignerBinding? = null
   private val viewModel by viewModels<WorkspaceViewModel>()
 
-  private val workspace: DesignerWorkspaceFragment?
+  internal val workspace: DesignerWorkspaceFragment?
     get() = this.binding?.workspace?.getFragment<DesignerWorkspaceFragment>()
 
   private val backPressHandler =
@@ -77,11 +81,9 @@ class UIDesignerActivity : BaseIDEActivity() {
           return
         }
 
-        ViewToXml.generateXml(
-          frag.requireContext(),
-          frag.workspaceView,
-          ::onXmlGenerated
-        ) { result, error ->
+        ViewToXml.generateXml(frag.requireContext(), frag.workspaceView, ::onXmlGenerated) {
+          result,
+          error ->
           if (result != null && error == null) {
             return@generateXml
           }
@@ -134,13 +136,21 @@ class UIDesignerActivity : BaseIDEActivity() {
     setSupportActionBar(this.binding!!.toolbar)
     supportActionBar?.title = viewModel.file.nameWithoutExtension
 
-    ActionBarDrawerToggle(
-      this,
-      binding!!.root,
-      binding!!.toolbar,
-      R.string.app_name,
-      R.string.app_name
-    )
+    object :
+        ActionBarDrawerToggle(
+          this,
+          binding!!.root,
+          binding!!.toolbar,
+          R.string.app_name,
+          R.string.app_name,
+        ) {
+        override fun onDrawerClosed(drawerView: View) {
+          super.onDrawerClosed(drawerView)
+          if (drawerView.id == R.id.nav_widgets) {
+            viewModel.pendingInsertTarget = null
+          }
+        }
+      }
       .apply {
         binding!!.root.addDrawerListener(this)
         syncState()
@@ -205,11 +215,65 @@ class UIDesignerActivity : BaseIDEActivity() {
     return workspace
   }
 
-  fun setupHierarchy(view: com.itsaky.androidide.inflater.IView) {
-    binding?.hierarchy?.setupWithView(view) { workspace()?.showViewInfo(it) }
+  internal fun insertWidgetFromPalette(widget: UiWidget) {
+    workspace()?.insertWidgetFromPalette(widget)
+  }
+
+  fun setupHierarchy(view: IView) {
+    val hierarchyView = binding?.hierarchy ?: return
+    val actionListener =
+      object : LayoutHierarchyView.HierarchyActionListener {
+        override fun canMoveUp(view: IView): Boolean {
+          return workspace()?.placementController?.canMoveUp(view) == true
+        }
+
+        override fun canMoveDown(view: IView): Boolean {
+          return workspace()?.placementController?.canMoveDown(view) == true
+        }
+
+        override fun canMoveToContainer(view: IView): Boolean {
+          val frag = workspace() ?: return false
+          return frag.placementController.canMoveToContainer(frag.workspaceView, view)
+        }
+
+        override fun canAddChildWidget(view: IView): Boolean {
+          return workspace()?.placementController?.canAddChildWidget(view) == true
+        }
+
+        override fun onMoveUp(view: IView) {
+          workspace()?.moveViewUp(view, hierarchyView)
+        }
+
+        override fun onMoveDown(view: IView) {
+          workspace()?.moveViewDown(view, hierarchyView)
+        }
+
+        override fun onMoveToContainer(view: IView) {
+          workspace()?.showMoveToContainerPicker(view, hierarchyView)
+        }
+
+        override fun onAddChildWidget(view: IView) {
+          val container = view as? UiViewGroup ?: return
+          workspace()?.requestAddChildWidget(container)
+        }
+      }
+
+    hierarchyView.setupWithView(
+      view = view,
+      onClick = { workspace()?.showViewInfo(it) },
+      actionListener = actionListener,
+    )
+  }
+
+  fun clearHierarchy() {
+    binding?.hierarchy?.clear()
   }
 
   fun openHierarchyView() {
     binding?.root?.openDrawer(GravityCompat.END)
+  }
+
+  fun closeHierarchyView() {
+    binding?.root?.closeDrawer(GravityCompat.END)
   }
 }

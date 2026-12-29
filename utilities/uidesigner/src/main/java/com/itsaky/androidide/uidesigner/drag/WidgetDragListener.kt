@@ -21,13 +21,11 @@ import android.view.DragEvent
 import android.view.View
 import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.models.UiWidget
-import com.itsaky.androidide.inflater.viewGroup
 import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment.Companion.DRAGGING_WIDGET_MIME
 import com.itsaky.androidide.uidesigner.models.UiView
 import com.itsaky.androidide.uidesigner.models.UiViewGroup
+import com.itsaky.androidide.uidesigner.utils.WidgetPlacementController
 import kotlin.math.absoluteValue
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Listens for drag events in the given view group.
@@ -37,7 +35,8 @@ import kotlin.math.min
 internal class WidgetDragListener(
   val view: UiViewGroup,
   private val placeholder: IView,
-  private val touchSlop: Int
+  private val touchSlop: Int,
+  private val placementController: WidgetPlacementController = WidgetPlacementController(),
 ) : View.OnDragListener {
 
   private var lastX = 0f
@@ -46,17 +45,15 @@ internal class WidgetDragListener(
   override fun onDrag(v: View, event: DragEvent): Boolean {
     when (event.action) {
       DragEvent.ACTION_DRAG_STARTED -> {
+        if (!event.clipDescription.hasMimeType(DRAGGING_WIDGET_MIME)) {
+          return false
+        }
 
-        val name =
-          when (val data = event.localState) {
-            is IView -> data.name
-            is UiWidget -> data.name
-            else -> throw IllegalArgumentException("A local state of UiWidget or IView is expected")
-          }
- 
-        return event.clipDescription.hasMimeType(DRAGGING_WIDGET_MIME) &&
-          event.localState != view &&
-          view.canAcceptChild(name, event.localState as? IView?)
+        return when (val data = event.localState) {
+          is IView -> placementController.canMoveView(data, view)
+          is UiWidget -> placementController.canInsertWidget(data, view)
+          else -> throw IllegalArgumentException("A local state of UiWidget or IView is expected")
+        }
       }
       DragEvent.ACTION_DRAG_ENTERED,
       DragEvent.ACTION_DRAG_LOCATION -> {
@@ -90,31 +87,43 @@ internal class WidgetDragListener(
         return true
       }
       DragEvent.ACTION_DROP -> {
-        val child =
-          when (val data = event.localState) {
-            is IView -> {
-              data.removeFromParent()
-              data
-            }
-            is UiWidget -> data.createView(view.viewGroup.context, view.viewGroup, view.file)
-            else -> throw IllegalArgumentException("A local state of UiWidget or IView is expected")
+        val placeholderIndex = view.indexOfChild(this.placeholder)
+        val data = event.localState
+        val currentIndex = if (data is IView && data.parent == view) view.indexOfChild(data) else -1
+        this.placeholder.removeFromParent()
+
+        val dropIndex =
+          when {
+            placeholderIndex < 0 -> view.childCount
+            currentIndex in 0 until placeholderIndex -> placeholderIndex - 1
+            else -> placeholderIndex
           }
 
-        var index = view.indexOfChild(this.placeholder)
-        this.placeholder.removeFromParent()
-        index = min(max(0, index), view.childCount)
-
-        this.view.addChild(index, child)
-        this.view.onHighlightStateUpdated(false)
-
-        if (child is UiView) {
-          child.includeInIndexComputation = true
+        when (data) {
+          is IView -> {
+            placementController.moveView(data, view, dropIndex)
+            if (data is UiView) {
+              data.includeInIndexComputation = true
+            }
+          }
+          is UiWidget -> {
+            val child = placementController.insertWidget(data, view, dropIndex)
+            if (child is UiView) {
+              child.includeInIndexComputation = true
+            }
+          }
+          else -> throw IllegalArgumentException("A local state of UiWidget or IView is expected")
         }
 
+        this.view.onHighlightStateUpdated(false)
         return true
       }
       DragEvent.ACTION_DRAG_ENDED -> {
         this.placeholder.removeFromParent()
+        val state = event.localState
+        if (state is UiView) {
+          state.includeInIndexComputation = true
+        }
         return true
       }
       else -> return false

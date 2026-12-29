@@ -28,8 +28,10 @@ import androidx.fragment.app.viewModels
 import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.fragments.BaseFragment
+import com.itsaky.androidide.inflater.INamespace
 import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.internal.LayoutFile
+import com.itsaky.androidide.inflater.models.UiWidget
 import com.itsaky.androidide.inflater.utils.endParse
 import com.itsaky.androidide.inflater.utils.startParse
 import com.itsaky.androidide.resources.R.string
@@ -45,11 +47,14 @@ import com.itsaky.androidide.uidesigner.models.RootWorkspaceView
 import com.itsaky.androidide.uidesigner.models.UiViewGroup
 import com.itsaky.androidide.uidesigner.undo.UndoManager
 import com.itsaky.androidide.uidesigner.utils.UiLayoutInflater
+import com.itsaky.androidide.uidesigner.utils.WidgetPlacementController
 import com.itsaky.androidide.uidesigner.utils.bgDesignerView
 import com.itsaky.androidide.uidesigner.utils.layeredForeground
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
+import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.UserFacingErrorMapper
+import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import java.io.File
 import org.slf4j.LoggerFactory
@@ -93,6 +98,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
 
   private val hierarchyHandler by lazy { WorkspaceViewHierarchyHandler() }
   private val attrHandler by lazy { WorkspaceViewAttrHandler() }
+  internal val placementController = WidgetPlacementController()
 
   companion object {
 
@@ -175,9 +181,7 @@ class DesignerWorkspaceFragment : BaseFragment() {
       viewModel.errText = getString(R.string.msg_empty_ui_layout)
     }
 
-    binding!!
-      .workspace
-      .setOnDragListener(WidgetDragListener(workspaceView, this.placeholder, touchSlop))
+    setupViewGroup(workspaceView)
   }
 
   override fun onDestroyView() {
@@ -233,13 +237,187 @@ class DesignerWorkspaceFragment : BaseFragment() {
   }
 
   private fun setupViewGroup(viewGroup: UiViewGroup) {
-    viewGroup.view.setOnDragListener(WidgetDragListener(viewGroup, placeholder, touchSlop))
+    viewGroup.view.setOnDragListener(
+      WidgetDragListener(viewGroup, placeholder, touchSlop, placementController)
+    )
     viewGroup.addOnHierarchyChangeListener(hierarchyHandler)
   }
 
+  internal fun insertWidgetFromPalette(widget: UiWidget) {
+    val pendingTarget = viewModel.pendingInsertTarget
+    viewModel.pendingInsertTarget = null
+
+    if (
+      pendingTarget != null &&
+        placementController.isAttachedTo(workspaceView, pendingTarget) &&
+        placementController.canInsertWidget(widget, pendingTarget)
+    ) {
+      if (performInsertWidget(widget, pendingTarget) != null) {
+        viewModel.drawerOpened = false
+      }
+      return
+    }
+
+    val eligible = placementController.findEligibleContainersForInsert(workspaceView, widget)
+    when (eligible.size) {
+      0 -> {
+        val message = getString(R.string.msg_uidesigner_no_eligible_container)
+        announceHierarchyChange(message)
+        flashError(message)
+      }
+      1 -> {
+        if (performInsertWidget(widget, eligible[0]) != null) {
+          viewModel.drawerOpened = false
+        }
+      }
+      else -> {
+        showContainerPicker(eligible) { target ->
+          if (performInsertWidget(widget, target) != null) {
+            viewModel.drawerOpened = false
+          }
+        }
+      }
+    }
+  }
+
+  private fun performInsertWidget(widget: UiWidget, target: UiViewGroup): IView? {
+    val inserted = placementController.insertWidget(widget, target) ?: return null
+    val widgetLabel = getString(widget.label)
+    val targetLabel = formatContainerName(target)
+    announceHierarchyChange(
+      getString(R.string.msg_uidesigner_widget_added, widgetLabel, targetLabel)
+    )
+    inserted.view.post {
+      if (!inserted.view.requestFocus()) {
+        binding?.workspace?.requestFocus()
+      }
+    }
+    return inserted
+  }
+
+  internal fun moveViewUp(view: IView, announceTarget: View? = null): Boolean {
+    if (!placementController.moveUp(view)) {
+      return false
+    }
+    announceHierarchyChange(
+      getString(R.string.msg_uidesigner_widget_moved_up, view.simpleName),
+      announceTarget,
+    )
+    return true
+  }
+
+  internal fun moveViewDown(view: IView, announceTarget: View? = null): Boolean {
+    if (!placementController.moveDown(view)) {
+      return false
+    }
+    announceHierarchyChange(
+      getString(R.string.msg_uidesigner_widget_moved_down, view.simpleName),
+      announceTarget,
+    )
+    return true
+  }
+
+  internal fun moveViewToContainer(
+    view: IView,
+    target: UiViewGroup,
+    announceTarget: View? = null,
+  ): Boolean {
+    if (!placementController.moveView(view, target)) {
+      return false
+    }
+    announceHierarchyChange(
+      getString(
+        R.string.msg_uidesigner_widget_moved_to_container,
+        view.simpleName,
+        formatContainerName(target),
+      ),
+      announceTarget,
+    )
+    return true
+  }
+
+  internal fun showMoveToContainerPicker(
+    view: IView,
+    announceTarget: View? = null,
+    onMoved: ((UiViewGroup) -> Unit)? = null,
+  ) {
+    val eligible = placementController.findEligibleContainersForMove(workspaceView, view)
+    if (eligible.isEmpty()) {
+      val message = getString(R.string.msg_uidesigner_no_eligible_container)
+      announceHierarchyChange(message, announceTarget)
+      return
+    }
+
+    showContainerPicker(eligible) { target ->
+      if (moveViewToContainer(view, target, announceTarget)) {
+        onMoved?.invoke(target)
+      }
+    }
+  }
+
+  internal fun requestAddChildWidget(container: UiViewGroup) {
+    if (!placementController.canAddChildWidget(container)) {
+      return
+    }
+    viewModel.pendingInsertTarget = container
+    (activity as? UIDesignerActivity)?.closeHierarchyView()
+    viewModel.drawerOpened = true
+  }
+
+  private fun showContainerPicker(
+    containers: List<UiViewGroup>,
+    onSelected: (UiViewGroup) -> Unit,
+  ) {
+    val labels = containers.map { formatContainerPickerLabel(it) }.toTypedArray()
+    DialogUtils.newMaterialDialogBuilder(requireContext())
+      .setTitle(R.string.title_uidesigner_select_container)
+      .setItems(labels) { dialog, which ->
+        dialog.dismiss()
+        containers.getOrNull(which)?.let(onSelected)
+      }
+      .setNegativeButton(android.R.string.cancel, null)
+      .show()
+  }
+
+  private fun formatContainerPickerLabel(container: UiViewGroup): String {
+    val depth = computeDepth(container)
+    val indent = "  ".repeat(depth)
+    return "$indent${formatContainerName(container)}"
+  }
+
+  private fun formatContainerName(container: UiViewGroup): String {
+    if (container is RootWorkspaceView) {
+      return getString(R.string.label_uidesigner_workspace_root)
+    }
+    val idAttr = container.findAttribute("id", INamespace.ANDROID.uri)?.value
+    return if (!idAttr.isNullOrBlank()) {
+      "${container.simpleName} ($idAttr)"
+    } else {
+      container.simpleName
+    }
+  }
+
+  private fun computeDepth(view: IView): Int {
+    var depth = 0
+    var current = view.parent
+    while (current != null && current !is RootWorkspaceView) {
+      depth++
+      current = current.parent
+    }
+    return depth
+  }
+
+  private fun announceHierarchyChange(message: String, anchor: View? = null) {
+    val target = anchor ?: binding?.root ?: view
+    target?.announceForAccessibility(message)
+  }
+
   fun updateHierarchy() {
+    val activity = activity as? UIDesignerActivity ?: return
     if (workspaceView.childCount > 0) {
-      (requireActivity() as UIDesignerActivity).setupHierarchy(workspaceView[0])
+      activity.setupHierarchy(workspaceView[0])
+    } else {
+      activity.clearHierarchy()
     }
   }
 }

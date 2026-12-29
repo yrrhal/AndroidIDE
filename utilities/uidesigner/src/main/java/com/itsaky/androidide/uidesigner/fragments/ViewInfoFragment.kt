@@ -25,14 +25,19 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.itsaky.androidide.inflater.IView
 import com.itsaky.androidide.inflater.internal.NamespaceImpl
 import com.itsaky.androidide.inflater.internal.ViewImpl
 import com.itsaky.androidide.inflater.utils.newAttribute
 import com.itsaky.androidide.uidesigner.R
+import com.itsaky.androidide.uidesigner.UIDesignerActivity
 import com.itsaky.androidide.uidesigner.adapters.ViewAttrListAdapter
 import com.itsaky.androidide.uidesigner.databinding.LayoutViewInfoBinding
 import com.itsaky.androidide.uidesigner.databinding.LayoutViewInfoHeaderBinding
+import com.itsaky.androidide.uidesigner.models.RootWorkspaceView
 import com.itsaky.androidide.uidesigner.models.UiAttribute
+import com.itsaky.androidide.uidesigner.models.UiViewGroup
+import com.itsaky.androidide.uidesigner.utils.WidgetPlacementController
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
 
 /**
@@ -56,11 +61,12 @@ class ViewInfoFragment : Fragment() {
     }
 
   private var header: LayoutViewInfoHeaderBinding? = null
+  private val fallbackPlacementController = WidgetPlacementController()
 
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = LayoutViewInfoBinding.inflate(inflater, container, false)
     return this.binding!!.root
@@ -74,6 +80,11 @@ class ViewInfoFragment : Fragment() {
   override fun onDestroyView() {
     super.onDestroyView()
     this.binding = null
+  }
+
+  private fun workspaceFragment(): DesignerWorkspaceFragment? {
+    return (parentFragment?.parentFragment?.parentFragment as? DesignerWorkspaceFragment)
+      ?: (activity as? UIDesignerActivity)?.workspace
   }
 
   private fun showViewInfo() {
@@ -90,7 +101,7 @@ class ViewInfoFragment : Fragment() {
         onDeleteAttr = {
           view.removeAttribute(it)
           true
-        }
+        },
       ) {
         // Store a copy of the attribute so that we can check if the value of the attribute has
         // changed in WorkspaceViewModel.notifyAttrUpdated()
@@ -99,7 +110,7 @@ class ViewInfoFragment : Fragment() {
             view = view,
             namespace = it.namespace as NamespaceImpl?,
             name = it.name,
-            value = it.value
+            value = it.value,
           )
             as UiAttribute
         findNavController().navigate(R.id.attrValueEditorFragment)
@@ -111,5 +122,84 @@ class ViewInfoFragment : Fragment() {
     }
 
     binding.btnAdd.setOnClickListener { findNavController().navigate(R.id.addAttrFragment) }
+
+    updateActionStates(binding, view)
+
+    binding.btnMoveUp.setOnClickListener {
+      val workspace = workspaceFragment() ?: return@setOnClickListener
+      if (workspace.moveViewUp(view, binding.root)) {
+        updateActionStates(binding, view)
+        ensureValidFocus(binding, binding.btnMoveUp)
+      }
+    }
+
+    binding.btnMoveDown.setOnClickListener {
+      val workspace = workspaceFragment() ?: return@setOnClickListener
+      if (workspace.moveViewDown(view, binding.root)) {
+        updateActionStates(binding, view)
+        ensureValidFocus(binding, binding.btnMoveDown)
+      }
+    }
+
+    binding.btnMoveToContainer.setOnClickListener {
+      val workspace = workspaceFragment() ?: return@setOnClickListener
+      workspace.showMoveToContainerPicker(view, binding.root) {
+        updateActionStates(binding, view)
+        ensureValidFocus(binding, binding.btnMoveToContainer)
+      }
+    }
+
+    binding.btnAddChild.setOnClickListener {
+      val container = view as? UiViewGroup ?: return@setOnClickListener
+      val workspace = workspaceFragment() ?: return@setOnClickListener
+      (parentFragment?.parentFragment as? ViewInfoSheet)?.dismiss()
+      workspace.requestAddChildWidget(container)
+    }
+  }
+
+  internal fun updateActionStates(binding: LayoutViewInfoBinding, view: IView) {
+    val workspace = workspaceFragment()
+    val controller = workspace?.placementController ?: fallbackPlacementController
+    val isRootWorkspace = view is RootWorkspaceView
+
+    val moveVisibility = if (isRootWorkspace) View.GONE else View.VISIBLE
+    binding.btnMoveUp.visibility = moveVisibility
+    binding.btnMoveDown.visibility = moveVisibility
+    binding.btnMoveToContainer.visibility = moveVisibility
+
+    setActionEnabled(binding.btnMoveUp, !isRootWorkspace && controller.canMoveUp(view))
+    setActionEnabled(binding.btnMoveDown, !isRootWorkspace && controller.canMoveDown(view))
+    setActionEnabled(
+      binding.btnMoveToContainer,
+      !isRootWorkspace &&
+        workspace != null &&
+        controller.canMoveToContainer(workspace.workspaceView, view),
+    )
+
+    val canAddChild = controller.canAddChildWidget(view)
+    binding.btnAddChild.visibility = if (canAddChild) View.VISIBLE else View.GONE
+    setActionEnabled(binding.btnAddChild, canAddChild)
+  }
+
+  private fun setActionEnabled(button: View, enabled: Boolean) {
+    button.isEnabled = enabled
+    button.alpha = if (enabled) 1f else 0.38f
+  }
+
+  private fun ensureValidFocus(binding: LayoutViewInfoBinding, preferred: View) {
+    if (preferred.visibility == View.VISIBLE && preferred.isEnabled) {
+      preferred.requestFocus()
+      return
+    }
+    val fallbacks =
+      listOf(
+        binding.btnMoveDown,
+        binding.btnMoveUp,
+        binding.btnMoveToContainer,
+        binding.btnAddChild,
+        binding.btnAdd,
+        binding.btnDelete,
+      )
+    fallbacks.firstOrNull { it.visibility == View.VISIBLE && it.isEnabled }?.requestFocus()
   }
 }

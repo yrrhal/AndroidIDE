@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import com.itsaky.androidide.fragments.BaseFragment
+import com.itsaky.androidide.uidesigner.UIDesignerActivity
 import com.itsaky.androidide.uidesigner.adapters.WidgetsCategoryAdapter
 import com.itsaky.androidide.uidesigner.databinding.FragmentUiWidgetsBinding
 import com.itsaky.androidide.uidesigner.utils.Widgets
@@ -41,7 +42,7 @@ class WidgetsListFragment : BaseFragment() {
   override fun onCreateView(
     inflater: LayoutInflater,
     container: ViewGroup?,
-    savedInstanceState: Bundle?
+    savedInstanceState: Bundle?,
   ): View {
     this.binding = FragmentUiWidgetsBinding.inflate(inflater, container, false)
     return this.binding!!.root
@@ -50,7 +51,10 @@ class WidgetsListFragment : BaseFragment() {
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
 
-    this.binding!!.widgets.adapter = WidgetsCategoryAdapter(Widgets.categories, viewModel)
+    this.binding!!.widgets.adapter =
+      WidgetsCategoryAdapter(Widgets.categories, viewModel) { widget ->
+        (activity as? UIDesignerActivity)?.insertWidgetFromPalette(widget)
+      }
   }
 
   override fun onDestroyView() {

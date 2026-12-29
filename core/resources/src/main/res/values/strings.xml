@@ -199,6 +199,18 @@
   <!-- Layout preview and designer -->
   <string name="title_preview_layout">Preview Layout</string>
   <string name="title_viewaction_delete">Delete</string>
+  <string name="action_uidesigner_move_up">Move up</string>
+  <string name="action_uidesigner_move_down">Move down</string>
+  <string name="action_uidesigner_move_to_container">Move to container</string>
+  <string name="action_uidesigner_add_child_widget">Add child widget</string>
+  <string name="title_uidesigner_select_container">Select container</string>
+  <string name="label_uidesigner_workspace_root">Workspace root</string>
+  <string name="content_desc_uidesigner_view_actions">Actions for %1$s</string>
+  <string name="msg_uidesigner_no_eligible_container">No eligible container available for this widget</string>
+  <string name="msg_uidesigner_widget_added">Added %1$s to %2$s</string>
+  <string name="msg_uidesigner_widget_moved_up">Moved %1$s up</string>
+  <string name="msg_uidesigner_widget_moved_down">Moved %1$s down</string>
+  <string name="msg_uidesigner_widget_moved_to_container">Moved %1$s to %2$s</string>
   <string name="msg_yesno_def_title">Please confirm</string>
   <string name="msg_yesno_def_message">Are you sure?</string>
   <string name="msg_empty_ui_layout">No views have been added. Click to add.</string>
