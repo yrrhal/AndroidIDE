@@ -141,6 +141,7 @@ include(
   ":event:eventbus-events",
   ":java:javac-services",
   ":java:lsp",
+  ":kotlin:lsp",
   ":logging:idestats",
   ":logging:logger",
   ":logging:logsender",
