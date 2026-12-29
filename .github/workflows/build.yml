@@ -214,7 +214,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results-android-tests-${{ matrix.api-level }}-${{ matrix.target }}
-          path: '**/build/reports/androidTests/'
+          path: |
+            **/build/reports/androidTests/
+            **/build/outputs/androidTest-results/
 
   ci_gate:
     name: Build and test gate
@@ -266,7 +268,7 @@ jobs:
       id-token: write
       attestations: write
     runs-on: ubuntu-latest
-    needs: [ build_apk, run_unit_tests, run_tooling_api_tests ]
+    needs: [ build_apk, run_unit_tests, run_tooling_api_tests, run_connected_checks ]
     if: |
       always()
       && github.ref == 'refs/heads/main'
@@ -274,6 +276,7 @@ jobs:
       && needs.build_apk.result == 'success'
       && needs.run_unit_tests.result == 'success'
       && needs.run_tooling_api_tests.result == 'success'
+      && needs.run_connected_checks.result == 'success'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
