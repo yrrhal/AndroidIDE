@@ -42,20 +42,34 @@ import com.itsaky.androidide.editor.language.treesitter.LogLanguage
 import com.itsaky.androidide.editor.language.treesitter.TSLanguageRegistry
 import com.itsaky.androidide.editor.language.treesitter.XMLLanguage
 import com.itsaky.androidide.editor.schemes.IDEColorSchemeProvider
+import com.itsaky.androidide.editor.ui.BreakpointState
 import com.itsaky.androidide.editor.ui.IDEEditor
+import com.itsaky.androidide.editor.ui.OnBreakpointToggleListener
+import com.itsaky.androidide.debugger.BreakpointManager
+import com.itsaky.androidide.debugger.model.Breakpoint
+import com.itsaky.androidide.debugger.model.DebugSessionState
+import com.itsaky.androidide.models.Position
+import com.itsaky.androidide.services.debugger.DebuggerService
+import com.itsaky.androidide.services.debugger.IDebuggerService
 import com.itsaky.androidide.eventbus.events.editor.DocumentChangeEvent
+import com.itsaky.androidide.eventbus.events.file.FileCreationEvent
+import com.itsaky.androidide.eventbus.events.file.FileDeletionEvent
 import com.itsaky.androidide.eventbus.events.file.FileRenameEvent
 import com.itsaky.androidide.interfaces.IEditorHandler
+import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.models.FileExtension
 import com.itsaky.androidide.models.OpenedFile
 import com.itsaky.androidide.models.OpenedFilesCache
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.models.SaveResult
+import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.internal.ProjectManagerImpl
 import com.itsaky.androidide.tasks.executeAsync
 import com.itsaky.androidide.ui.CodeEditorView
+import com.itsaky.androidide.ui.QuickOpenDialog
 import com.itsaky.androidide.utils.DialogUtils.newYesNoDialog
 import com.itsaky.androidide.utils.IntentUtils.openImage
+import com.itsaky.androidide.utils.ProjectFileIndex
 import com.itsaky.androidide.utils.UniqueNameBuilder
 import com.itsaky.androidide.utils.flashSuccess
 import kotlinx.coroutines.Dispatchers
@@ -76,12 +90,59 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
   protected val isOpenedFilesSaved = AtomicBoolean(false)
 
+  private var debuggerSnapshotJob: kotlinx.coroutines.Job? = null
+  private val breakpointObserver = object : BreakpointManager.BreakpointObserver {
+    override fun onBreakpointsChanged(filePath: String, breakpoints: List<Breakpoint>) {
+      runOnUiThread {
+        val targetFile = File(filePath)
+        val editorView = getEditorForFile(targetFile) ?: return@runOnUiThread
+        val markerMap = breakpoints.associate { bp ->
+          val state = when {
+            !bp.enabled -> BreakpointState.DISABLED
+            bp.verified -> BreakpointState.VERIFIED
+            else -> BreakpointState.UNVERIFIED
+          }
+          (bp.lineNumber - 1).coerceAtLeast(0) to state
+        }
+        editorView.editor?.setBreakpoints(markerMap)
+      }
+    }
+  }
+
   override fun doOpenFile(file: File, selection: Range?) {
     openFileAndSelect(file, selection)
   }
 
   override fun doCloseAll(runAfter: () -> Unit) {
     closeAll(runAfter)
+  }
+
+  override fun doShowQuickOpenDialog() {
+    showQuickOpenDialog()
+  }
+
+  fun showQuickOpenDialog() {
+    val projectDir = try {
+      IProjectManager.getInstance().projectDir
+    } catch (_: Throwable) {
+      null
+    } ?: return
+
+    if (!projectDir.exists() || !projectDir.isDirectory) {
+      return
+    }
+
+    val openedFilePaths = editorViewModel.getOpenedFiles().mapTo(HashSet()) { it.absolutePath }
+    val recentFilePaths = editorViewModel.getRecentFiles()
+
+    QuickOpenDialog.show(
+      activity = this,
+      projectDir = projectDir,
+      fileCache = editorViewModel.projectFileCache,
+      openedFiles = openedFilePaths,
+      recentFiles = recentFilePaths,
+      onFileSelected = { file -> openFile(file) },
+    )
   }
 
   override fun provideCurrentEditor(): CodeEditorView? {
@@ -93,9 +154,59 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   override fun preDestroy() {
+    debuggerSnapshotJob?.cancel()
+    debuggerSnapshotJob = null
+    Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+      ?.breakpointManager
+      ?.removeObserver(breakpointObserver)
     super.preDestroy()
     TSLanguageRegistry.instance.destroy()
     editorViewModel.removeAllFiles()
+  }
+
+  override fun onDebuggerServiceConnected(service: DebuggerService) {
+    super.onDebuggerServiceConnected(service)
+    service.breakpointManager.addObserver(breakpointObserver)
+    syncAllOpenEditorBreakpoints(service.breakpointManager)
+
+    debuggerSnapshotJob?.cancel()
+    debuggerSnapshotJob = editorActivityScope.launch {
+      service.sessionSnapshot.collect { snapshot ->
+        withContext(Dispatchers.Main) {
+          if (snapshot.state == DebugSessionState.PAUSED &&
+            !snapshot.pausedFilePath.isNullOrBlank() &&
+            snapshot.pausedLineNumber != null &&
+            snapshot.pausedLineNumber > 0
+          ) {
+            val pausedFile = File(snapshot.pausedFilePath)
+            val zeroLine = (snapshot.pausedLineNumber - 1).coerceAtLeast(0)
+            clearPausedLineInAllEditors()
+            if (pausedFile.exists()) {
+              val pos = Position(zeroLine, 0)
+              openFileAndSelect(pausedFile, Range(pos, pos))
+              getEditorForFile(pausedFile)?.editor?.setPausedLine(zeroLine)
+            }
+            content.bottomSheet.showDebuggerTab()
+          } else {
+            clearPausedLineInAllEditors()
+          }
+        }
+      }
+    }
+  }
+
+  private fun clearPausedLineInAllEditors() {
+    for (i in 0 until editorViewModel.getOpenedFileCount()) {
+      getEditorAtIndex(i)?.editor?.clearPausedLine()
+    }
+  }
+
+  private fun syncAllOpenEditorBreakpoints(manager: BreakpointManager) {
+    for (i in 0 until editorViewModel.getOpenedFileCount()) {
+      val editorView = getEditorAtIndex(i) ?: continue
+      val f = editorView.file ?: continue
+      editorView.editor?.setBreakpoints(manager.getEditorBreakpointMap(f))
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -188,11 +299,45 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
   }
 
   private fun onReadOpenedFilesCache(cache: OpenedFilesCache?) {
-    cache ?: return
+    if (cache == null) {
+      openStartupEntryFileIfNeeded()
+      return
+    }
     cache.allFiles.forEach { file ->
       openFile(File(file.filePath), file.selection)
     }
     openFile(File(cache.selectedFile))
+  }
+
+  private fun openStartupEntryFileIfNeeded() {
+    if (editorViewModel.getOpenedFileCount() > 0) {
+      return
+    }
+
+    val projectDir = try {
+      IProjectManager.getInstance().projectDir
+    } catch (_: Throwable) {
+      null
+    } ?: return
+
+    if (!projectDir.exists() || !projectDir.isDirectory) {
+      return
+    }
+
+    val projectDirPath = projectDir.absolutePath
+    if (!editorViewModel.shouldAttemptEntryFileOpen(projectDirPath)) {
+      return
+    }
+    editorViewModel.markEntryFileOpenAttempted(projectDirPath)
+
+    editorActivityScope.launch(Dispatchers.IO) {
+      val entryFile = ProjectFileIndex.findEntryFile(projectDir) ?: return@launch
+      withContext(Dispatchers.Main) {
+        if (!isFinishing && !isDestroyed && !isDestroying && editorViewModel.getOpenedFileCount() == 0) {
+          openFile(entryFile)
+        }
+      }
+    }
   }
 
   override fun onPrepareOptionsMenu(menu: Menu): Boolean {
@@ -306,6 +451,10 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
       tab.select()
     }
 
+    if (index >= 0) {
+      editorViewModel.recordRecentFile(file)
+    }
+
     editorViewModel.startDrawerOpened = false
     editorViewModel.displayedFileIndex = index
 
@@ -333,6 +482,20 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
 
     val editor = CodeEditorView(this, file, selection!!)
     editor.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+    editor.editor?.apply {
+      onBreakpointToggleListener = OnBreakpointToggleListener { bpFile, zeroBasedLine ->
+        val debuggerService = Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+        if (debuggerService != null) {
+          debuggerService.breakpointManager.toggleBreakpoint(bpFile, zeroBasedLine + 1)
+        } else {
+          toggleBreakpoint(zeroBasedLine)
+        }
+      }
+      Lookup.getDefault().lookup(IDebuggerService.KEY_DEBUGGER_SERVICE)
+        ?.breakpointManager
+        ?.getEditorBreakpointMap(file)
+        ?.let { setBreakpoints(it) }
+    }
 
     content.editorContainer.addView(editor)
     content.tabs.addTab(content.tabs.newTab())
@@ -639,8 +802,23 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
     builder.show()
   }
 
+  @Suppress("UNUSED_PARAMETER")
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  fun onFileCreated(event: FileCreationEvent) {
+    editorViewModel.projectFileCache.invalidate()
+  }
+
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  fun onFileDeleted(event: FileDeletionEvent) {
+    editorViewModel.projectFileCache.invalidate()
+    editorViewModel.onFileDeletedInRecents(event.file)
+  }
+
   @Subscribe(threadMode = ThreadMode.MAIN)
   fun onFileRenamed(event: FileRenameEvent) {
+    editorViewModel.projectFileCache.invalidate()
+    editorViewModel.onFileRenamedInRecents(event.file, event.newFile)
+
     val index = findIndexOfEditorByFile(event.file)
     if (index < 0 || index >= content.tabs.tabCount) {
       return

@@ -23,17 +23,21 @@ import com.itsaky.androidide.tooling.api.IProject
 import com.itsaky.androidide.tooling.api.IToolingApiClient
 import com.itsaky.androidide.tooling.api.IToolingApiServer
 import com.itsaky.androidide.tooling.api.models.AndroidProjectMetadata
+import com.itsaky.androidide.tooling.api.models.AndroidProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.AndroidVariantMetadata
 import com.itsaky.androidide.tooling.api.models.BasicAndroidVariantMetadata
 import com.itsaky.androidide.tooling.api.models.BasicProjectMetadata
+import com.itsaky.androidide.tooling.api.models.GradleProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.GradleTask
 import com.itsaky.androidide.tooling.api.models.JavaModuleCompilerSettings
 import com.itsaky.androidide.tooling.api.models.JavaModuleDependency
 import com.itsaky.androidide.tooling.api.models.JavaModuleExternalDependency
 import com.itsaky.androidide.tooling.api.models.JavaModuleProjectDependency
 import com.itsaky.androidide.tooling.api.models.JavaProjectMetadata
+import com.itsaky.androidide.tooling.api.models.JavaProjectSnapshot
 import com.itsaky.androidide.tooling.api.models.Launchable
 import com.itsaky.androidide.tooling.api.models.ProjectMetadata
+import com.itsaky.androidide.tooling.api.models.ProjectSnapshot
 import com.itsaky.androidide.tooling.events.OperationDescriptor
 import com.itsaky.androidide.tooling.events.OperationResult
 import com.itsaky.androidide.tooling.events.ProgressEvent
@@ -116,6 +120,12 @@ object ToolingApiLauncher {
       ProjectMetadata::class.java,
       AndroidProjectMetadata::class.java,
       JavaProjectMetadata::class.java
+    )
+    builder.runtimeTypeAdapter(
+      ProjectSnapshot::class.java,
+      GradleProjectSnapshot::class.java,
+      AndroidProjectSnapshot::class.java,
+      JavaProjectSnapshot::class.java
     )
     builder.runtimeTypeAdapter(
       BasicAndroidVariantMetadata::class.java,

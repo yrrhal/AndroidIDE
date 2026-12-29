@@ -240,6 +240,41 @@ class InstallationResultHandlerTest {
   }
 
   @Test
+  fun `onResult returns null for null inputs, wrong action, missing extras, or failure statuses`() {
+    assertThat(InstallationResultHandler.onResult(null, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, null)).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent("com.example.OTHER"))).isNull()
+    assertThat(InstallationResultHandler.onResult(application, Intent(INSTALL_PACKAGE_ACTION))).isNull()
+
+    val failureStatuses = listOf(
+      PackageInstaller.STATUS_FAILURE,
+      PackageInstaller.STATUS_FAILURE_ABORTED,
+      PackageInstaller.STATUS_FAILURE_BLOCKED,
+      PackageInstaller.STATUS_FAILURE_CONFLICT,
+      PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+      PackageInstaller.STATUS_FAILURE_INVALID,
+      PackageInstaller.STATUS_FAILURE_STORAGE,
+      9999
+    )
+
+    for (status in failureStatuses) {
+      val broadcast = Intent(INSTALL_PACKAGE_ACTION).apply {
+        putExtra(PackageInstaller.EXTRA_STATUS, status)
+        putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "failed-$status")
+        putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.failed")
+      }
+      assertThat(InstallationResultHandler.onResult(application, broadcast)).isNull()
+      assertThat(shadowOf(application).nextStartedActivity).isNull()
+    }
+
+    val pendingWithoutIntent = Intent(INSTALL_PACKAGE_ACTION).apply {
+      putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+    }
+    assertThat(InstallationResultHandler.onResult(application, pendingWithoutIntent)).isNull()
+    assertThat(shadowOf(application).nextStartedActivity).isNull()
+  }
+
+  @Test
   fun `IDEFileProvider rejects private internal files and root paths while allowing shared dir`() {
     val authority = "${application.packageName}.providers.fileprovider"
 

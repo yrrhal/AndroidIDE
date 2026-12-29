@@ -20,6 +20,8 @@ package com.itsaky.androidide.editor.language
 import com.itsaky.androidide.lsp.api.ILanguageServer
 import com.itsaky.androidide.lsp.models.CodeFormatResult
 import com.itsaky.androidide.lsp.models.FormatCodeParams
+import com.itsaky.androidide.lsp.models.IndexedTextEdit
+import com.itsaky.androidide.lsp.models.TextEdit
 import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
 import io.github.rosemoe.sora.lang.format.AsyncFormatter
@@ -56,34 +58,45 @@ class LSPFormatter(val server: ILanguageServer? = null) : AsyncFormatter() {
     }
 
     val range =
-      (rangeToFormat?.asRange() ?: text.wholeRange()).apply {
+      rangeToFormat?.asRange()?.apply {
         start.apply {
           index = (if (line == 0 && column == 0) 0 else text.getCharIndex(line, column))
         }
         end.apply { index = (if (line == 0 && column == 0) 0 else text.getCharIndex(line, column)) }
-      }
+      } ?: Range.NONE
     val result = server.formatCode(FormatCodeParams(text, range))
 
-    if (!result.hasEdits() ) {
+    if (!result.hasEdits()) {
       // Deselect the selected content
-      return TextRange(cursorRange.start, cursorRange.start)
+      val clampedCursor = text.clampCursor(cursorRange.start)
+      return TextRange(clampedCursor, clampedCursor)
     }
 
     if (result.isIndexed) {
-      result.indexedTextEdits.forEach { text.replace(it.start, it.end, it.newText) }
+      result.indexedTextEdits
+        .sortedWith(compareByDescending<IndexedTextEdit> { it.start }.thenByDescending { it.end })
+        .forEach { text.replace(it.start, it.end, it.newText) }
     } else {
-      result.edits.forEach {
-        text.replace(
-          it.range.start.line,
-          it.range.start.column,
-          it.range.end.line,
-          it.range.end.column,
-          it.newText
+      result.edits
+        .sortedWith(
+          compareByDescending<TextEdit> { it.range.start.line }
+            .thenByDescending { it.range.start.column }
+            .thenByDescending { it.range.end.line }
+            .thenByDescending { it.range.end.column }
         )
-      }
+        .forEach {
+          text.replace(
+            it.range.start.line,
+            it.range.start.column,
+            it.range.end.line,
+            it.range.end.column,
+            it.newText
+          )
+        }
     }
+    val clampedCursor = text.clampCursor(cursorRange.start)
     // Deselect the selected content
-    return TextRange(cursorRange.start, cursorRange.start)
+    return TextRange(clampedCursor, clampedCursor)
   }
 }
 
@@ -97,8 +110,23 @@ private fun TextRange.asRange(): Range {
   }
 }
 
-private fun Content.wholeRange(): Range {
-  return Range(Position(0, 0), Position(lineCount - 1, getColumnCount(lineCount - 1)))
+private fun Content.clampCursor(position: CharPosition): CharPosition {
+  if (lineCount <= 0) {
+    return CharPosition().apply {
+      line = 0
+      column = 0
+      index = 0
+    }
+  }
+  val clampedLine = position.line.coerceIn(0, lineCount - 1)
+  val clampedColumn = position.column.coerceIn(0, getColumnCount(clampedLine).coerceAtLeast(0))
+  val clampedIndex =
+    if (clampedLine == 0 && clampedColumn == 0) 0 else getCharIndex(clampedLine, clampedColumn)
+  return CharPosition().apply {
+    line = clampedLine
+    column = clampedColumn
+    index = clampedIndex
+  }
 }
 
 private fun CharPosition.asPosition(): Position {

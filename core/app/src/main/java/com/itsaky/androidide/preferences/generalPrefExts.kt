@@ -42,7 +42,6 @@ class GeneralPreferencesScreen(
   init {
     addPreference(InterfaceConfig())
     addPreference(ProjectConfig())
-    addPreference(TerminalConfig())
   }
 }
 
@@ -70,18 +69,6 @@ class ProjectConfig(
   init {
     addPreference(OpenLastProject())
     addPreference(ConfirmProjectOpen())
-  }
-}
-
-@Parcelize
-class TerminalConfig(
-  override val key: String = "idepref_general_terminal",
-  override val title: Int = R.string.title_terminal,
-  override val children: List<IPreference> = mutableListOf(),
-) : IPreferenceGroup() {
-
-  init {
-    addPreference(UseSytemShell())
   }
 }
 
@@ -222,7 +209,8 @@ class ConfirmProjectOpen(
   override val key: String = GeneralPreferences.CONFIRM_PROJECT_OPEN,
   override val title: Int = string.title_confirm_project_open,
   override val summary: Int? = string.msg_confirm_project_open,
-  override val icon: Int? = drawable.ic_open_project
+  override val icon: Int? = drawable.ic_open_project,
+  override val dependency: String? = GeneralPreferences.OPEN_PROJECTS
 ) : SwitchPreference() {
 
   override fun onCreatePreference(context: Context): Preference {
@@ -234,26 +222,6 @@ class ConfirmProjectOpen(
   override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
     GeneralPreferences.confirmProjectOpen = newValue as Boolean?
       ?: GeneralPreferences.confirmProjectOpen
-    return true
-  }
-}
-
-@Parcelize
-class UseSytemShell(
-  override val key: String = GeneralPreferences.TERMINAL_USE_SYSTEM_SHELL,
-  override val title: Int = string.title_default_shell,
-  override val summary: Int? = string.msg_default_shell,
-  override val icon: Int? = drawable.ic_bash_commands
-) : SwitchPreference() {
-
-  override fun onCreatePreference(context: Context): Preference {
-    val pref = super.onCreatePreference(context) as androidx.preference.SwitchPreference
-    pref.isChecked = GeneralPreferences.useSystemShell
-    return pref
-  }
-
-  override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
-    GeneralPreferences.useSystemShell = newValue as Boolean? ?: GeneralPreferences.useSystemShell
     return true
   }
 }

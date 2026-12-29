@@ -38,7 +38,7 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import java.io.File
 
 class BuildOutputFragment : NonEditableEditorFragment() {
-  private val unsavedLines: MutableList<String?> = ArrayList()
+  private val unsavedLines: MutableList<String> = ArrayList()
   internal val linkRegistry = BuildOutputLinkRegistry()
 
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -52,7 +52,7 @@ class BuildOutputFragment : NonEditableEditorFragment() {
       }
       if (unsavedLines.isNotEmpty()) {
         for (line in unsavedLines) {
-          appendToEditor(ideEditor, line)
+          appendToEditor(ideEditor, line.trim())
         }
         unsavedLines.clear()
       }
@@ -72,12 +72,12 @@ class BuildOutputFragment : NonEditableEditorFragment() {
   }
 
   fun appendOutput(output: String?) {
-    if (editor == null) {
-      unsavedLines.add(output)
+    if (output == null) {
       return
     }
     ThreadUtils.runOnUiThread {
-      val ideEditor = editor ?: run {
+      val ideEditor = editor
+      if (ideEditor == null) {
         unsavedLines.add(output)
         return@runOnUiThread
       }
@@ -85,11 +85,11 @@ class BuildOutputFragment : NonEditableEditorFragment() {
     }
   }
 
-  private fun appendToEditor(ideEditor: IDEEditor, output: String?) {
-    val message = if (output == null || output.endsWith("\n")) {
+  private fun appendToEditor(ideEditor: IDEEditor, output: String) {
+    val message = if (output.endsWith("\n")) {
       output
     } else {
-      "${output}\n"
+      "$output\n"
     }
 
     val content = ideEditor.text
@@ -97,7 +97,7 @@ class BuildOutputFragment : NonEditableEditorFragment() {
     val baseCol = if (content.lineCount > 0) content.getColumnCount(baseLine) else 0
 
     var recordedAnyLink = false
-    if (!message.isNullOrEmpty()) {
+    if (message.isNotEmpty()) {
       val projectRoot = activeProjectRoot()
       val lines = message.split('\n')
       for (i in lines.indices) {
@@ -113,9 +113,8 @@ class BuildOutputFragment : NonEditableEditorFragment() {
       }
     }
 
-    ideEditor.append(message).also {
-      emptyStateViewModel.isEmpty.value = false
-    }
+    ideEditor.append(message)
+    emptyStateViewModel.isEmpty.value = false
 
     if (recordedAnyLink) {
       ideEditor.rerunAnalysis()
