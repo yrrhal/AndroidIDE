@@ -15,9 +15,9 @@ import com.itsaky.androidide.adapters.RecentProjectsListAdapter
 import com.itsaky.androidide.app.BaseIDEActivity
 import com.itsaky.androidide.common.databinding.LayoutDialogProgressBinding
 import com.itsaky.androidide.databinding.FragmentMainBinding
+import com.itsaky.androidide.databinding.LayoutDialogGitCloneBinding
 import com.itsaky.androidide.models.MainScreenAction
 import com.itsaky.androidide.models.RecentProject
-import com.itsaky.androidide.preferences.databinding.LayoutDialogTextInputBinding
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
@@ -26,6 +26,7 @@ import com.itsaky.androidide.utils.Environment
 import com.itsaky.androidide.utils.ErrorContext
 import com.itsaky.androidide.utils.GitCloneHelper
 import com.itsaky.androidide.utils.RecentProjectsManager
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.ProgressMonitor
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.slf4j.LoggerFactory
 
 class MainFragment : BaseFragment() {
@@ -138,40 +140,65 @@ class MainFragment : BaseFragment() {
 
   private fun cloneGitRepo() {
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
-    val binding = LayoutDialogTextInputBinding.inflate(layoutInflater)
-    binding.name.setHint(string.git_clone_repo_url)
+    val binding = LayoutDialogGitCloneBinding.inflate(layoutInflater)
 
     builder.setView(binding.root)
     builder.setTitle(string.git_clone_repo)
     builder.setCancelable(true)
     builder.setPositiveButton(string.git_clone) { dialog, _ ->
       dialog.dismiss()
-      val url = binding.name.editText?.text?.toString()
-      doClone(url)
+      val url = binding.repoUrl.editText?.text?.toString()
+      val destinationName = binding.destinationName.editText?.text?.toString()
+      val username = binding.username.editText?.text?.toString()
+      val token = binding.token.editText?.text?.toString()
+      doClone(repo = url, destinationName = destinationName, username = username, token = token)
     }
     builder.setNegativeButton(android.R.string.cancel, null)
     builder.show()
   }
 
-  private fun doClone(repo: String?) {
-    val validation = GitCloneHelper.validateCloneTarget(Environment.PROJECTS_DIR, repo)
-    val validTarget =
-      when (validation) {
-        is GitCloneHelper.TargetValidationResult.InvalidUrl -> {
-          log.warn("Unable to clone repo. Invalid repo URL : '{}'", repo)
+  private fun doClone(
+    repo: String?,
+    destinationName: String? = null,
+    username: String? = null,
+    token: String? = null,
+  ) {
+    val url = GitCloneHelper.normalizeCloneUrl(repo)
+    if (url == null) {
+      log.warn("Unable to clone repo. Invalid repo URL.")
+      flashError(string.git_clone_invalid_url)
+      return
+    }
+
+    val customDestination = destinationName?.trim()?.takeIf { it.isNotEmpty() }
+    val repoName =
+      if (customDestination != null) {
+        if (
+          customDestination.contains('/') ||
+            customDestination.contains('\\') ||
+            customDestination == "." ||
+            customDestination == ".."
+        ) {
+          flashError(string.git_clone_invalid_destination)
+          return
+        }
+        customDestination
+      } else {
+        val extracted = GitCloneHelper.extractRepoName(url)
+        if (extracted.isBlank() || extracted == "." || extracted == "..") {
+          log.warn("Unable to clone repo. Invalid repo URL.")
           flashError(string.git_clone_invalid_url)
           return
         }
-        is GitCloneHelper.TargetValidationResult.TargetAlreadyExists -> {
-          log.warn("Clone target already exists: {}", validation.targetDir.absolutePath)
-          showCloneTargetExistsError(validation.repoName, validation.targetDir)
-          return
-        }
-        is GitCloneHelper.TargetValidationResult.Valid -> validation
+        extracted
       }
 
-    val url = validTarget.normalizedUrl
-    val targetDir = validTarget.targetDir
+    val targetDir = File(Environment.PROJECTS_DIR, repoName)
+    if (targetDir.exists()) {
+      log.warn("Clone target already exists: {}", targetDir.absolutePath)
+      showCloneTargetExistsError(repoName, targetDir)
+      return
+    }
 
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     val binding = LayoutDialogProgressBinding.inflate(layoutInflater)
@@ -182,34 +209,41 @@ class MainFragment : BaseFragment() {
     builder.setMessage(url)
     builder.setView(binding.root)
     builder.setCancelable(false)
-
     val progress = GitCloneProgressMonitor(binding.progress, binding.message)
     val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
 
     var getDialog: Function0<AlertDialog?>? = null
 
+    val trimmedUser = username?.trim().orEmpty()
+    val rawToken = token.orEmpty()
+    val hasCredentials = trimmedUser.isNotEmpty() || rawToken.isNotEmpty()
+
     val cloneJob =
       coroutineScope.launch(Dispatchers.IO) {
         val git =
           try {
-            Git.cloneRepository()
-              .setURI(url)
-              .setDirectory(targetDir)
-              .setProgressMonitor(progress)
-              .call()
+            val cloneCommand =
+              Git.cloneRepository().setURI(url).setDirectory(targetDir).setProgressMonitor(progress)
+
+            if (hasCredentials) {
+              cloneCommand.setCredentialsProvider(
+                UsernamePasswordCredentialsProvider(trimmedUser, rawToken)
+              )
+            }
+
+            cloneCommand.call()
           } catch (err: Throwable) {
             if (!progress.isCancelled) {
-              log.error("Failed to clone repository: {}", url, err)
+              log.error("Failed to clone repository: {}", err.message)
               withContext(Dispatchers.Main) {
                 getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
                 if (isAdded) {
-                  showCloneError(err)
+                  showCloneError(err, rawToken)
                 }
               }
             }
             null
           }
-
         try {
           git?.close()
         } finally {
@@ -271,50 +305,115 @@ class MainFragment : BaseFragment() {
     builder.show()
   }
 
-  private fun showCloneError(error: Throwable?) {
+  private fun showCloneError(error: Throwable?, secretToRedact: String = "") {
     if (error == null) {
       flashError(string.git_clone_failed)
       return
     }
 
-    DialogUtils.newErrorDialog(
-        context = requireContext(),
-        throwable = error,
-        errorContext = ErrorContext.GIT_CLONE,
-      )
-      .show()
+    val context = requireContext()
+    val mapped = UserFacingErrorMapper.map(context, error, ErrorContext.GIT_CLONE)
+    val safeError =
+      if (secretToRedact.isNotEmpty()) {
+        mapped.copy(
+          summary = mapped.summary.replace(secretToRedact, "***"),
+          recoveryHint = mapped.recoveryHint?.replace(secretToRedact, "***"),
+          technicalDetails = mapped.technicalDetails?.replace(secretToRedact, "***"),
+        )
+      } else {
+        mapped
+      }
+
+    DialogUtils.newErrorDialog(context = context, error = safeError).show()
   }
 
-  // TODO(itsaky) : Improve this implementation
   class GitCloneProgressMonitor(val progress: LinearProgressIndicator, val message: TextView) :
     ProgressMonitor {
 
     private var cancelled = false
+    private var totalWork: Int = ProgressMonitor.UNKNOWN
+    private var completedWork: Int = 0
+    private var currentTaskTitle: String = ""
 
     fun cancel() {
       cancelled = true
     }
 
     override fun start(totalTasks: Int) {
-      runOnUiThread { progress.max = totalTasks }
+      // Individual task work totals are supplied in beginTask()
     }
 
     override fun beginTask(title: String?, totalWork: Int) {
-      runOnUiThread { message.text = title }
+      this.currentTaskTitle = title?.trim().orEmpty()
+      this.totalWork = totalWork
+      this.completedWork = 0
+
+      val taskTitle = this.currentTaskTitle
+      val taskTotal = this.totalWork
+
+      runOnUiThread {
+        if (taskTotal == ProgressMonitor.UNKNOWN || taskTotal <= 0) {
+          progress.isIndeterminate = true
+          message.text = taskTitle
+        } else {
+          progress.isIndeterminate = false
+          progress.max = taskTotal
+          progress.progress = 0
+          message.text = formatTaskMessage(taskTitle, 0)
+        }
+      }
     }
 
     override fun update(completed: Int) {
-      runOnUiThread { progress.progress = completed }
+      if (completed <= 0) {
+        return
+      }
+
+      completedWork += completed
+      val taskTotal = this.totalWork
+      if (taskTotal == ProgressMonitor.UNKNOWN || taskTotal <= 0) {
+        return
+      }
+
+      val clamped = completedWork.coerceIn(0, taskTotal)
+      val percent = ((clamped.toLong() * 100L) / taskTotal.toLong()).toInt().coerceIn(0, 100)
+      val taskTitle = this.currentTaskTitle
+
+      runOnUiThread {
+        progress.isIndeterminate = false
+        progress.max = taskTotal
+        progress.progress = clamped
+        message.text = formatTaskMessage(taskTitle, percent)
+      }
     }
 
     override fun showDuration(enabled: Boolean) {
       // no-op
     }
 
-    override fun endTask() {}
+    override fun endTask() {
+      val taskTotal = this.totalWork
+      if (taskTotal == ProgressMonitor.UNKNOWN || taskTotal <= 0) {
+        return
+      }
+
+      completedWork = taskTotal
+      val taskTitle = this.currentTaskTitle
+
+      runOnUiThread {
+        progress.isIndeterminate = false
+        progress.max = taskTotal
+        progress.progress = taskTotal
+        message.text = formatTaskMessage(taskTitle, 100)
+      }
+    }
 
     override fun isCancelled(): Boolean {
       return cancelled || Thread.currentThread().isInterrupted
+    }
+
+    private fun formatTaskMessage(title: String, percent: Int): String {
+      return if (title.isNotEmpty()) "$title ($percent%)" else "$percent%"
     }
   }
 }

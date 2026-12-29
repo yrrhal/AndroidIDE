@@ -44,11 +44,11 @@ import com.itsaky.androidide.actions.internal.DefaultActionsRegistry
 import com.itsaky.androidide.actions.sidebar.BuildVariantsSidebarAction
 import com.itsaky.androidide.actions.sidebar.CloseProjectSidebarAction
 import com.itsaky.androidide.actions.sidebar.FileTreeSidebarAction
+import com.itsaky.androidide.actions.sidebar.GitSidebarAction
 import com.itsaky.androidide.actions.sidebar.PreferencesSidebarAction
 import com.itsaky.androidide.actions.sidebar.TerminalSidebarAction
 import com.itsaky.androidide.fragments.sidebar.EditorSidebarFragment
 import java.lang.ref.WeakReference
-
 
 /**
  * Sets up the actions that are shown in the
@@ -66,6 +66,7 @@ internal object EditorSidebarActions {
     @Suppress("KotlinConstantConditions")
     registry.registerAction(FileTreeSidebarAction(context, ++order))
     registry.registerAction(BuildVariantsSidebarAction(context, ++order))
+    registry.registerAction(GitSidebarAction(context, ++order))
     registry.registerAction(TerminalSidebarAction(context, ++order))
     registry.registerAction(PreferencesSidebarAction(context, ++order))
     registry.registerAction(CloseProjectSidebarAction(context, ++order))
@@ -84,9 +85,10 @@ internal object EditorSidebarActions {
       return
     }
 
-    rail.background = (rail.background as MaterialShapeDrawable).apply {
-      shapeAppearanceModel = shapeAppearanceModel.roundedOnRight()
-    }
+    rail.background =
+      (rail.background as MaterialShapeDrawable).apply {
+        shapeAppearanceModel = shapeAppearanceModel.roundedOnRight()
+      }
 
     rail.menu.clear()
 
@@ -94,62 +96,69 @@ internal object EditorSidebarActions {
     data.put(Context::class.java, context) // needed for inflating the menu
 
     val titleRef = WeakReference(binding.title)
-    val params = FillMenuParams(data, ActionItem.Location.EDITOR_SIDEBAR,
-      rail.menu) { actionsRegistry, action, item, actionsData ->
+    val params =
+      FillMenuParams(data, ActionItem.Location.EDITOR_SIDEBAR, rail.menu) {
+        actionsRegistry,
+        action,
+        item,
+        actionsData ->
+        action as SidebarActionItem
 
-      action as SidebarActionItem
-
-      if (action.fragmentClass == null) {
-        // this action does not show any fragment
-        // execute the action instead
-        (actionsRegistry as DefaultActionsRegistry).executeAction(action, actionsData)
-        return@FillMenuParams true
-      }
-
-      return@FillMenuParams try {
-        controller.navigate(action.id, navOptions {
-          launchSingleTop = true
-          restoreState = true
-        })
-
-        // Return true only if the destination we've navigated to matches the MenuItem
-        val result = controller.currentDestination?.matchDestination(action.id) == true
-        if (result) {
-          item.isChecked = true
-          titleRef.get()?.text = item.title
+        if (action.fragmentClass == null) {
+          // this action does not show any fragment
+          // execute the action instead
+          (actionsRegistry as DefaultActionsRegistry).executeAction(action, actionsData)
+          return@FillMenuParams true
         }
 
-        result
-      } catch (e: IllegalArgumentException) {
-        false
+        return@FillMenuParams try {
+          controller.navigate(
+            action.id,
+            navOptions {
+              launchSingleTop = true
+              restoreState = true
+            },
+          )
+
+          // Return true only if the destination we've navigated to matches the MenuItem
+          val result = controller.currentDestination?.matchDestination(action.id) == true
+          if (result) {
+            item.isChecked = true
+            titleRef.get()?.text = item.title
+          }
+
+          result
+        } catch (e: IllegalArgumentException) {
+          false
+        }
       }
-    }
 
     registry.fillMenu(params)
 
-    controller.graph = controller.createGraph(startDestination = FileTreeSidebarAction.ID) {
-      actions.forEach { (actionId, action) ->
-        if (action !is SidebarActionItem) {
-          throw IllegalStateException(
-            "Actions registered at location ${ActionItem.Location.EDITOR_SIDEBAR}" +
-                " must implement ${SidebarActionItem::class.java.simpleName}")
+    controller.graph =
+      controller.createGraph(startDestination = FileTreeSidebarAction.ID) {
+        actions.forEach { (actionId, action) ->
+          if (action !is SidebarActionItem) {
+            throw IllegalStateException(
+              "Actions registered at location ${ActionItem.Location.EDITOR_SIDEBAR}" +
+                " must implement ${SidebarActionItem::class.java.simpleName}"
+            )
+          }
+
+          val fragment = action.fragmentClass ?: return@forEach
+
+          val builder =
+            FragmentNavigatorDestinationBuilder(
+              provider[FragmentNavigator::class],
+              actionId,
+              fragment,
+            )
+
+          builder.apply { action.apply { buildNavigation() } }
+
+          destination(builder)
         }
-
-        val fragment = action.fragmentClass ?: return@forEach
-
-        val builder = FragmentNavigatorDestinationBuilder(
-          provider[FragmentNavigator::class],
-          actionId,
-          fragment
-        )
-
-        builder.apply {
-          action.apply { buildNavigation() }
-        }
-
-        destination(builder)
       }
-    }
 
     val railRef = WeakReference(rail)
     controller.addOnDestinationChangedListener(
@@ -157,7 +166,7 @@ internal object EditorSidebarActions {
         override fun onDestinationChanged(
           controller: NavController,
           destination: NavDestination,
-          arguments: Bundle?
+          arguments: Bundle?,
         ) {
           val railView = railRef.get()
           if (railView == null) {
@@ -171,7 +180,8 @@ internal object EditorSidebarActions {
             }
           }
         }
-      })
+      }
+    )
     // make sure the 'File tree' item is checked by default
     rail.menu.findItem(FileTreeSidebarAction.ID.hashCode())?.also {
       it.isChecked = true
@@ -196,9 +206,9 @@ internal object EditorSidebarActions {
   }
 
   /**
-   * Determines whether the given `route` matches the NavDestination. This handles
-   * both the default case (the destination's route matches the given route) and the nested case where
-   * the given route is a parent/grandparent/etc of the destination.
+   * Determines whether the given `route` matches the NavDestination. This handles both the default
+   * case (the destination's route matches the given route) and the nested case where the given
+   * route is a parent/grandparent/etc of the destination.
    */
   @JvmStatic
   internal fun NavDestination.matchDestination(route: String): Boolean =
