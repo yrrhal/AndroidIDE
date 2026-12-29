@@ -16,71 +16,29 @@
  */
 package com.itsaky.androidide.lsp.java.actions.diagnostics
 
-import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.hasRequiredData
-import com.itsaky.androidide.actions.markInvisible
-import com.itsaky.androidide.actions.requireFile
-import com.itsaky.androidide.actions.requirePath
-import com.itsaky.androidide.lsp.java.JavaCompilerProvider
-import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
+import com.itsaky.androidide.lsp.java.actions.BaseJavaDiagnosticAction
+import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.models.DiagnosticCode
 import com.itsaky.androidide.lsp.java.rewrite.CreateMissingMethod
+import com.itsaky.androidide.lsp.java.rewrite.Rewrite
 import com.itsaky.androidide.lsp.java.utils.CodeActionUtils.findPosition
-import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.lsp.models.DiagnosticItem
 import com.itsaky.androidide.resources.R
-import org.slf4j.LoggerFactory
+import java.nio.file.Path
 
 /** @author Akash Yadav */
-class CreateMissingMethodAction : BaseJavaCodeAction() {
+class CreateMissingMethodAction : BaseJavaDiagnosticAction() {
 
   override val id: String = "ide.editor.lsp.java.diagnostics.createMissingMethod"
-  override var label: String = ""
-  private val diagnosticCode = DiagnosticCode.MISSING_METHOD.id
-
+  override val diagnosticCode = DiagnosticCode.MISSING_METHOD.id
   override val titleTextRes: Int = R.string.action_create_missing_method
+  override val failureMessage: String = "Unable to create missing method"
 
-  companion object {
-
-    private val log = LoggerFactory.getLogger(CreateMissingMethodAction::class.java)
-  }
-
-  override fun prepare(data: ActionData) {
-    super.prepare(data)
-
-    if (
-      !visible ||
-      !data.hasRequiredData(com.itsaky.androidide.lsp.models.DiagnosticItem::class.java)
-    ) {
-      markInvisible()
-      return
-    }
-
-    val diagnostic = data[com.itsaky.androidide.lsp.models.DiagnosticItem::class.java]!!
-    if (diagnosticCode != diagnostic.code) {
-      markInvisible()
-      return
-    }
-  }
-
-  override suspend fun execAction(data: ActionData): Any {
-    val diagnostic = data[com.itsaky.androidide.lsp.models.DiagnosticItem::class.java]!!
-    val compiler =
-      JavaCompilerProvider.get(
-        IProjectManager.getInstance().getWorkspace()?.findModuleForFile(data.requireFile(), false)
-          ?: return Any()
-      )
-    val file = data.requirePath()
-    return compiler.compile(file).get {
-      CreateMissingMethod(file, findPosition(it, diagnostic.range.start))
-    }
-  }
-
-  override fun postExec(data: ActionData, result: Any) {
-    if (result !is CreateMissingMethod) {
-      log.warn("Unable to create missing method")
-      return
-    }
-
-    performCodeAction(data, result)
+  override fun createRewrite(
+    task: CompileTask,
+    file: Path,
+    diagnostic: DiagnosticItem
+  ): Rewrite {
+    return CreateMissingMethod(file, findPosition(task, diagnostic.range.start))
   }
 }

@@ -19,6 +19,7 @@ package com.itsaky.androidide.projects.java
 
 import com.itsaky.androidide.builder.model.IJavaCompilerSettings
 import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.projects.IWorkspace
 import com.itsaky.androidide.projects.ModuleProject
 import com.itsaky.androidide.tooling.api.ProjectType.Java
 import com.itsaky.androidide.tooling.api.models.GradleTask
@@ -100,19 +101,59 @@ class JavaModule(
   }
 
   override fun getCompileClasspaths(): Set<File> {
-    val classpaths = getModuleClasspaths().toMutableSet()
-    getCompileModuleProjects().forEach { classpaths.addAll(it.getCompileClasspaths()) }
-    classpaths.addAll(getDependencyClasspaths())
+    val workspace = IProjectManager.getInstance().getWorkspace()
+    val classpaths = mutableSetOf<File>()
+    collectCompileClasspaths(workspace, mutableSetOf(), mutableSetOf(), classpaths)
     return classpaths
+  }
+
+  override fun collectCompileClasspaths(
+    workspace: IWorkspace?,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    if (!visitedModules.add(this.path)) {
+      return
+    }
+
+    result.addAll(getModuleClasspaths())
+    if (workspace != null) {
+      for (dependency in this.dependencies) {
+        if (dependency !is JavaModuleProjectDependency || dependency.scope != SCOPE_COMPILE) {
+          continue
+        }
+        val module = workspace.findProject(dependency.projectPath) as? ModuleProject ?: continue
+        module.collectCompileClasspaths(workspace, visitedModules, visitedLibraries, result)
+      }
+    }
+    result.addAll(getDependencyClasspaths())
   }
 
   override fun getCompileModuleProjects(): List<ModuleProject> {
     val workspace = IProjectManager.getInstance().getWorkspace() ?: return emptyList()
-    return this.dependencies
-      .filterIsInstance<JavaModuleProjectDependency>()
-      .filter { it.scope == SCOPE_COMPILE }
-      .mapNotNull { workspace.findProject(it.projectPath) }
-      .filterIsInstance<ModuleProject>()
+    val result = mutableListOf<ModuleProject>()
+    val visitedModules = mutableSetOf(this.path)
+    collectCompileModuleProjects(workspace, visitedModules, result)
+    return result
+  }
+
+  override fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    visitedModules: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    for (dependency in this.dependencies) {
+      if (dependency !is JavaModuleProjectDependency || dependency.scope != SCOPE_COMPILE) {
+        continue
+      }
+      val module = workspace.findProject(dependency.projectPath) as? ModuleProject ?: continue
+      if (!visitedModules.add(module.path)) {
+        continue
+      }
+      result.add(module)
+      module.collectCompileModuleProjects(workspace, visitedModules, result)
+    }
   }
 
   fun getDependencyClasspaths(): Set<File> {
