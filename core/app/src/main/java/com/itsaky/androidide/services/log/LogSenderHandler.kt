@@ -23,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import java.io.BufferedReader
+import java.io.IOException
 import java.net.Socket
 import java.net.SocketException
 
@@ -31,10 +33,15 @@ import java.net.SocketException
  *
  * @author Akash Yadav
  */
-class LogSenderHandler(private val sender: SenderInfoCommand, private val socket: Socket,
+class LogSenderHandler(
+  private val sender: SenderInfoCommand,
+  private val socket: Socket,
   internal var consumer: ((LogLine) -> Unit)? = null,
-  private var onClose: ((String) -> Unit)? = null) : AutoCloseable {
+  private var onClose: ((String) -> Unit)? = null,
+  private val reader: BufferedReader = socket.getInputStream().bufferedReader()
+) : AutoCloseable {
 
+  @Volatile
   private var manuallyClosed = false
 
   companion object {
@@ -44,16 +51,21 @@ class LogSenderHandler(private val sender: SenderInfoCommand, private val socket
 
   suspend fun startAsync() = withContext(Dispatchers.IO) {
     try {
-      socket.getInputStream().bufferedReader().use { reader ->
+      reader.use { bufferedReader ->
         while (!socket.isClosed) {
           try {
-            LogLine.forLogString(reader.readLine())?.let { line -> consumer?.invoke(line) }
+            val line = bufferedReader.readLine() ?: break
+            LogLine.forLogString(line)?.let { logLine -> consumer?.invoke(logLine) }
           } catch (cancellation: CancellationException) {
             break
           }
         }
       }
     } catch (err: SocketException) {
+      if (!manuallyClosed) {
+        log.error("An error occurred while reading from socket", err)
+      }
+    } catch (err: IOException) {
       if (!manuallyClosed) {
         log.error("An error occurred while reading from socket", err)
       }

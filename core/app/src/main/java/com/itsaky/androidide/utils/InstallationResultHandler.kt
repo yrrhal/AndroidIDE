@@ -22,6 +22,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.os.Build
 import com.itsaky.androidide.services.InstallationResultReceiver
 import org.slf4j.LoggerFactory
 
@@ -34,6 +36,11 @@ object InstallationResultHandler {
 
   private const val INSTALL_PACKAGE_REQ_CODE = 2304
   private const val INSTALL_PACKAGE_ACTION = "com.itsaky.androidide.installer.INSTALL_PACKAGE"
+  private const val URI_GRANT_FLAGS =
+    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+      Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+      Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+      Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
 
   private val log = LoggerFactory.getLogger(InstallationResultHandler::class.java)
 
@@ -41,11 +48,17 @@ object InstallationResultHandler {
   fun createEditorActivitySender(context: Context): IntentSender {
     val intent = Intent(context, InstallationResultReceiver::class.java)
     intent.action = INSTALL_PACKAGE_ACTION
+    val flags =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+      } else {
+        PendingIntent.FLAG_UPDATE_CURRENT
+      }
     return PendingIntent.getBroadcast(
       context,
       INSTALL_PACKAGE_REQ_CODE,
       intent,
-      PendingIntent.FLAG_UPDATE_CURRENT
+      flags
     )
       .intentSender
   }
@@ -69,13 +82,18 @@ object InstallationResultHandler {
     val message = extras.getString(PackageInstaller.EXTRA_STATUS_MESSAGE)
     return when (status) {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-        @Suppress("DEPRECATION")
-        extras.get(Intent.EXTRA_INTENT)?.let {
-          if (it is Intent) {
-            if ((it.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != Intent.FLAG_ACTIVITY_NEW_TASK) {
-              it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(it)
+        val confirmIntent =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelable(Intent.EXTRA_INTENT, Intent::class.java)
+          } else {
+            @Suppress("DEPRECATION")
+            extras.getParcelable(Intent.EXTRA_INTENT)
+          }
+
+        if (confirmIntent != null) {
+          val sanitizedIntent = sanitizeConfirmationIntent(context, confirmIntent)
+          if (sanitizedIntent != null) {
+            context.startActivity(sanitizedIntent)
           }
         }
         null
@@ -102,5 +120,48 @@ object InstallationResultHandler {
         null
       }
     }
+  }
+
+  private fun sanitizeConfirmationIntent(context: Context, confirmIntent: Intent): Intent? {
+    val sanitizedIntent = Intent(confirmIntent).apply {
+      selector = null
+      flags = (flags and URI_GRANT_FLAGS.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+
+    val resolveInfo =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.packageManager.resolveActivity(
+          sanitizedIntent,
+          PackageManager.ResolveInfoFlags.of(0)
+        )
+      } else {
+        @Suppress("DEPRECATION")
+        context.packageManager.resolveActivity(sanitizedIntent, 0)
+      }
+
+    val activityInfo = resolveInfo?.activityInfo
+    if (activityInfo == null) {
+      log.warn("Rejected installation confirmation intent that did not resolve to any activity")
+      return null
+    }
+
+    if (activityInfo.packageName.isNullOrEmpty() || activityInfo.packageName == context.packageName) {
+      log.warn(
+        "Rejected installation confirmation intent targeting own or invalid package: {}",
+        activityInfo.packageName
+      )
+      return null
+    }
+
+    if (!activityInfo.exported) {
+      log.warn(
+        "Rejected installation confirmation intent targeting non-exported activity: {}/{}",
+        activityInfo.packageName,
+        activityInfo.name
+      )
+      return null
+    }
+
+    return sanitizedIntent
   }
 }

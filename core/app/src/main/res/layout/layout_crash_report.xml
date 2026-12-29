@@ -25,18 +25,20 @@
   android:layout_height="match_parent"
   tools:context=".activities.CrashHandlerActivity">
 
-  <ImageButton
+  <com.google.android.material.button.MaterialButton
     android:id="@+id/close_button"
-    android:layout_width="48dp"
-    android:layout_height="48dp"
+    style="@style/Widget.Material3.Button.IconButton"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
     android:layout_margin="16dp"
-    android:background="?attr/selectableItemBackgroundBorderless"
     android:contentDescription="@string/btn_close"
+    android:minWidth="@dimen/min_touch_target_size"
+    android:minHeight="@dimen/min_touch_target_size"
     android:tooltipText="@string/btn_close"
+    app:icon="@drawable/ic_close"
+    app:iconTint="?attr/colorOnPrimaryContainer"
     app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintTop_toTopOf="parent"
-    app:srcCompat="@drawable/ic_close"
-    app:tint="?attr/colorOnPrimaryContainer" />
+    app:layout_constraintTop_toTopOf="parent" />
 
   <TextView
     android:id="@+id/crash_title"

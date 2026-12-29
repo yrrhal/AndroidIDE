@@ -18,20 +18,16 @@ package com.itsaky.androidide.lsp.java.actions.diagnostics
 
 import com.google.common.collect.Iterables.toArray
 import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.hasRequiredData
 import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.actions.newDialogBuilder
-import com.itsaky.androidide.actions.requireFile
 import com.itsaky.androidide.actions.requirePath
 import com.itsaky.androidide.javac.services.util.JavaDiagnosticUtils
-import com.itsaky.androidide.lsp.java.JavaCompilerProvider
 import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
 import com.itsaky.androidide.lsp.java.models.DiagnosticCode
 import com.itsaky.androidide.lsp.java.rewrite.AddImport
 import com.itsaky.androidide.lsp.java.rewrite.Rewrite
 import com.itsaky.androidide.lsp.models.CodeActionItem
 import com.itsaky.androidide.lsp.models.DiagnosticItem
-import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
 import jdkx.tools.Diagnostic
 import jdkx.tools.JavaFileObject
@@ -54,26 +50,18 @@ class AddImportAction : BaseJavaCodeAction() {
   override fun prepare(data: ActionData) {
     super.prepare(data)
 
-    if (!visible || !data.hasRequiredData(DiagnosticItem::class.java)) {
+    val diagnostic = prepareDiagnostic(data, diagnosticCode) ?: return
+    if (diagnostic.extra !is Diagnostic<*>) {
       markInvisible()
       return
     }
 
-    val diagnostic = data.get(DiagnosticItem::class.java)!!
-    if (diagnosticCode != diagnostic.code || diagnostic.extra !is Diagnostic<*>) {
-      markInvisible()
-      return
-    }
-
-    val file = data.requireFile()
-    val module =
-      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+    val compiler =
+      data.findCompiler()
         ?: run {
           markInvisible()
           return
         }
-
-    val compiler = JavaCompilerProvider.get(module)
 
     @Suppress("UNCHECKED_CAST")
     val jcDiagnostic =
@@ -97,15 +85,12 @@ class AddImportAction : BaseJavaCodeAction() {
       JavaDiagnosticUtils.asUnwrapper(
         data.get(DiagnosticItem::class.java)!!.extra as Diagnostic<out JavaFileObject>
       )!!
-    val file = data.requireFile()
-    val module =
-      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+    val compiler =
+      data.findCompiler()
         ?: run {
           markInvisible()
           return Any()
         }
-
-    val compiler = JavaCompilerProvider.get(module)
 
     val titles = mutableListOf<String>()
     val rewrites = mutableListOf<AddImport>()
@@ -138,15 +123,12 @@ class AddImportAction : BaseJavaCodeAction() {
       return
     }
 
-    val file = data.requireFile()
-    val module =
-      IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+    val compiler =
+      data.findCompiler()
         ?: run {
           markInvisible()
           return
         }
-
-    val compiler = JavaCompilerProvider.get(module)
     val client = data.getLanguageClient() ?: return
     val actions = mutableListOf<CodeActionItem>()
     val titles = result.first as List<String>

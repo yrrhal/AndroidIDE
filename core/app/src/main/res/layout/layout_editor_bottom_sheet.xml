@@ -85,7 +85,8 @@
     android:layout_alignParentEnd="true"
     android:layout_margin="16dp"
     android:contentDescription="@string/title_clear_output"
-    android:src="@drawable/ic_sweep_delete" />
+    android:src="@drawable/ic_sweep_delete"
+    android:tooltipText="@string/title_clear_output" />
 
   <com.google.android.material.floatingactionbutton.FloatingActionButton
     android:id="@+id/share_output_fab"
@@ -98,6 +99,7 @@
     android:layout_marginEnd="16dp"
     android:layout_marginBottom="16dp"
     android:contentDescription="@string/title_share_output"
-    android:src="@drawable/ic_share" />
+    android:src="@drawable/ic_share"
+    android:tooltipText="@string/title_share_output" />
 
 </RelativeLayout>

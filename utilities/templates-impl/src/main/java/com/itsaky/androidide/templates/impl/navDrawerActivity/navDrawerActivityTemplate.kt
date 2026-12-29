@@ -25,6 +25,11 @@ import com.itsaky.androidide.templates.base.util.AndroidModuleResManager.Resourc
 import com.itsaky.androidide.templates.impl.R
 import com.itsaky.androidide.templates.impl.base.createRecipe
 import com.itsaky.androidide.templates.impl.base.emptyThemesAndColors
+import com.itsaky.androidide.templates.impl.base.navFragmentSrcJava
+import com.itsaky.androidide.templates.impl.base.navFragmentSrcKt
+import com.itsaky.androidide.templates.impl.base.navMobileNavigationXmlSrc
+import com.itsaky.androidide.templates.impl.base.navViewModelSrcJava
+import com.itsaky.androidide.templates.impl.base.navViewModelSrcKt
 import com.itsaky.androidide.templates.impl.base.writeMainActivity
 import com.itsaky.androidide.templates.impl.baseProjectImpl
 import com.itsaky.androidide.templates.impl.templateAsset
@@ -42,8 +47,14 @@ fun navDrawerActivityProject() = baseProjectImpl {
       res {
         copyAssetsRecursively(templateAsset("navDrawer", "res"), mainResDir())
 
-        writeXmlResource("mobile_navigation", NAVIGATION,
-          source = ::navDrawerNavigationXmlSrc)
+        writeXmlResource("mobile_navigation", NAVIGATION) {
+          navMobileNavigationXmlSrc(
+            idPrefix = "nav_",
+            labelPrefix = "menu_",
+            startDestination = "home",
+            screens = listOf("home", "gallery", "slideshow")
+          )
+        }
 
         putStringRes("navigation_drawer_open", "Open navigation drawer")
         putStringRes("navigation_drawer_close", "Close navigation drawer")
@@ -75,20 +86,26 @@ private fun AndroidModuleTemplateBuilder.navDrawerActivityProjectJava() {
     addDependency(Dependency.AndroidX.LifeCycle_ViewModel)
 
     sources {
-      writeJavaSrc("${data.packageName}.ui.gallery", "GalleryFragment",
-        source = ::galleryFragmentSrcJava)
-      writeJavaSrc("${data.packageName}.ui.gallery", "GalleryViewModel",
-        source = ::galleryModelSrcJava)
+      writeJavaSrc("${data.packageName}.ui.gallery", "GalleryFragment") {
+        navFragmentSrcJava("gallery")
+      }
+      writeJavaSrc("${data.packageName}.ui.gallery", "GalleryViewModel") {
+        navViewModelSrcJava("gallery")
+      }
 
-      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment",
-        source = ::homeFragmentSrcJava)
-      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel",
-        source = ::homeModelSrcJava)
+      writeJavaSrc("${data.packageName}.ui.home", "HomeFragment") {
+        navFragmentSrcJava("home")
+      }
+      writeJavaSrc("${data.packageName}.ui.home", "HomeViewModel") {
+        navViewModelSrcJava("home")
+      }
 
-      writeJavaSrc("${data.packageName}.ui.slideshow", "SlideshowFragment",
-        source = ::slideshowFragmentSrcJava)
-      writeJavaSrc("${data.packageName}.ui.slideshow", "SlideshowViewModel",
-        source = ::slideshowModelSrcJava)
+      writeJavaSrc("${data.packageName}.ui.slideshow", "SlideshowFragment") {
+        navFragmentSrcJava("slideshow")
+      }
+      writeJavaSrc("${data.packageName}.ui.slideshow", "SlideshowViewModel") {
+        navViewModelSrcJava("slideshow")
+      }
     }
   }
 }
@@ -101,20 +118,26 @@ private fun AndroidModuleTemplateBuilder.navDrawerActivityProjectKt() {
     addDependency(Dependency.AndroidX.LifeCycle_ViewModel_Ktx)
 
     sources {
-      writeKtSrc("${data.packageName}.ui.gallery", "GalleryFragment",
-        source = ::galleryFragmentSrcKt)
-      writeKtSrc("${data.packageName}.ui.gallery", "GalleryViewModel",
-        source = ::galleryModelSrcKt)
+      writeKtSrc("${data.packageName}.ui.gallery", "GalleryFragment") {
+        navFragmentSrcKt("gallery", blankLineBeforeBindingImport = true)
+      }
+      writeKtSrc("${data.packageName}.ui.gallery", "GalleryViewModel") {
+        navViewModelSrcKt("gallery")
+      }
 
-      writeKtSrc("${data.packageName}.ui.home", "HomeFragment",
-        source = ::homeFragmentSrcKt)
-      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel",
-        source = ::homeModelSrcKt)
+      writeKtSrc("${data.packageName}.ui.home", "HomeFragment") {
+        navFragmentSrcKt("home", blankLineBeforeBindingImport = true)
+      }
+      writeKtSrc("${data.packageName}.ui.home", "HomeViewModel") {
+        navViewModelSrcKt("home")
+      }
 
-      writeKtSrc("${data.packageName}.ui.slideshow", "SlideshowFragment",
-        source = ::slideshowFragmentSrcKt)
-      writeKtSrc("${data.packageName}.ui.slideshow", "SlideshowViewModel",
-        source = ::slideshowModelSrcKt)
+      writeKtSrc("${data.packageName}.ui.slideshow", "SlideshowFragment") {
+        navFragmentSrcKt("slideshow", blankLineBeforeBindingImport = true)
+      }
+      writeKtSrc("${data.packageName}.ui.slideshow", "SlideshowViewModel") {
+        navViewModelSrcKt("slideshow")
+      }
     }
   }
 }

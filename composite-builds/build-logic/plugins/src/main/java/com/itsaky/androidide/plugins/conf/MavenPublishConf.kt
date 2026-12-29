@@ -28,12 +28,15 @@ import com.vanniktech.maven.publish.SonatypeHost.Companion.S01
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.api.tasks.Delete
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.withType
+import org.gradle.plugins.signing.SigningExtension
 import java.io.File
+import java.util.concurrent.Callable
 
 private val projectsRequiringMavenLocalForTests = arrayOf(":tooling:plugin")
 private val mavenLocalRepos = hashMapOf<String, String>()
@@ -104,6 +107,15 @@ fun Project.configureMavenPublish() {
     coordinates(project.group.toString(), project.name, project.publishingVersion)
     publishToMavenCentral(host = S01)
     signAllPublications()
+
+    project.extensions.configure<SigningExtension> {
+      setRequired(Callable {
+        !project.publishingVersion.endsWith("-SNAPSHOT") &&
+          project.gradle.taskGraph.allTasks.any {
+            it is PublishToMavenRepository && it.repository.name != "buildMavenLocal"
+          }
+      })
+    }
 
     if (plugins.hasPlugin("com.android.library")) {
       configure(AndroidMultiVariantLibrary())

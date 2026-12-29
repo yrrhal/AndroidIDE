@@ -62,6 +62,7 @@ android {
 
   lint {
     abortOnError = false
+    enable.add("ContentDescription")
     disable.addAll(arrayOf("VectorPath", "NestedWeights", "SmallSp"))
   }
 }
@@ -153,6 +154,7 @@ dependencies {
   implementation(projects.event.eventbusEvents)
   implementation(projects.java.javacServices)
   implementation(projects.java.lsp)
+  implementation(projects.kotlin.lsp)
   implementation(projects.logging.idestats)
   implementation(projects.logging.logsender)
   implementation(projects.termux.application)

@@ -28,7 +28,9 @@ import androidx.core.view.isVisible
 import androidx.transition.TransitionManager
 import androidx.transition.doOnEnd
 import com.google.android.material.transition.MaterialSharedAxis
+import com.itsaky.androidide.R
 import com.itsaky.androidide.activities.editor.EditorActivityKt
+import com.itsaky.androidide.app.BaseApplication
 import com.itsaky.androidide.app.EdgeToEdgeIDEActivity
 import com.itsaky.androidide.databinding.ActivityMainBinding
 import com.itsaky.androidide.preferences.internal.GeneralPreferences
@@ -36,11 +38,13 @@ import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.templates.ITemplateProvider
 import com.itsaky.androidide.utils.DialogUtils
+import com.itsaky.androidide.utils.RecentProjectsManager
 import com.itsaky.androidide.utils.flashInfo
 import com.itsaky.androidide.viewmodel.MainViewModel
 import com.itsaky.androidide.viewmodel.MainViewModel.Companion.SCREEN_MAIN
 import com.itsaky.androidide.viewmodel.MainViewModel.Companion.SCREEN_TEMPLATE_DETAILS
 import com.itsaky.androidide.viewmodel.MainViewModel.Companion.SCREEN_TEMPLATE_LIST
+import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY
 import java.io.File
 
 class MainActivity : EdgeToEdgeIDEActivity() {
@@ -75,6 +79,7 @@ class MainActivity : EdgeToEdgeIDEActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    setupToolbarMenu()
     openLastProject()
 
     viewModel.currentScreen.observe(this) { screen ->
@@ -144,6 +149,58 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     for (fragment in arrayOf(binding.main, binding.templateList, binding.templateDetails)) {
       fragment.isVisible = fragment == currentFragment
     }
+
+    updateToolbarMenuVisibility(screen == SCREEN_MAIN)
+  }
+
+  private fun setupToolbarMenu() {
+    binding.toolbar.inflateMenu(R.menu.menu_main)
+    binding.toolbar.setOnMenuItemClickListener { item ->
+      when (item.itemId) {
+        R.id.action_terminal -> {
+          openTerminal(failsafe = false)
+          true
+        }
+        R.id.action_preferences -> {
+          startActivity(Intent(this, PreferencesActivity::class.java))
+          true
+        }
+        R.id.action_docs -> {
+          BaseApplication.getBaseInstance().openDocs()
+          true
+        }
+        R.id.action_donate -> {
+          BaseApplication.getBaseInstance().openDonationsPage()
+          true
+        }
+        else -> false
+      }
+    }
+
+    val terminalActionView = binding.toolbar.menu.findItem(R.id.action_terminal)?.actionView
+    terminalActionView?.apply {
+      setOnClickListener { openTerminal(failsafe = false) }
+      setOnLongClickListener {
+        openTerminal(failsafe = true)
+        true
+      }
+    }
+  }
+
+  private fun updateToolbarMenuVisibility(isMainScreen: Boolean) {
+    val menu = binding.toolbar.menu
+    for (index in 0 until menu.size()) {
+      menu.getItem(index).isVisible = isMainScreen
+    }
+  }
+
+  private fun openTerminal(failsafe: Boolean) {
+    val intent = Intent(this, TerminalActivity::class.java).apply {
+      if (failsafe) {
+        putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, true)
+      }
+    }
+    startActivity(intent)
   }
 
   override fun bindLayout(): View {
@@ -196,6 +253,7 @@ class MainActivity : EdgeToEdgeIDEActivity() {
   }
 
   internal fun openProject(root: File) {
+    RecentProjectsManager.instance.recordProject(root)
     IProjectManager.getInstance().openProject(root)
     startActivity(Intent(this, EditorActivityKt::class.java))
   }

@@ -37,7 +37,7 @@ class FindInFileAccessibilityTest {
       com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar
     )
     val binding = LayoutFindInFileBinding.inflate(LayoutInflater.from(context))
-    val expected = context.getString(R.string.desc_search_more_options)
+    val expected = context.getString(R.string.title_more_options)
 
     assertThat(expected).isNotEmpty()
     assertThat(binding.moreOptions.contentDescription?.toString()).isEqualTo(expected)
