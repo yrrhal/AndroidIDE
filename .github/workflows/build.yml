@@ -43,6 +43,15 @@ jobs:
               - '!fastlane/**'
               - '!.github/workflows/crowdin_contributors.yml'
 
+  check_links:
+    name: Check link hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check for forbidden upstream links
+        run: ./scripts/check_links.sh
+
   check_formatting:
     name: Check formatting
     needs: [ changes ]
@@ -219,13 +228,14 @@ jobs:
   ci_gate:
     name: Build and test gate
     runs-on: ubuntu-latest
-    needs: [ changes, check_formatting, build_apk, run_unit_tests, run_tooling_api_tests, run_connected_checks ]
+    needs: [ changes, check_links, check_formatting, build_apk, run_unit_tests, run_tooling_api_tests, run_connected_checks ]
     if: always()
     steps:
       - name: Check CI job results
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUN_CI: ${{ needs.changes.outputs.run_ci }}
+          CHECK_LINKS_RESULT: ${{ needs.check_links.result }}
           CHECK_FORMATTING_RESULT: ${{ needs.check_formatting.result }}
           BUILD_APK_RESULT: ${{ needs.build_apk.result }}
           UNIT_TESTS_RESULT: ${{ needs.run_unit_tests.result }}
@@ -234,6 +244,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "changes=${CHANGES_RESULT} (run_ci=${RUN_CI})"
+          echo "check_links=${CHECK_LINKS_RESULT}"
           echo "check_formatting=${CHECK_FORMATTING_RESULT}"
           echo "build_apk=${BUILD_APK_RESULT}"
           echo "run_unit_tests=${UNIT_TESTS_RESULT}"
@@ -246,6 +257,7 @@ jobs:
           fi
 
           for job_result in \
+            "check_links:${CHECK_LINKS_RESULT}" \
             "check_formatting:${CHECK_FORMATTING_RESULT}" \
             "build_apk:${BUILD_APK_RESULT}" \
             "run_unit_tests:${UNIT_TESTS_RESULT}" \

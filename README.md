@@ -9,39 +9,39 @@
 
 <p align="center">
 <!-- Latest release -->
-<img src="https://img.shields.io/github/v/release/AndroidIDEOfficial/AndroidIDE?include_prereleases&amp;label=latest%20release" alt="Latest release">
+<img src="https://img.shields.io/github/v/release/yrrhal/AndroidIDE?include_prereleases&amp;label=latest%20release" alt="Latest release">
 <!-- Build and test -->
-<img src="https://github.com/AndroidIDEOfficial/AndroidIDE/actions/workflows/build.yml/badge.svg" alt="Builds and tests">
+<img src="https://github.com/yrrhal/AndroidIDE/actions/workflows/build.yml/badge.svg" alt="Builds and tests">
 <!-- CodeFactor -->
-<img src="https://www.codefactor.io/repository/github/androidideofficial/androidide/badge/main" alt="CodeFactor">
+<img src="https://www.codefactor.io/repository/github/yrrhal/androidide/badge/dev" alt="CodeFactor">
 <!-- Crowdin -->
 <a href="https://crowdin.com/project/androidide"><img src="https://badges.crowdin.net/androidide/localized.svg" alt="Crowdin"></a>
 <!-- License -->
 <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License"></p>
 
 <p align="center">
-  <a href="https://docs.androidide.com/">Explore the docs »</a> &nbsp; &nbsp;
+  <a href="https://github.com/yrrhal/AndroidIDE/blob/dev/README.md#installation">Explore the docs »</a> &nbsp; &nbsp;
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndroidIDEOfficial/AndroidIDE/issues/new?labels=bug&template=BUG.yml&title=%5BBug%5D%3A+">Report a bug</a> &nbsp; &#8226; &nbsp;
-  <a href="https://github.com/AndroidIDEOfficial/AndroidIDE/issues/new?labels=feature&template=FEATURE.yml&title=%5BFeature%5D%3A+">Request a feature</a> &nbsp; &#8226; &nbsp;
+  <a href="https://github.com/yrrhal/AndroidIDE/issues/new?labels=bug&template=BUG.yml&title=%5BBug%5D%3A+">Report a bug</a> &nbsp; &#8226; &nbsp;
+  <a href="https://github.com/yrrhal/AndroidIDE/issues/new?labels=feature&template=FEATURE.yml&title=%5BFeature%5D%3A+">Request a feature</a> &nbsp; &#8226; &nbsp;
   <a href="https://t.me/androidide_discussions">Join us on Telegram</a>
 </p>
-
-> [!WARNING]
-> 
-> THIS PROJECT IS NOT MAINTAINED ANYMORE.
 
 ## Features
 
 - [x] Gradle support.
-- [x] `JDK 11` and `JDK 17` available for use.
+- [x] `JDK 17` and `JDK 21` available for use.
 - [x] Terminal with necessary packages.
 - [x] Custom environment variables (for Build & Terminal).
 - [x] SDK Manager (Available via terminal).
 - [x] API information for classes and their members (since, removed, deprecated).
-- [x] Log reader (shows your app's logs in real-time)
+- [x] Log reader (shows your app's logs in real-time).
+- [x] Debugger (JDWP debugging with breakpoints, stepping, and variable inspection).
+- [x] Wireless ADB (pair and connect to Android devices over Wi-Fi).
+- [x] Recent Projects (quick access to recently opened projects).
+- [x] Quick Open (fast workspace file navigation).
 - [x] Language servers
     - [x] Java
     - [x] XML
@@ -55,7 +55,7 @@
     - [x] Android Widgets
 - [ ] String Translator
 - [ ] Asset Studio (Drawable & Icon Maker)
-- [x] Git
+- [x] Git (terminal support and Git Clone UI).
 
 ## Installation
 
@@ -63,19 +63,17 @@
     alt="Get it on F-Droid"
     height="80">](https://f-droid.org/packages/com.itsaky.androidide)
 [<img src="https://github.com/Kunzisoft/Github-badge/raw/main/get-it-on-github.svg"
-    alt="Get it on F-Droid"
-    height="80">](https://github.com/AndroidIDEOfficial/AndroidIDE/releases)
+    alt="Get it on GitHub"
+    height="80">](https://github.com/yrrhal/AndroidIDE/releases)
 
 > _Please install AndroidIDE from trusted sources only i.e._
-> - [_The AndroidIDE website_](https://androidide.com)
-> - [_GitHub Releases_](https://github.com/AndroidIDEOfficial/AndroidIDE/releases)
-> - [_GitHub Actions_](https://github.com/AndroidIDEOfficial/AndroidIDE/actions?query=branch%3Adev+event%3Apush)
+> - [_GitHub Releases_](https://github.com/yrrhal/AndroidIDE/releases)
+> - [_GitHub Actions_](https://github.com/yrrhal/AndroidIDE/actions?query=branch%3Adev+event%3Apush)
 > - [_F-Droid_](https://f-droid.org/packages/com.itsaky.androidide/)
 
-- Download the AndroidIDE APK from the mentioned trusted sources.
-- Follow the
-  instructions [here](https://docs.androidide.com/tutorials/get-started.html) to
-  install the build tools.
+- Download the AndroidIDE APK from one of the trusted sources above.
+- Launch AndroidIDE and follow the onboarding setup wizard to install the Android SDK, JDK, and
+  required build tools.
 
 ## Limitations
 
@@ -86,12 +84,12 @@
   Android.
 - No official NDK support because we haven't built the NDK for Android.
 
-The app is still being developed actively. It's in beta stage and may not be stable. if you have any
+The app is still being developed actively. It's in beta stage and may not be stable. If you have any
 issues using the app, please let us know.
 
 ## Contributing
 
-See the [contributing guide](./CONTRIBUTING.md).
+See the [contributing guide](./CONTRIBUTING.md) and [repository guidelines](./AGENTS.md).
 
 For translations, visit the [Crowdin project page](https://crowdin.com/project/androidide).
 
@@ -116,7 +114,7 @@ Thanks to all the developers who have contributed to this project.
 
 ## Contact Us
 
-- [Website](https://m.androidide.com)
+- [GitHub](https://github.com/yrrhal/AndroidIDE)
 - [Telegram](https://t.me/androidide_discussions)
 
 ## License
