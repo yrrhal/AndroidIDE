@@ -44,16 +44,19 @@ import com.itsaky.androidide.xml.versions.ApiVersionsRegistry
 import com.itsaky.androidide.xml.widgets.WidgetTable
 import com.itsaky.androidide.xml.widgets.WidgetTableRegistry
 import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A [GradleProject] model implementation for Android modules which is exposed to other modules and
@@ -130,6 +133,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   companion object {
 
     private val log = LoggerFactory.getLogger(AndroidModule::class.java)
+    internal const val DEFAULT_DEPENDENCY_LOAD_CONCURRENCY = 4
   }
 
   init {
@@ -263,25 +267,15 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   suspend fun readResources() {
     // Read resources in parallel
     withStopWatch("Read resources for module : $path") {
-      val resourceReaderScope = CoroutineScope(
-        Dispatchers.IO + CoroutineName("ResourceReader($path)")
-      )
-
-      val resourceFlow = flow {
-        emit(getFrameworkResourceTable())
-        emit(getResourceTable())
-        emit(getDependencyResourceTables())
-        emit(getApiVersions())
-        emit(getWidgetTable())
-      }
-
-      val jobs = resourceFlow.map { result ->
-        resourceReaderScope.async {
-          result
+      withContext(Dispatchers.IO + CoroutineName("ResourceReader($path)")) {
+        coroutineScope {
+          launch { getFrameworkResourceTable() }
+          launch { getResourceTable() }
+          launch { preloadDependencyResourceTables() }
+          launch { getApiVersions() }
+          launch { getWidgetTable() }
         }
       }
-
-      jobs.toList().awaitAll()
     }
   }
 
@@ -290,7 +284,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    *
    * @return The [ApiVersions] for this module.
    */
-  fun getApiVersions(): ApiVersions? {
+  open fun getApiVersions(): ApiVersions? {
     val platformDir = getPlatformDir()
     if (platformDir != null) {
       return ApiVersionsRegistry.getInstance().forPlatformDir(platformDir)
@@ -304,7 +298,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    *
    * @return The [WidgetTable] for this module.
    */
-  fun getWidgetTable(): WidgetTable? {
+  open fun getWidgetTable(): WidgetTable? {
     val platformDir = getPlatformDir()
     if (platformDir != null) {
       return WidgetTableRegistry.getInstance().forPlatformDir(platformDir)
@@ -314,7 +308,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   }
 
   /** Get the resource table for this module i.e. without resource tables for dependent modules. */
-  fun getResourceTable(): IResourceTable? {
+  open fun getResourceTable(): IResourceTable? {
     val namespace = this.namespace ?: return null
 
     val resDirs = mainSourceSet?.sourceProvider?.resDirectories ?: return null
@@ -340,7 +334,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    *
    * @return The [ApiVersions] for this module.
    */
-  fun getFrameworkResourceTable(): IResourceTable? {
+  open fun getFrameworkResourceTable(): IResourceTable? {
     val platformDir = getPlatformDir()
     if (platformDir != null) {
       return ResourceTableRegistry.getInstance().forPlatformDir(platformDir)
@@ -362,22 +356,82 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     return set
   }
 
+  /**
+   * Preloads resource tables for external AAR dependencies concurrently on [Dispatchers.IO] with
+   * bounded parallelism so subsequent synchronous calls to [getDependencyResourceTables] hit the
+   * shared [ResourceTableRegistry] cache.
+   */
+  internal open suspend fun preloadDependencyResourceTables(
+    maxConcurrency: Int = DEFAULT_DEPENDENCY_LOAD_CONCURRENCY
+  ): Set<IResourceTable> = coroutineScope {
+    require(maxConcurrency > 0) { "maxConcurrency must be positive, was $maxConcurrency" }
+
+    val candidates = libraryMap.values.filter { library ->
+      library.type == ANDROID_LIBRARY && library.androidLibraryData != null
+    }
+    if (candidates.isEmpty()) {
+      log.info("Created 0 resource tables for 0 dependencies of module '{}'", path)
+      return@coroutineScope emptySet()
+    }
+
+    val semaphore = Semaphore(permits = maxConcurrency)
+    val registry = ResourceTableRegistry.getInstance()
+    val validDeps = AtomicInteger(0)
+
+    val tables = candidates.map { library ->
+      async(Dispatchers.IO) {
+        semaphore.withPermit {
+          ensureActive()
+          val table = loadDependencyResourceTable(library, registry)
+          if (table != null) {
+            validDeps.incrementAndGet()
+          }
+          table
+        }
+      }
+    }.awaitAll().filterNotNull().toSet()
+
+    log.info(
+      "Created {} resource tables for {} dependencies of module '{}'",
+      tables.size,
+      validDeps.get(),
+      path
+    )
+    tables
+  }
+
+  internal open fun loadDependencyResourceTable(
+    library: DefaultLibrary,
+    registry: ResourceTableRegistry
+  ): IResourceTable? {
+    val resFolder = library.androidLibraryData!!.resFolder
+    if (!resFolder.exists()) {
+      return null
+    }
+    val packageName = library.findPackageName()
+    if (packageName == UNKNOWN_PACKAGE) {
+      return null
+    }
+    return registry.forPackage(
+      packageName,
+      isLoggingEnabled = false,
+      resFolder,
+    )
+  }
+
   /** Get the resource tables for external dependencies (not local module project dependencies). */
-  fun getDependencyResourceTables(): Set<IResourceTable> {
+  open fun getDependencyResourceTables(): Set<IResourceTable> {
     return mutableSetOf<IResourceTable>().also {
       var deps: Int
+      val registry = ResourceTableRegistry.getInstance()
       it.addAll(libraryMap.values.filter { library ->
         library.type == ANDROID_LIBRARY && library.androidLibraryData!!.resFolder.exists() && library.findPackageName() != UNKNOWN_PACKAGE
       }.also { libs -> deps = libs.size }.mapNotNull { library ->
-        ResourceTableRegistry.getInstance().let { registry ->
-          registry.isLoggingEnabled = false
-          registry.forPackage(
-            library.packageName,
-            library.androidLibraryData!!.resFolder,
-          ).also {
-            registry.isLoggingEnabled = true
-          }
-        }
+        registry.forPackage(
+          library.packageName,
+          isLoggingEnabled = false,
+          library.androidLibraryData!!.resFolder,
+        )
       })
 
       log.info("Created {} resource tables for {} dependencies of module '{}'", it.size, deps, path)

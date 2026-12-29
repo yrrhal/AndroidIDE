@@ -30,24 +30,29 @@ import java.io.File
  * occurs while extracting the package name, [UNKNOWN_PACKAGE] is returned.
  */
 fun DefaultLibrary.findPackageName(): String {
-  if (!lookupPackage) {
-    return this.packageName
-  }
+  synchronized(this) {
+    if (!lookupPackage) {
+      return this.packageName
+    }
 
-  if (type != ANDROID_LIBRARY) {
+    if (type != ANDROID_LIBRARY) {
+      this.packageName = UNKNOWN_PACKAGE
+      this.lookupPackage = false
+      return UNKNOWN_PACKAGE
+    }
+
+    val manifestFile = androidLibraryData!!.manifest
+    if (!manifestFile.exists()) {
+      this.packageName = UNKNOWN_PACKAGE
+      this.lookupPackage = false
+      return UNKNOWN_PACKAGE
+    }
+
+    val extracted = extractPackageName(manifestFile) ?: UNKNOWN_PACKAGE
+    this.packageName = extracted
     this.lookupPackage = false
-    return UNKNOWN_PACKAGE
+    return extracted
   }
-
-  val manifestFile = androidLibraryData!!.manifest
-  if (!manifestFile.exists()) {
-    this.lookupPackage = false
-    return UNKNOWN_PACKAGE
-  }
-
-  this.lookupPackage = false
-  this.packageName = extractPackageName(manifestFile) ?: UNKNOWN_PACKAGE
-  return this.packageName
 }
 
 /** Extracts package name from the given `AndroidManifest.xml` file. */

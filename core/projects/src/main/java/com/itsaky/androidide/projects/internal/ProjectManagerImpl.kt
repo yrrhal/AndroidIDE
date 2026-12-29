@@ -44,13 +44,9 @@ import com.itsaky.androidide.tooling.api.models.BuildVariantInfo
 import com.itsaky.androidide.utils.DocumentUtils
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.withStopWatch
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
@@ -115,24 +111,18 @@ class ProjectManagerImpl : IProjectManager, EventReceiver {
     )
 
     withStopWatch("Setup project") {
-      val indexerScope = CoroutineScope(Dispatchers.Default)
-      val modulesFlow = flow {
-        rootProject.getSubProjects().filterIsInstance<ModuleProject>().forEach {
-          emit(it)
+      setupModules(rootProject.getSubProjects().filterIsInstance<ModuleProject>())
+    }
+  }
+
+  internal suspend fun setupModules(modules: Iterable<ModuleProject>) = coroutineScope {
+    for (module in modules) {
+      launch(Dispatchers.Default) {
+        module.indexSourcesAndClasspaths()
+        if (module is AndroidModule) {
+          module.readResources()
         }
       }
-
-      val jobs = modulesFlow.map { module ->
-        indexerScope.async {
-          module.indexSourcesAndClasspaths()
-          if (module is AndroidModule) {
-            module.readResources()
-          }
-        }
-      }
-
-      // wait for the indexing to finish
-      jobs.toList().awaitAll()
     }
   }
 

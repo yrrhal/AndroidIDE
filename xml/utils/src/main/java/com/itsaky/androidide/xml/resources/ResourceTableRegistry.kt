@@ -65,6 +65,20 @@ interface ResourceTableRegistry : XmlRegistry<IResourceTable> {
   fun forPackage(name: String, vararg resDirs: File): IResourceTable?
 
   /**
+   * Find the resource table by package name with an explicit per-call logging setting. Should not
+   * be used for platform resource tables.
+   *
+   * @param name The package name for the resource table.
+   * @param isLoggingEnabled Whether logging should be enabled for this load.
+   * @param resDirs The resource directories to parse if the table is not yet cached.
+   */
+  fun forPackage(
+    name: String,
+    isLoggingEnabled: Boolean,
+    vararg resDirs: File
+  ): IResourceTable? = forPackage(name, *resDirs)
+
+  /**
    * Remove the resource table entry for the given package name.
    *
    * @param packageName The package name to remove the resource table entry for.

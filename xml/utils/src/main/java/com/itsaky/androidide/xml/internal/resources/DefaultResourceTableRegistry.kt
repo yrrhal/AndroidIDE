@@ -75,28 +75,50 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   private val singleLineValueEntries =
     ConcurrentHashMap<String, ConcurrentHashMap<SingleLineValueEntryType, List<String>>>()
 
+  private val tableLocks = ConcurrentHashMap<String, Any>()
+  private val platformTableLocks = ConcurrentHashMap<String, Any>()
+  private val manifestAttrLocks = ConcurrentHashMap<String, Any>()
+
   companion object {
 
     private val log = LoggerFactory.getLogger(DefaultResourceTableRegistry::class.java)
   }
 
+  @Volatile
   override var isLoggingEnabled: Boolean = true
 
   override fun forPackage(name: String, vararg resDirs: File): ResourceTable? {
+    return forPackage(name, isLoggingEnabled, *resDirs)
+  }
 
+  override fun forPackage(
+    name: String,
+    isLoggingEnabled: Boolean,
+    vararg resDirs: File
+  ): ResourceTable? {
     if (name == PCK_ANDROID) {
-      return platformResourceTable(resDirs.iterator().next())
+      val dir = resDirs.firstOrNull() ?: return null
+      return platformResourceTable(dir, isLoggingEnabled)
     }
 
-    return tables[name]
-      ?: createTable(*resDirs)?.also {
-        tables[name] = it
-        it.packages.firstOrNull()?.name = name
+    tables[name]?.let { return it }
+    if (resDirs.isEmpty()) {
+      return null
+    }
 
-        resDirs.forEach { resDir ->
-          addFileReferences(it, name, resDir)
+    val lock = tableLocks.computeIfAbsent(name) { Any() }
+    return synchronized(lock) {
+      tables[name]
+        ?: createTable(isLoggingEnabled, *resDirs)?.also { table ->
+          table.packages.firstOrNull()?.name = name
+
+          resDirs.forEach { resDir ->
+            addFileReferences(table, name, resDir, isLoggingEnabled)
+          }
+
+          tables[name] = table
         }
-      }
+    }
   }
 
   override fun forPlatformDir(platform: File): IResourceTable? {
@@ -110,11 +132,17 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   }
 
   override fun getManifestAttrTable(platform: File): ResourceTable? {
-    return manifestAttrs[platform.path]
-      ?: createManifestAttrTable(platform)?.also {
-        manifestAttrs[platform.path] = it
-        it.packages.firstOrNull()?.name = PCK_ANDROID
-      }
+    val key = platform.path
+    manifestAttrs[key]?.let { return it }
+
+    val lock = manifestAttrLocks.computeIfAbsent(key) { Any() }
+    return synchronized(lock) {
+      manifestAttrs[key]
+        ?: createManifestAttrTable(platform, isLoggingEnabled)?.also { table ->
+          table.packages.firstOrNull()?.name = PCK_ANDROID
+          manifestAttrs[key] = table
+        }
+    }
   }
 
   override fun getActivityActions(platform: File): List<String> {
@@ -138,7 +166,14 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   }
 
   override fun removeTable(packageName: String) {
-    tables.remove(packageName)
+    val lock = tableLocks[packageName]
+    if (lock != null) {
+      synchronized(lock) {
+        tables.remove(packageName)
+      }
+    } else {
+      tables.remove(packageName)
+    }
   }
 
   override fun clear() {
@@ -146,42 +181,26 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
   }
 
   private fun getSingleLineEntry(platform: File, type: SingleLineValueEntryType): List<String> {
-    var entries = singleLineValueEntries[platform.path]
-    if (entries == null) {
-      entries = readSingleLineEntry(platform, type)
-      singleLineValueEntries[platform.path] = entries
+    val entries = singleLineValueEntries.computeIfAbsent(platform.path) { ConcurrentHashMap() }
+    entries[type]?.let { return it }
+    return entries.computeIfAbsent(type) {
+      readSingleLineEntries(platform, type)
     }
-
-    return entries[type]
-      ?: run {
-        readSingleLineEntriesTo(platform, type, entries)
-        entries[type] ?: emptyList()
-      }
   }
 
-  private fun readSingleLineEntry(
+  private fun readSingleLineEntries(
     platform: File,
     type: SingleLineValueEntryType
-  ): ConcurrentHashMap<SingleLineValueEntryType, List<String>> {
-    val map = ConcurrentHashMap<SingleLineValueEntryType, List<String>>()
-    readSingleLineEntriesTo(platform, type, map)
-    return map
-  }
-
-  private fun readSingleLineEntriesTo(
-    platform: File,
-    type: SingleLineValueEntryType,
-    map: ConcurrentHashMap<SingleLineValueEntryType, List<String>>
-  ) {
+  ): List<String> {
     val file = File(platform, "${SdkConstants.FD_DATA}/${type.filename}")
     if (!file.exists() || !file.canRead()) {
-      return
+      return emptyList()
     }
 
-    map[type] = file.readLines()
+    return file.readLines()
   }
 
-  private fun createManifestAttrTable(platform: File): ResourceTable? {
+  private fun createManifestAttrTable(platform: File, loggingEnabled: Boolean): ResourceTable? {
     val attrs = File(platform, OS_PLATFORM_ATTRS_MANIFEST_XML)
     if (!attrs.exists()) {
       return null
@@ -190,27 +209,34 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     val logger = BlameLogger(IDELogger)
     val table = ResourceTable(logger = logger)
     val options = getDefaultOptions()
-    extractTable(attrs, table, options, logger)
+    extractTable(attrs, table, options, logger, loggingEnabled)
 
     return table
   }
 
-  private fun platformResourceTable(dir: File): ResourceTable? {
-    return platformTables[dir.path]
-      ?: createTable(dir)?.also { table ->
-        platformTables[dir.path] = table
-        table.packages.firstOrNull()?.name = PCK_ANDROID
+  private fun platformResourceTable(dir: File, loggingEnabled: Boolean): ResourceTable? {
+    val key = dir.path
+    platformTables[key]?.let { return it }
 
-        addFileReferences(table, PCK_ANDROID, dir)
-      }
+    val lock = platformTableLocks.computeIfAbsent(key) { Any() }
+    return synchronized(lock) {
+      platformTables[key]
+        ?: createTable(loggingEnabled, dir)?.also { table ->
+          table.packages.firstOrNull()?.name = PCK_ANDROID
+
+          addFileReferences(table, PCK_ANDROID, dir, loggingEnabled)
+
+          platformTables[key] = table
+        }
+    }
   }
 
-  private fun createTable(vararg resDirs: File): ResourceTable? {
+  private fun createTable(loggingEnabled: Boolean, vararg resDirs: File): ResourceTable? {
     if (resDirs.isEmpty()) {
       return null
     }
 
-    if (isLoggingEnabled) {
+    if (loggingEnabled) {
       log.info("Creating resource table for {} resource directories", resDirs.size)
     }
 
@@ -223,13 +249,18 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       if (!values.exists() || !values.isDirectory) {
         continue
       }
-      updateFromDirectory(values, table, options, logger)
+      updateFromDirectory(values, table, options, logger, loggingEnabled)
     }
 
     return table
   }
 
-  private fun addFileReferences(table: ResourceTable, pck: String, resDir: File) {
+  private fun addFileReferences(
+    table: ResourceTable,
+    pck: String,
+    resDir: File,
+    loggingEnabled: Boolean
+  ) {
     resDir.listFiles()?.forEach { dir ->
       if (dir.name.startsWith(SdkConstants.FD_RES_VALUES)) {
         return@forEach
@@ -244,7 +275,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
         val type = try {
           AaptResourceType.valueOf(typeName.uppercase())
         } catch (error: Exception) {
-          if (isLoggingEnabled) {
+          if (loggingEnabled) {
             log.warn("Unknown resource type: {} :: {}", typeName.uppercase(), error.message)
           }
           AaptResourceType.UNKNOWN
@@ -269,14 +300,15 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     directory: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger = BlameLogger(IDELogger)
+    logger: BlameLogger = BlameLogger(IDELogger),
+    loggingEnabled: Boolean = isLoggingEnabled
   ) {
     directory.listFiles()?.forEach {
       if (it.isDirectory || it.extension != "xml") {
         return@forEach
       }
 
-      updateFromFile(it, table, options, logger)
+      updateFromFile(it, table, options, logger, loggingEnabled)
     }
   }
 
@@ -284,7 +316,8 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     it: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger
+    logger: BlameLogger,
+    loggingEnabled: Boolean
   ) {
 
     if (it.path.endsWith(OS_PLATFORM_ATTRS_MANIFEST_XML)) {
@@ -292,7 +325,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       return
     }
 
-    extractTable(it, table, options, logger)
+    extractTable(it, table, options, logger, loggingEnabled)
     return
   }
 
@@ -300,7 +333,8 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
     file: File,
     table: ResourceTable,
     options: TableExtractorOptions,
-    logger: BlameLogger
+    logger: BlameLogger,
+    loggingEnabled: Boolean
   ) {
     val pathData = extractPathData(file)
     if (pathData.extension != "xml") {
@@ -321,7 +355,7 @@ class DefaultResourceTableRegistry : ResourceTableRegistry {
       try {
         extractor.extract(stream)
       } catch (err: Exception) {
-        if (isLoggingEnabled) {
+        if (loggingEnabled) {
           log.warn("Failed to compile {}", pathData.file)
         }
       }
