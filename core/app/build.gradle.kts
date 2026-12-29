@@ -62,7 +62,8 @@ android {
 
   lint {
     abortOnError = false
-    disable.addAll(arrayOf("VectorPath", "NestedWeights", "ContentDescription", "SmallSp"))
+    enable.add("ContentDescription")
+    disable.addAll(arrayOf("VectorPath", "NestedWeights", "SmallSp"))
   }
 }
 

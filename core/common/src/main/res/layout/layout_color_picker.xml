@@ -42,9 +42,7 @@
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/color_preview"
-    app:thumbColor="@android:color/white"
-    app:tickVisible="false"
-    app:trackColorActive="@android:color/white" />
+    app:tickVisible="false" />
 
   <com.google.android.material.slider.Slider
     android:id="@+id/red_slider"
@@ -107,10 +105,8 @@
     android:layout_marginTop="8dp"
     android:layout_marginEnd="16dp"
     android:text="@string/msg_color_picker_pick"
-    android:textColor="@android:color/white"
     app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/blue_slider"
-    app:rippleColor="?attr/colorAccent" />
+    app:layout_constraintTop_toBottomOf="@id/blue_slider" />
 
   <com.google.android.material.textfield.TextInputLayout
     android:id="@+id/hex_field"
