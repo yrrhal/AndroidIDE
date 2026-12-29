@@ -22,37 +22,44 @@ import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.R
 
 class BuildOutputFragment : NonEditableEditorFragment() {
-  private val unsavedLines: MutableList<String?> = ArrayList()
+  private val unsavedLines: MutableList<String> = ArrayList()
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
     emptyStateViewModel.emptyMessage.value = getString(R.string.msg_emptyview_buildoutput)
     if (unsavedLines.isNotEmpty()) {
-      for (line in unsavedLines) {
-        editor?.append("${line!!.trim()}\n")
+      val editor = editor
+      if (editor != null) {
+        for (line in unsavedLines) {
+          editor.append("${line.trim()}\n")
+        }
+        unsavedLines.clear()
+        emptyStateViewModel.isEmpty.value = false
       }
-      unsavedLines.clear()
     }
   }
-  
+
   override fun onDestroyView() {
     editor?.release()
     super.onDestroyView()
   }
-  
+
   fun appendOutput(output: String?) {
-    if (editor == null) {
-      unsavedLines.add(output)
+    if (output == null) {
       return
     }
     ThreadUtils.runOnUiThread {
-      val message = if (output == null || output.endsWith("\n")) {
+      val editor = editor
+      if (editor == null) {
+        unsavedLines.add(output)
+        return@runOnUiThread
+      }
+      val message = if (output.endsWith("\n")) {
         output
       } else {
-        "${output}\n"
+        "$output\n"
       }
-      editor!!.append(message).also {
-        emptyStateViewModel.isEmpty.value = false
-      }
+      editor.append(message)
+      emptyStateViewModel.isEmpty.value = false
     }
   }
 }

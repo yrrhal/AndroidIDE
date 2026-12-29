@@ -38,6 +38,7 @@ import android.text.style.ClickableSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import com.github.appintro.SlidePolicy
@@ -306,8 +307,12 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
       }
     }
 
-    requireContext().registerReceiver(backgroundDataRestrictionReceiver!!,
-      IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED))
+    ContextCompat.registerReceiver(
+      requireContext(),
+      backgroundDataRestrictionReceiver!!,
+      IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
   }
 
   private fun removeNetworkMonitors() {

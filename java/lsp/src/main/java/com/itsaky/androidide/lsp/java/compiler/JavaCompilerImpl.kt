@@ -61,7 +61,7 @@ class JavaCompilerImpl(context: Context?) : ReusableJavaCompiler(context) {
     val pruned = withStopWatch("${if(file is SourceFileObject) "[${file.path.name}] " else ""}Prune method bodies") { watch ->
       val contentBuilder = StringBuilder(content)
 
-      return@withStopWatch TSJavaParser.parse(file).use { parseResult ->
+      return@withStopWatch TSJavaParser.withParseResult(file, content) { parseResult ->
 
         prune(
           contentBuilder,
@@ -71,7 +71,7 @@ class JavaCompilerImpl(context: Context?) : ReusableJavaCompiler(context) {
 
         watch.log()
 
-        return@use contentBuilder
+        contentBuilder
       }
     }
 

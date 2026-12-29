@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.Collections
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -127,6 +128,10 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   val isApplication: Boolean
     get() = this.projectType == ProjectType.APPLICATION
 
+  @Volatile
+  private var cachedDependencyResourceTables: Set<IResourceTable>? = null
+  private val dependencyResourceTablesLock = Any()
+
   companion object {
 
     private val log = LoggerFactory.getLogger(AndroidModule::class.java)
@@ -148,7 +153,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     return this.variants.firstOrNull { it.name == name }
   }
 
-  private fun getOwnResourceDirectories(): Set<File> {
+  internal fun getOwnResourceDirectories(): Set<File> {
     val dirs = linkedSetOf<File>()
     mainSourceSet?.sourceProvider?.resDirectories?.let(dirs::addAll)
     (getSelectedVariant() ?: configuredVariant)?.mainArtifact?.generatedResourceFolders?.let(
@@ -170,7 +175,12 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     val dependencies = getCompileModuleProjects().filterIsInstance<AndroidModule>()
 
     for (dependency in dependencies) {
-      dirs.addAll(dependency.getResourceDirectories())
+      val depOwnDirs = dependency.getOwnResourceDirectories()
+      if (dependency.mainSourceSet == null && depOwnDirs.isEmpty()) {
+        log.error("No main source set found in application module: {}", dependency.name)
+        continue
+      }
+      dirs.addAll(depOwnDirs)
     }
 
     return dirs
@@ -214,52 +224,107 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   override fun getCompileClasspaths(): Set<File> {
     val project = IProjectManager.getInstance().getWorkspace() ?: return emptySet()
     val result = mutableSetOf<File>()
-    result.addAll(getModuleClasspaths())
-
-    collectLibraries(project, this.libraries, result)
+    collectCompileClasspaths(project, mutableSetOf(), mutableSetOf(), result)
     return result
   }
 
-  private fun collectLibraries(root: IWorkspace, libraries: Set<String>, result: MutableSet<File>) {
-    for (library in libraries) {
-      val lib = this.libraryMap[library] ?: continue
-      if (lib.type == PROJECT) {
-        val module = root.findProject(lib.projectInfo!!.projectPath) ?: continue
-        if (module !is ModuleProject) {
-          continue
-        }
+  override fun collectCompileClasspaths(
+    workspace: IWorkspace?,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    if (workspace == null || !visitedModules.add(this.path)) {
+      return
+    }
 
-        result.addAll(module.getCompileClasspaths())
+    result.addAll(getModuleClasspaths())
+    collectLibraries(workspace, this.libraries, visitedModules, visitedLibraries, result)
+  }
+
+  private fun collectLibraries(
+    root: IWorkspace,
+    libraries: Set<String>,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableSet<File>
+  ) {
+    for (library in libraries) {
+      if (library in visitedLibraries) {
+        continue
+      }
+
+      val lib = this.libraryMap[library] ?: continue
+      visitedLibraries.add(library)
+
+      if (lib.type == PROJECT) {
+        val projectPath = lib.projectInfo?.projectPath
+        val module = projectPath?.let { root.findProject(it) }
+        if (module is ModuleProject) {
+          module.collectCompileClasspaths(root, visitedModules, visitedLibraries, result)
+        }
       } else if (lib.type == ANDROID_LIBRARY) {
         result.addAll(lib.androidLibraryData!!.compileJarFiles)
       } else if (lib.type == JAVA_LIBRARY) {
         result.add(lib.artifact!!)
       }
 
-      collectLibraries(root, lib.dependencies, result)
+      if (lib.dependencies.isNotEmpty()) {
+        collectLibraries(root, lib.dependencies, visitedModules, visitedLibraries, result)
+      }
     }
   }
 
   override fun getCompileModuleProjects(): List<ModuleProject> {
     val root = IProjectManager.getInstance().getWorkspace() ?: return emptyList()
     val result = mutableListOf<ModuleProject>()
-
-    for (library in this.libraries) {
-      val lib = this.libraryMap[library] ?: continue
-      if (lib.type != PROJECT) {
-        continue
-      }
-
-      val module = root.findProject(lib.projectInfo!!.projectPath) ?: continue
-      if (module !is ModuleProject) {
-        continue
-      }
-
-      result.add(module)
-      result.addAll(module.getCompileModuleProjects())
-    }
-
+    val visitedModules = mutableSetOf(this.path)
+    collectCompileModuleProjects(root, visitedModules, result)
     return result
+  }
+
+  override fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    visitedModules: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    collectCompileModuleProjects(workspace, this.libraries, visitedModules, mutableSetOf(), result)
+  }
+
+  private fun collectCompileModuleProjects(
+    workspace: IWorkspace,
+    libraries: Set<String>,
+    visitedModules: MutableSet<String>,
+    visitedLibraries: MutableSet<String>,
+    result: MutableList<ModuleProject>
+  ) {
+    for (library in libraries) {
+      if (library in visitedLibraries) {
+        continue
+      }
+
+      val lib = this.libraryMap[library] ?: continue
+      visitedLibraries.add(library)
+
+      if (lib.type == PROJECT) {
+        val projectPath = lib.projectInfo?.projectPath
+        val module = projectPath?.let { workspace.findProject(it) } as? ModuleProject
+        if (module != null && visitedModules.add(module.path)) {
+          result.add(module)
+          module.collectCompileModuleProjects(workspace, visitedModules, result)
+        }
+      }
+
+      if (lib.dependencies.isNotEmpty()) {
+        collectCompileModuleProjects(
+          workspace,
+          lib.dependencies,
+          visitedModules,
+          visitedLibraries,
+          result
+        )
+      }
+    }
   }
 
   /**
@@ -267,6 +332,7 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
    * the corresponding resource directories.
    */
   suspend fun readResources() {
+    invalidateDependencyResourceTables()
     // Read resources in parallel
     withStopWatch("Read resources for module : $path") {
       val resourceReaderScope = CoroutineScope(
@@ -331,10 +397,8 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
   }
 
   /** Updates the resource table for this module. */
-  fun updateResourceTable() {
-    if (this.namespace == null) {
-      return
-    }
+  open fun updateResourceTable() {
+    val namespace = this.namespace ?: return
 
     CompletableFuture.runAsync {
       val tableRegistry = ResourceTableRegistry.getInstance()
@@ -342,8 +406,35 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
       if (resDirs.isEmpty()) {
         return@runAsync
       }
-      tableRegistry.removeTable(this.namespace)
-      tableRegistry.forPackage(this.namespace, *resDirs.toTypedArray())
+      tableRegistry.refreshPackage(namespace, *resDirs.toTypedArray())
+    }
+  }
+
+  /** Incrementally updates the resource table for a single modified values XML file. */
+  open fun updateResourceFile(file: File) {
+    val namespace = this.namespace ?: return
+
+    CompletableFuture.runAsync {
+      val tableRegistry = ResourceTableRegistry.getInstance()
+      val resDirs = getOwnResourceDirectories()
+      if (resDirs.isEmpty()) {
+        return@runAsync
+      }
+      tableRegistry.updateResourceFile(namespace, file, *resDirs.toTypedArray())
+    }
+  }
+
+  /** Refreshes cached non-values file references in the resource table for this module. */
+  open fun updateResourceFileReferences() {
+    val namespace = this.namespace ?: return
+
+    CompletableFuture.runAsync {
+      val tableRegistry = ResourceTableRegistry.getInstance()
+      val resDirs = getOwnResourceDirectories()
+      if (resDirs.isEmpty()) {
+        return@runAsync
+      }
+      tableRegistry.updateFileReferences(namespace, *resDirs.toTypedArray())
     }
   }
 
@@ -374,26 +465,60 @@ open class AndroidModule( // Class must be open because BaseXMLTest mocks this..
     return set
   }
 
+  /**
+   * Invalidates the cached dependency resource tables so they will be recomputed on the next
+   * call to [getDependencyResourceTables].
+   */
+  fun invalidateDependencyResourceTables() {
+    synchronized(dependencyResourceTablesLock) {
+      cachedDependencyResourceTables = null
+    }
+  }
+
   /** Get the resource tables for external dependencies (not local module project dependencies). */
   fun getDependencyResourceTables(): Set<IResourceTable> {
-    return mutableSetOf<IResourceTable>().also {
-      var deps: Int
-      it.addAll(libraryMap.values.filter { library ->
-        library.type == ANDROID_LIBRARY && library.androidLibraryData!!.resFolder.exists() && library.findPackageName() != UNKNOWN_PACKAGE
-      }.also { libs -> deps = libs.size }.mapNotNull { library ->
-        ResourceTableRegistry.getInstance().let { registry ->
-          registry.isLoggingEnabled = false
+    cachedDependencyResourceTables?.let { return it }
+
+    return synchronized(dependencyResourceTablesLock) {
+      cachedDependencyResourceTables?.let { return@synchronized it }
+
+      buildDependencyResourceTables().also {
+        cachedDependencyResourceTables = it
+      }
+    }
+  }
+
+  private fun buildDependencyResourceTables(): Set<IResourceTable> {
+    val validLibraries = libraryMap.values.filter { library ->
+      library.type == ANDROID_LIBRARY &&
+        library.androidLibraryData!!.resFolder.exists() &&
+        library.findPackageName() != UNKNOWN_PACKAGE
+    }
+
+    val tables = linkedSetOf<IResourceTable>()
+    if (validLibraries.isNotEmpty()) {
+      val registry = ResourceTableRegistry.getInstance()
+      val prevLogging = registry.isLoggingEnabled
+      try {
+        registry.isLoggingEnabled = false
+        for (library in validLibraries) {
           registry.forPackage(
             library.packageName,
             library.androidLibraryData!!.resFolder,
-          ).also {
-            registry.isLoggingEnabled = true
-          }
+          )?.let { tables.add(it) }
         }
-      })
-
-      log.info("Created {} resource tables for {} dependencies of module '{}'", it.size, deps, path)
+      } finally {
+        registry.isLoggingEnabled = prevLogging
+      }
     }
+
+    log.info(
+      "Created {} resource tables for {} dependencies of module '{}'",
+      tables.size,
+      validLibraries.size,
+      path
+    )
+    return Collections.unmodifiableSet(tables)
   }
 
   /**
