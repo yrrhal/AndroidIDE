@@ -24,8 +24,6 @@ import com.itsaky.androidide.build.config.KEY_SHA256
 import com.itsaky.androidide.build.config.KEY_STORE_PASS
 import com.itsaky.androidide.build.config.KEY_URL
 import com.itsaky.androidide.build.config.signingKey
-import org.gradle.api.GradleException
-import org.gradle.api.Project
 import java.io.File
 import java.math.BigInteger
 import java.net.HttpURLConnection
@@ -43,6 +41,8 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
+import org.gradle.api.GradleException
+import org.gradle.api.Project
 
 /**
  * Helper class for downloading and setting up the signing key.
@@ -63,9 +63,7 @@ object SigningKeyUtils {
     downloadSigningKey { it.openConnection() as HttpURLConnection }
   }
 
-  internal fun Project.downloadSigningKey(
-    connectionFactory: (URL) -> HttpURLConnection
-  ) {
+  internal fun Project.downloadSigningKey(connectionFactory: (URL) -> HttpURLConnection) {
     val signingKey = signingKey.get().asFile
     val storePass = getEnvOrProp(key = KEY_STORE_PASS, warn = false)
 
@@ -79,18 +77,21 @@ object SigningKeyUtils {
         "Existing signing key ${signingKey.name} is empty or invalid. Deleting before re-downloading."
       )
       if (!signingKey.delete()) {
-        throw GradleException("Failed to delete invalid signing key file: ${signingKey.absolutePath}")
+        throw GradleException(
+          "Failed to delete invalid signing key file: ${signingKey.absolutePath}"
+        )
       }
     }
 
     signingKey.parentFile.mkdirs()
 
     getEnvOrProp(key = KEY_BIN, warn = false)?.also { bin ->
-      val contents = try {
-        Base64.getDecoder().decode(bin.trim())
-      } catch (e: IllegalArgumentException) {
-        throw GradleException("Failed to decode $KEY_BIN as Base64", e)
-      }
+      val contents =
+        try {
+          Base64.getDecoder().decode(bin.trim())
+        } catch (e: IllegalArgumentException) {
+          throw GradleException("Failed to decode $KEY_BIN as Base64", e)
+        }
       if (contents.isEmpty()) {
         throw GradleException("Decoded $KEY_BIN is empty")
       }
@@ -114,7 +115,7 @@ object SigningKeyUtils {
       pass = pass,
       expectedSha256 = expectedSha256,
       storePass = storePass,
-      connectionFactory = connectionFactory
+      connectionFactory = connectionFactory,
     )
   }
 
@@ -125,20 +126,27 @@ object SigningKeyUtils {
     pass: String,
     expectedSha256: String? = null,
     storePass: String? = null,
-    connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
   ) {
-    val normalizedSha256 = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
+    val normalizedSha256 =
+      expectedSha256?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
     if (normalizedSha256 != null && !SHA256_HEX_REGEX.matches(normalizedSha256)) {
-      throw GradleException("Invalid $KEY_SHA256 value: expected a 64-character hexadecimal SHA-256 digest.")
+      throw GradleException(
+        "Invalid $KEY_SHA256 value: expected a 64-character hexadecimal SHA-256 digest."
+      )
     }
 
     val initialUri = parseAndValidateHttpsUri(remoteUrl, "signing key URL")
-    val authHeader = "Basic " + Base64.getEncoder()
-      .encodeToString("$user:$pass".toByteArray(StandardCharsets.UTF_8))
+    val authHeader =
+      "Basic " +
+        Base64.getEncoder().encodeToString("$user:$pass".toByteArray(StandardCharsets.UTF_8))
 
     val targetFile = destination.absoluteFile
-    val parentDir = targetFile.parentFile
-      ?: throw GradleException("Destination file must have a parent directory: ${targetFile.path}")
+    val parentDir =
+      targetFile.parentFile
+        ?: throw GradleException(
+          "Destination file must have a parent directory: ${targetFile.path}"
+        )
     parentDir.mkdirs()
 
     var currentUri = initialUri
@@ -160,10 +168,15 @@ object SigningKeyUtils {
         val statusCode = connection.responseCode
         if (isRedirect(statusCode)) {
           if (redirects >= MAX_REDIRECTS) {
-            throw GradleException("Too many redirects while downloading signing key (max $MAX_REDIRECTS).")
+            throw GradleException(
+              "Too many redirects while downloading signing key (max $MAX_REDIRECTS)."
+            )
           }
-          val location = connection.getHeaderField("Location")
-            ?: throw GradleException("Redirect response ($statusCode) missing Location header while downloading signing key.")
+          val location =
+            connection.getHeaderField("Location")
+              ?: throw GradleException(
+                "Redirect response ($statusCode) missing Location header while downloading signing key."
+              )
           val nextUri = resolveAndValidateRedirectUri(currentUri, location)
           currentUri = nextUri
           redirects++
@@ -177,9 +190,7 @@ object SigningKeyUtils {
         tempPath = createOwnerOnlyTempFile(parentDir.toPath())
         val digest = MessageDigest.getInstance("SHA-256")
         Files.newOutputStream(tempPath).buffered().use { out ->
-          DigestInputStream(connection.inputStream, digest).use { input ->
-            input.transferTo(out)
-          }
+          DigestInputStream(connection.inputStream, digest).use { input -> input.transferTo(out) }
           out.flush()
         }
 
@@ -228,14 +239,17 @@ object SigningKeyUtils {
   internal fun writeSigningKeyAtomically(
     destination: File,
     contents: ByteArray,
-    storePass: String?
+    storePass: String?,
   ) {
     if (contents.isEmpty()) {
       throw GradleException("Signing key contents must not be empty")
     }
 
-    val parentDir = destination.parentFile
-      ?: throw GradleException("Signing key destination has no parent directory: ${destination.absolutePath}")
+    val parentDir =
+      destination.parentFile
+        ?: throw GradleException(
+          "Signing key destination has no parent directory: ${destination.absolutePath}"
+        )
     parentDir.mkdirs()
 
     val tmpPath = createOwnerOnlyTempFile(parentDir.toPath())
@@ -257,11 +271,12 @@ object SigningKeyUtils {
     if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
       throw GradleException("Invalid $label: URL must not be empty or contain whitespace.")
     }
-    val uri = try {
-      URI(trimmed)
-    } catch (e: URISyntaxException) {
-      throw GradleException("Invalid $label syntax.", e)
-    }
+    val uri =
+      try {
+        URI(trimmed)
+      } catch (e: URISyntaxException) {
+        throw GradleException("Invalid $label syntax.", e)
+      }
     if (!"https".equals(uri.scheme, ignoreCase = true) || uri.host.isNullOrBlank()) {
       throw GradleException("Invalid $label: only HTTPS URLs with a valid host are allowed.")
     }
@@ -273,11 +288,12 @@ object SigningKeyUtils {
     if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
       throw GradleException("Invalid redirect Location header while downloading signing key.")
     }
-    val resolved = try {
-      currentUri.resolve(trimmed)
-    } catch (e: IllegalArgumentException) {
-      throw GradleException("Invalid redirect Location header while downloading signing key.", e)
-    }
+    val resolved =
+      try {
+        currentUri.resolve(trimmed)
+      } catch (e: IllegalArgumentException) {
+        throw GradleException("Invalid redirect Location header while downloading signing key.", e)
+      }
     if (!"https".equals(resolved.scheme, ignoreCase = true) || resolved.host.isNullOrBlank()) {
       throw GradleException("Refusing non-HTTPS redirect while downloading signing key.")
     }
@@ -323,7 +339,12 @@ object SigningKeyUtils {
 
   private fun moveAtomically(source: Path, target: Path) {
     try {
-      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+      Files.move(
+        source,
+        target,
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE,
+      )
     } catch (_: AtomicMoveNotSupportedException) {
       Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
@@ -351,5 +372,4 @@ object SigningKeyUtils {
     }
     return value
   }
-
 }

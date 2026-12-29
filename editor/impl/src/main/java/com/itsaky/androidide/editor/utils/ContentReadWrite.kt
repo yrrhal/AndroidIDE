@@ -21,7 +21,12 @@ import io.github.rosemoe.sora.text.CharArrayWrapper
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.text.ContentLockAccessor
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.SyncFailedException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.math.floor
 
 /**
@@ -33,41 +38,79 @@ import kotlin.math.floor
 object ContentReadWrite {
 
   /**
-   * Write this [Content] to the given [File].
+   * Write this [Content] atomically to the given [File] by writing to a sibling temporary file,
+   * flushing it, and replacing the target file.
    *
    * @param progressConsumer A function which is invoked to notify about the write progress.
+   * @throws IOException If writing, flushing, or replacing the target file fails.
    */
   @JvmStatic
+  @Throws(IOException::class)
   fun Content.writeTo(file: File, progressConsumer: ((Int) -> Unit)? = null) {
     val consumer = discreteProgressConsumer(progressConsumer = progressConsumer)
+    val parentDir =
+      file.absoluteFile.parentFile
+        ?: throw IOException("Cannot determine parent directory for file: ${file.absolutePath}")
+    val tempPrefix = ".ide_${file.name.ifEmpty { "editor" }}."
+    val tempFile = File.createTempFile(tempPrefix, ".tmp", parentDir)
+    var replaced = false
 
-    file.writer().buffered(DEFAULT_BUFFER_SIZE * 2).use { writer ->
-      val lastLine = lineCount - 1
-      val length = length
+    try {
+      FileOutputStream(tempFile).use { outputStream ->
+        outputStream.writer().buffered(DEFAULT_BUFFER_SIZE * 2).use { writer ->
+          val lastLine = lineCount - 1
+          val totalLength = length.coerceAtLeast(1)
 
-      ContentLockAccessor.lock(this, false)
-      var totalWrote = 0.0
-      try {
-        for (lineIdx in 0..lastLine) {
-          val line = getLine(lineIdx)
-          writer.write(line.backingCharArray, 0, line.length)
+          ContentLockAccessor.lock(this, false)
+          var totalWrote = 0.0
+          try {
+            for (lineIdx in 0..lastLine) {
+              val line = getLine(lineIdx)
+              writer.write(line.backingCharArray, 0, line.length)
 
-          val separatorChars = line.lineSeparator.chars
-          writer.write(separatorChars)
+              val separatorChars = line.lineSeparator.chars
+              writer.write(separatorChars)
 
-          totalWrote += line.length + separatorChars.size
-          val saveProgress = (totalWrote / length) * 100
-          consumer(floor(saveProgress).toInt())
+              totalWrote += line.length + separatorChars.size
+              val saveProgress = (totalWrote / totalLength) * 100
+              consumer(floor(saveProgress).toInt().coerceAtMost(99))
+            }
+          } finally {
+            ContentLockAccessor.unlock(this, false)
+          }
+
+          writer.flush()
+          try {
+            outputStream.fd.sync()
+          } catch (_: SyncFailedException) {
+            // Some virtual/FUSE filesystems do not support fsync
+          }
         }
-      } catch (err: IOException) {
-        throw RuntimeException("Failed to write editor's content to file: ${file.absolutePath}",
-          err)
-      } finally {
-        ContentLockAccessor.unlock(this, false)
-        consumer(100)
       }
 
-      writer.flush()
+      replaceFileAtomically(tempFile, file)
+      replaced = true
+      consumer(100)
+    } finally {
+      if (!replaced && tempFile.exists()) {
+        tempFile.delete()
+      }
+    }
+  }
+
+  @Throws(IOException::class)
+  private fun replaceFileAtomically(tempFile: File, targetFile: File) {
+    val source = tempFile.toPath()
+    val target = targetFile.toPath()
+    try {
+      Files.move(
+        source,
+        target,
+        StandardCopyOption.ATOMIC_MOVE,
+        StandardCopyOption.REPLACE_EXISTING,
+      )
+    } catch (_: AtomicMoveNotSupportedException) {
+      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
   }
 
@@ -75,8 +118,10 @@ object ContentReadWrite {
    * Reads this file's content to a new [Content] object.
    *
    * @param progressConsumer A function to consume the read progress.
+   * @throws IOException If reading the file fails.
    */
   @JvmStatic
+  @Throws(IOException::class)
   fun File.readContent(progressConsumer: ((Int) -> Unit)? = null): Content {
     val consumer = discreteProgressConsumer(progressConsumer = progressConsumer)
     return Content().apply {
@@ -112,7 +157,6 @@ object ContentReadWrite {
                 insert(line, getColumnCount(line), "\r\n")
                 consumer(progress)
                 continue
-
               } else if (peek != -1) {
                 wrapper.setDataCount(count)
                 var line = lineCount - 1
@@ -140,15 +184,16 @@ object ContentReadWrite {
   @JvmStatic
   private fun discreteProgressConsumer(
     stepSize: Int = 5,
-    progressConsumer: ((Int) -> Unit)?
-  ) : (Int) -> Unit {
+    progressConsumer: ((Int) -> Unit)?,
+  ): (Int) -> Unit {
     var lastProgress = -1
-    val consumer = fun (progress: Int) {
-      if (lastProgress == -1 || progress >= 100 || progress - lastProgress >= stepSize) {
-        progressConsumer?.invoke(progress)
-        lastProgress = progress
+    val consumer =
+      fun(progress: Int) {
+        if (lastProgress == -1 || progress >= 100 || progress - lastProgress >= stepSize) {
+          progressConsumer?.invoke(progress)
+          lastProgress = progress
+        }
       }
-    }
 
     return consumer
   }

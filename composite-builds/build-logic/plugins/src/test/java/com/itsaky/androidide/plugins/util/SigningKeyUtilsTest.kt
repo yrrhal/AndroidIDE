@@ -29,14 +29,6 @@ import com.itsaky.androidide.plugins.util.SigningKeyUtils.downloadSigningKey
 import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
-import org.gradle.api.GradleException
-import org.gradle.testfixtures.ProjectBuilder
-import org.junit.After
-import org.junit.Assert.assertThrows
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -54,11 +46,18 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
+import org.gradle.api.GradleException
+import org.gradle.testfixtures.ProjectBuilder
+import org.junit.After
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class SigningKeyUtilsTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var sslContext: SSLContext
   private lateinit var caCertPem: File
@@ -66,11 +65,12 @@ class SigningKeyUtilsTest {
   private var httpServer: HttpServer? = null
 
   private val downloadScript: File by lazy {
-    val candidates = listOf(
-      File("scripts/download_key.sh"),
-      File("../../../scripts/download_key.sh"),
-      File("../../scripts/download_key.sh")
-    )
+    val candidates =
+      listOf(
+        File("scripts/download_key.sh"),
+        File("../../../scripts/download_key.sh"),
+        File("../../scripts/download_key.sh"),
+      )
     candidates.firstOrNull { it.isFile }?.canonicalFile
       ?: error("Could not locate scripts/download_key.sh from ${File(".").absolutePath}")
   }
@@ -106,11 +106,12 @@ class SigningKeyUtilsTest {
       user = "ci-user",
       pass = "ci-secret",
       expectedSha256 = expectedSha256,
-      connectionFactory = loopbackHttpsFactory()
+      connectionFactory = loopbackHttpsFactory(),
     )
 
-    val expectedAuth = "Basic " + Base64.getEncoder()
-      .encodeToString("ci-user:ci-secret".toByteArray(StandardCharsets.UTF_8))
+    val expectedAuth =
+      "Basic " +
+        Base64.getEncoder().encodeToString("ci-user:ci-secret".toByteArray(StandardCharsets.UTF_8))
     assertThat(receivedAuth.get()).isEqualTo(expectedAuth)
     assertThat(dest.exists()).isTrue()
     assertThat(dest.readBytes()).isEqualTo(payload)
@@ -149,11 +150,13 @@ class SigningKeyUtilsTest {
       remoteUrl = "https://127.0.0.1:${server.address.port}/start",
       user = "redir-user",
       pass = "redir-pass",
-      connectionFactory = loopbackHttpsFactory()
+      connectionFactory = loopbackHttpsFactory(),
     )
 
-    val expectedAuth = "Basic " + Base64.getEncoder()
-      .encodeToString("redir-user:redir-pass".toByteArray(StandardCharsets.UTF_8))
+    val expectedAuth =
+      "Basic " +
+        Base64.getEncoder()
+          .encodeToString("redir-user:redir-pass".toByteArray(StandardCharsets.UTF_8))
     assertThat(finalAuth.get()).isEqualTo(expectedAuth)
     assertThat(dest.readBytes()).isEqualTo(payload)
   }
@@ -173,22 +176,23 @@ class SigningKeyUtilsTest {
     val server = startHttpsServer { exchange ->
       exchange.responseHeaders.add(
         "Location",
-        "http://127.0.0.1:${plainServer.address.port}/downgraded"
+        "http://127.0.0.1:${plainServer.address.port}/downgraded",
       )
       exchange.sendResponseHeaders(302, -1)
       exchange.close()
     }
 
     val dest = File(tempFolder.newFolder("downgrade-out"), "signing-key.jks")
-    val ex = assertThrows(GradleException::class.java) {
-      SigningKeyUtils.downloadSigningKeyFile(
-        destination = dest,
-        remoteUrl = "https://127.0.0.1:${server.address.port}/key",
-        user = "user",
-        pass = "secret",
-        connectionFactory = loopbackHttpsFactory()
-      )
-    }
+    val ex =
+      assertThrows(GradleException::class.java) {
+        SigningKeyUtils.downloadSigningKeyFile(
+          destination = dest,
+          remoteUrl = "https://127.0.0.1:${server.address.port}/key",
+          user = "user",
+          pass = "secret",
+          connectionFactory = loopbackHttpsFactory(),
+        )
+      }
 
     assertThat(ex.message).contains("non-HTTPS redirect")
     assertThat(httpHits.get()).isEqualTo(0)
@@ -200,13 +204,14 @@ class SigningKeyUtilsTest {
     val outDir = tempFolder.newFolder("invalid-url-out")
     val dest = File(outDir, "signing-key.jks")
 
-    val invalidUrls = listOf(
-      "http://127.0.0.1:8080/key",
-      "file:///etc/passwd",
-      "https://127.0.0.1:8443/key --dump-header /tmp/injected",
-      "http://127.0.0.1:8080/key --dump-header /tmp/injected",
-      ""
-    )
+    val invalidUrls =
+      listOf(
+        "http://127.0.0.1:8080/key",
+        "file:///etc/passwd",
+        "https://127.0.0.1:8443/key --dump-header /tmp/injected",
+        "http://127.0.0.1:8080/key --dump-header /tmp/injected",
+        "",
+      )
 
     for (url in invalidUrls) {
       assertThrows(GradleException::class.java) {
@@ -214,7 +219,7 @@ class SigningKeyUtilsTest {
           destination = dest,
           remoteUrl = url,
           user = "user",
-          pass = "pass"
+          pass = "pass",
         )
       }
     }
@@ -232,15 +237,16 @@ class SigningKeyUtilsTest {
     val outDir = tempFolder.newFolder("err-out")
     val dest = File(outDir, "signing-key.jks")
 
-    val ex = assertThrows(GradleException::class.java) {
-      SigningKeyUtils.downloadSigningKeyFile(
-        destination = dest,
-        remoteUrl = "https://127.0.0.1:${server.address.port}/key",
-        user = "user",
-        pass = "wrong",
-        connectionFactory = loopbackHttpsFactory()
-      )
-    }
+    val ex =
+      assertThrows(GradleException::class.java) {
+        SigningKeyUtils.downloadSigningKeyFile(
+          destination = dest,
+          remoteUrl = "https://127.0.0.1:${server.address.port}/key",
+          user = "user",
+          pass = "wrong",
+          connectionFactory = loopbackHttpsFactory(),
+        )
+      }
 
     assertThat(ex.message).contains("HTTP 401")
     assertThat(dest.exists()).isFalse()
@@ -258,16 +264,17 @@ class SigningKeyUtilsTest {
     val outDir = tempFolder.newFolder("checksum-out")
     val dest = File(outDir, "signing-key.jks")
 
-    val ex = assertThrows(GradleException::class.java) {
-      SigningKeyUtils.downloadSigningKeyFile(
-        destination = dest,
-        remoteUrl = "https://127.0.0.1:${server.address.port}/key",
-        user = "user",
-        pass = "pass",
-        expectedSha256 = "0".repeat(64),
-        connectionFactory = loopbackHttpsFactory()
-      )
-    }
+    val ex =
+      assertThrows(GradleException::class.java) {
+        SigningKeyUtils.downloadSigningKeyFile(
+          destination = dest,
+          remoteUrl = "https://127.0.0.1:${server.address.port}/key",
+          user = "user",
+          pass = "pass",
+          expectedSha256 = "0".repeat(64),
+          connectionFactory = loopbackHttpsFactory(),
+        )
+      }
 
     assertThat(ex.message).contains("SHA-256 checksum mismatch")
     assertThat(dest.exists()).isFalse()
@@ -299,26 +306,23 @@ class SigningKeyUtilsTest {
     nonHttpsProject.extensions.extraProperties.set(KEY_URL, "http://127.0.0.1:8080/key")
     nonHttpsProject.extensions.extraProperties.set(AUTH_USER, "user")
     nonHttpsProject.extensions.extraProperties.set(AUTH_PASS, "pass")
-    assertThrows(GradleException::class.java) {
-      nonHttpsProject.downloadSigningKey()
-    }
+    assertThrows(GradleException::class.java) { nonHttpsProject.downloadSigningKey() }
     assertThat(nonHttpsProject.signingKey.get().asFile.exists()).isFalse()
   }
 
   @Test
   fun `isValidKeystoreFile validates JKS, PKCS12, empty, and corrupt files`() {
     val jksPass = "jks-pass"
-    val jksFile = tempFolder.newFile("valid.jks").apply {
-      writeBytes(createEmptyKeystoreBytes("JKS", jksPass))
-    }
+    val jksFile =
+      tempFolder.newFile("valid.jks").apply { writeBytes(createEmptyKeystoreBytes("JKS", jksPass)) }
     val p12Pass = "p12-pass"
-    val p12File = tempFolder.newFile("valid.p12").apply {
-      writeBytes(createEmptyKeystoreBytes("PKCS12", p12Pass))
-    }
+    val p12File =
+      tempFolder.newFile("valid.p12").apply {
+        writeBytes(createEmptyKeystoreBytes("PKCS12", p12Pass))
+      }
     val emptyFile = tempFolder.newFile("empty.jks")
-    val corruptFile = tempFolder.newFile("corrupt.jks").apply {
-      writeText("<html>502 Bad Gateway</html>")
-    }
+    val corruptFile =
+      tempFolder.newFile("corrupt.jks").apply { writeText("<html>502 Bad Gateway</html>") }
     val missingFile = File(tempFolder.root, "missing.jks")
 
     assertThat(SigningKeyUtils.isValidKeystoreFile(jksFile, jksPass)).isTrue()
@@ -368,13 +372,16 @@ class SigningKeyUtilsTest {
     val validKeystore = createEmptyKeystoreBytes("JKS", storePass)
     val server = startHttpsServer { exchange ->
       val auth = exchange.requestHeaders.getFirst("Authorization")
-      val expected = "Basic " + Base64.getEncoder()
-        .encodeToString("graduser:gradpass".toByteArray(StandardCharsets.UTF_8))
-      val (status, body) = if (auth == expected) {
-        200 to validKeystore
-      } else {
-        401 to "Unauthorized".toByteArray(StandardCharsets.UTF_8)
-      }
+      val expected =
+        "Basic " +
+          Base64.getEncoder()
+            .encodeToString("graduser:gradpass".toByteArray(StandardCharsets.UTF_8))
+      val (status, body) =
+        if (auth == expected) {
+          200 to validKeystore
+        } else {
+          401 to "Unauthorized".toByteArray(StandardCharsets.UTF_8)
+        }
       exchange.sendResponseHeaders(status, body.size.toLong())
       exchange.responseBody.use { it.write(body) }
     }
@@ -432,9 +439,7 @@ class SigningKeyUtilsTest {
     ext.set(AUTH_PASS, "pass")
     ext.set(KEY_STORE_PASS, "expected-pass")
 
-    assertThrows(GradleException::class.java) {
-      project.downloadSigningKey(loopbackHttpsFactory())
-    }
+    assertThrows(GradleException::class.java) { project.downloadSigningKey(loopbackHttpsFactory()) }
 
     val signingKeyFile = project.signingKey.get().asFile
     assertThat(signingKeyFile.exists()).isFalse()
@@ -449,13 +454,15 @@ class SigningKeyUtilsTest {
     val server = startHttpsServer { exchange ->
       hits.incrementAndGet()
       val auth = exchange.requestHeaders.getFirst("Authorization")
-      val expected = "Basic " + Base64.getEncoder()
-        .encodeToString("ciuser:cipass".toByteArray(StandardCharsets.UTF_8))
-      val (status, body) = if (auth == expected) {
-        200 to payload
-      } else {
-        401 to "Unauthorized".toByteArray(StandardCharsets.UTF_8)
-      }
+      val expected =
+        "Basic " +
+          Base64.getEncoder().encodeToString("ciuser:cipass".toByteArray(StandardCharsets.UTF_8))
+      val (status, body) =
+        if (auth == expected) {
+          200 to payload
+        } else {
+          401 to "Unauthorized".toByteArray(StandardCharsets.UTF_8)
+        }
       exchange.sendResponseHeaders(status, body.size.toLong())
       exchange.responseBody.use { it.write(body) }
     }
@@ -463,12 +470,13 @@ class SigningKeyUtilsTest {
     val destDir = tempFolder.newFolder("signing")
     val dest = File(destDir, "signing-key.jks")
     val url = "https://127.0.0.1:${server.address.port}/keystore.jks"
-    val env = mapOf(
-      KEY_URL to url,
-      AUTH_USER to "ciuser",
-      AUTH_PASS to "cipass",
-      KEY_SHA256 to expectedSha256
-    )
+    val env =
+      mapOf(
+        KEY_URL to url,
+        AUTH_USER to "ciuser",
+        AUTH_PASS to "cipass",
+        KEY_SHA256 to expectedSha256,
+      )
 
     val (code1, out1) = runDownloadScript(dest, env)
     assertThat(code1).isEqualTo(0)
@@ -488,12 +496,13 @@ class SigningKeyUtilsTest {
   @Test
   fun `download_key script cleans up on HTTP 404, HTTP 500, and empty 200 without creating destination`() {
     val server = startHttpsServer { exchange ->
-      val (status, body) = when (exchange.requestURI.path) {
-        "/404" -> 404 to "<html>Not Found</html>".toByteArray(StandardCharsets.UTF_8)
-        "/500" -> 500 to "Internal Server Error".toByteArray(StandardCharsets.UTF_8)
-        "/empty" -> 200 to ByteArray(0)
-        else -> 200 to "ok".toByteArray(StandardCharsets.UTF_8)
-      }
+      val (status, body) =
+        when (exchange.requestURI.path) {
+          "/404" -> 404 to "<html>Not Found</html>".toByteArray(StandardCharsets.UTF_8)
+          "/500" -> 500 to "Internal Server Error".toByteArray(StandardCharsets.UTF_8)
+          "/empty" -> 200 to ByteArray(0)
+          else -> 200 to "ok".toByteArray(StandardCharsets.UTF_8)
+        }
       exchange.sendResponseHeaders(status, if (body.isEmpty()) -1L else body.size.toLong())
       if (body.isNotEmpty()) {
         exchange.responseBody.use { it.write(body) }
@@ -505,11 +514,12 @@ class SigningKeyUtilsTest {
     for (endpoint in listOf("/404", "/500", "/empty")) {
       val destDir = tempFolder.newFolder("out_${endpoint.removePrefix("/")}")
       val dest = File(destDir, "signing-key.jks")
-      val env = mapOf(
-        KEY_URL to "https://127.0.0.1:${server.address.port}$endpoint",
-        AUTH_USER to "user",
-        AUTH_PASS to "pass"
-      )
+      val env =
+        mapOf(
+          KEY_URL to "https://127.0.0.1:${server.address.port}$endpoint",
+          AUTH_USER to "user",
+          AUTH_PASS to "pass",
+        )
 
       val (code, _) = runDownloadScript(dest, env)
       assertThat(code).isNotEqualTo(0)
@@ -532,14 +542,15 @@ class SigningKeyUtilsTest {
     assertThat(dest.exists()).isTrue()
     assertThat(dest.length()).isEqualTo(0L)
 
-    val (code, _) = runDownloadScript(
-      dest,
-      mapOf(
-        KEY_URL to "https://127.0.0.1:${server.address.port}/key",
-        AUTH_USER to "user",
-        AUTH_PASS to "pass"
+    val (code, _) =
+      runDownloadScript(
+        dest,
+        mapOf(
+          KEY_URL to "https://127.0.0.1:${server.address.port}/key",
+          AUTH_USER to "user",
+          AUTH_PASS to "pass",
+        ),
       )
-    )
     assertThat(code).isEqualTo(0)
     assertThat(dest.readBytes()).isEqualTo(payload)
   }
@@ -548,19 +559,21 @@ class SigningKeyUtilsTest {
   fun `download_key script hides credentials from curl argv and escapes special characters`() {
     val user = """ci"user\name%s"""
     val pass = """p@ss"word\with:colons%20and spaces"""
-    val expectedAuth = "Basic " + Base64.getEncoder()
-      .encodeToString("$user:$pass".toByteArray(StandardCharsets.UTF_8))
+    val expectedAuth =
+      "Basic " +
+        Base64.getEncoder().encodeToString("$user:$pass".toByteArray(StandardCharsets.UTF_8))
     val receivedAuth = AtomicReference<String?>()
     val payload = "keystore-bytes".toByteArray(StandardCharsets.UTF_8)
 
     val server = startHttpsServer { exchange ->
       val auth = exchange.requestHeaders.getFirst("Authorization")
       receivedAuth.set(auth)
-      val (status, body) = if (auth == expectedAuth) {
-        200 to payload
-      } else {
-        401 to "Bad creds".toByteArray(StandardCharsets.UTF_8)
-      }
+      val (status, body) =
+        if (auth == expectedAuth) {
+          200 to payload
+        } else {
+          401 to "Bad creds".toByteArray(StandardCharsets.UTF_8)
+        }
       exchange.sendResponseHeaders(status, body.size.toLong())
       exchange.responseBody.use { it.write(body) }
     }
@@ -574,21 +587,19 @@ class SigningKeyUtilsTest {
       #!/bin/bash
       printf '%s\n' "$@" > "${argvLog.absolutePath}"
       exec "$realCurl" "$@"
-      """.trimIndent() + "\n"
+      """
+        .trimIndent() + "\n"
     )
     curlShim.setExecutable(true)
 
     val dest = File(tempFolder.newFolder("creds_test"), "signing-key.jks")
     val url = "https://127.0.0.1:${server.address.port}/key?a=1&b=*"
-    val (code, output) = runDownloadScript(
-      dest,
-      mapOf(
-        KEY_URL to url,
-        AUTH_USER to user,
-        AUTH_PASS to pass
-      ),
-      prependPath = shimDir
-    )
+    val (code, output) =
+      runDownloadScript(
+        dest,
+        mapOf(KEY_URL to url, AUTH_USER to user, AUTH_PASS to pass),
+        prependPath = shimDir,
+      )
 
     assertThat(code).isEqualTo(0)
     assertThat(output).isEmpty()
@@ -617,39 +628,31 @@ class SigningKeyUtilsTest {
     val injectedOut = File(destDir, "injected.txt")
 
     // Flag injection via URL starting with dash
-    val (code1, _) = runDownloadScript(
-      dest,
-      mapOf(
-        KEY_URL to "-o ${injectedOut.absolutePath}",
-        AUTH_USER to "user",
-        AUTH_PASS to "pass"
+    val (code1, _) =
+      runDownloadScript(
+        dest,
+        mapOf(KEY_URL to "-o ${injectedOut.absolutePath}", AUTH_USER to "user", AUTH_PASS to "pass"),
       )
-    )
     assertThat(code1).isNotEqualTo(0)
     assertThat(dest.exists()).isFalse()
     assertThat(injectedOut.exists()).isFalse()
 
     // Non-HTTPS URL rejected
-    val (code2, _) = runDownloadScript(
-      dest,
-      mapOf(
-        KEY_URL to "http://127.0.0.1:8080/key",
-        AUTH_USER to "user",
-        AUTH_PASS to "pass"
+    val (code2, _) =
+      runDownloadScript(
+        dest,
+        mapOf(KEY_URL to "http://127.0.0.1:8080/key", AUTH_USER to "user", AUTH_PASS to "pass"),
       )
-    )
     assertThat(code2).isNotEqualTo(0)
     assertThat(dest.exists()).isFalse()
 
     // Positional credentials rejected
-    val (code3, _) = runDownloadScript(
-      dest,
-      mapOf(
-        AUTH_USER to "user",
-        AUTH_PASS to "pass"
-      ),
-      extraArgs = listOf("https://127.0.0.1:8443/key", "pos-user", "pos-pass")
-    )
+    val (code3, _) =
+      runDownloadScript(
+        dest,
+        mapOf(AUTH_USER to "user", AUTH_PASS to "pass"),
+        extraArgs = listOf("https://127.0.0.1:8443/key", "pos-user", "pos-pass"),
+      )
     assertThat(code3).isNotEqualTo(0)
     assertThat(dest.exists()).isFalse()
   }
@@ -667,7 +670,7 @@ class SigningKeyUtilsTest {
     dest: File,
     envOverrides: Map<String, String>,
     prependPath: File? = null,
-    extraArgs: List<String> = emptyList()
+    extraArgs: List<String> = emptyList(),
   ): Pair<Int, String> {
     val cmd = mutableListOf("bash", downloadScript.absolutePath, dest.absolutePath)
     cmd.addAll(extraArgs)
@@ -690,7 +693,9 @@ class SigningKeyUtilsTest {
     return exitCode to output
   }
 
-  private fun startHttpsServer(handler: (com.sun.net.httpserver.HttpExchange) -> Unit): HttpsServer {
+  private fun startHttpsServer(
+    handler: (com.sun.net.httpserver.HttpExchange) -> Unit
+  ): HttpsServer {
     val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     server.httpsConfigurator = HttpsConfigurator(sslContext)
     server.createContext("/") { exchange -> handler(exchange) }
@@ -719,20 +724,33 @@ class SigningKeyUtilsTest {
     }
     val password = "changeit".toCharArray()
     val keytool = File(System.getProperty("java.home"), "bin/keytool").absolutePath
-    val process = ProcessBuilder(
-      keytool,
-      "-genkeypair",
-      "-alias", "localhost",
-      "-keyalg", "RSA",
-      "-keysize", "2048",
-      "-validity", "1",
-      "-storetype", "PKCS12",
-      "-keystore", keystoreFile.absolutePath,
-      "-storepass", String(password),
-      "-keypass", String(password),
-      "-dname", "CN=127.0.0.1",
-      "-ext", "SAN=IP:127.0.0.1"
-    ).redirectErrorStream(true).start()
+    val process =
+      ProcessBuilder(
+          keytool,
+          "-genkeypair",
+          "-alias",
+          "localhost",
+          "-keyalg",
+          "RSA",
+          "-keysize",
+          "2048",
+          "-validity",
+          "1",
+          "-storetype",
+          "PKCS12",
+          "-keystore",
+          keystoreFile.absolutePath,
+          "-storepass",
+          String(password),
+          "-keypass",
+          String(password),
+          "-dname",
+          "CN=127.0.0.1",
+          "-ext",
+          "SAN=IP:127.0.0.1",
+        )
+        .redirectErrorStream(true)
+        .start()
 
     val output = process.inputStream.bufferedReader().readText()
     val exitCode = process.waitFor()
@@ -744,7 +762,10 @@ class SigningKeyUtilsTest {
     val cert = keyStore.getCertificate("localhost")
     val pem = buildString {
       append("-----BEGIN CERTIFICATE-----\n")
-      append(Base64.getMimeEncoder(64, "\n".toByteArray(StandardCharsets.UTF_8)).encodeToString(cert.encoded))
+      append(
+        Base64.getMimeEncoder(64, "\n".toByteArray(StandardCharsets.UTF_8))
+          .encodeToString(cert.encoded)
+      )
       append("\n-----END CERTIFICATE-----\n")
     }
     certPemFile.writeText(pem, StandardCharsets.UTF_8)
@@ -755,8 +776,6 @@ class SigningKeyUtilsTest {
     val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
     tmf.init(keyStore)
 
-    return SSLContext.getInstance("TLS").apply {
-      init(kmf.keyManagers, tmf.trustManagers, null)
-    }
+    return SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, tmf.trustManagers, null) }
   }
 }
