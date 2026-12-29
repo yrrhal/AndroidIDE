@@ -26,6 +26,10 @@ import android.widget.TextView
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.common.truth.Truth.assertThat
 import com.itsaky.androidide.resources.R
+import java.io.File
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.nio.file.Files
 import org.eclipse.jgit.api.errors.InvalidRemoteException
 import org.eclipse.jgit.api.errors.TransportException
 import org.eclipse.jgit.lib.ProgressMonitor
@@ -36,10 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
@@ -61,10 +61,11 @@ class GitCloneHelperTest {
 
   @Test
   fun `validateCloneRequest trims whitespace and strips trailing slashes`() {
-    val result = GitCloneHelper.validateCloneRequest(
-      rawUrl = "   https://github.com/example/my-app///   ",
-      projectsDir = projectsDir
-    )
+    val result =
+      GitCloneHelper.validateCloneRequest(
+        rawUrl = "   https://github.com/example/my-app///   ",
+        projectsDir = projectsDir,
+      )
 
     assertThat(result).isInstanceOf(GitCloneValidationResult.Valid::class.java)
     val valid = result as GitCloneValidationResult.Valid
@@ -75,10 +76,11 @@ class GitCloneHelperTest {
 
   @Test
   fun `validateCloneRequest handles dot git suffix with trailing slash`() {
-    val result = GitCloneHelper.validateCloneRequest(
-      rawUrl = "https://github.com/example/sample-repo.git/",
-      projectsDir = projectsDir
-    )
+    val result =
+      GitCloneHelper.validateCloneRequest(
+        rawUrl = "https://github.com/example/sample-repo.git/",
+        projectsDir = projectsDir,
+      )
 
     assertThat(result).isInstanceOf(GitCloneValidationResult.Valid::class.java)
     val valid = result as GitCloneValidationResult.Valid
@@ -89,10 +91,11 @@ class GitCloneHelperTest {
 
   @Test
   fun `validateCloneRequest accepts scp style ssh urls`() {
-    val result = GitCloneHelper.validateCloneRequest(
-      rawUrl = "git@github.com:example/android-ide.git/",
-      projectsDir = projectsDir
-    )
+    val result =
+      GitCloneHelper.validateCloneRequest(
+        rawUrl = "git@github.com:example/android-ide.git/",
+        projectsDir = projectsDir,
+      )
 
     assertThat(result).isInstanceOf(GitCloneValidationResult.Valid::class.java)
     val valid = result as GitCloneValidationResult.Valid
@@ -105,31 +108,31 @@ class GitCloneHelperTest {
   fun `validateCloneRequest rejects blank and null urls`() {
     listOf(null, "", "   ", "\t\n").forEach { rawUrl ->
       val result = GitCloneHelper.validateCloneRequest(rawUrl, projectsDir)
-      assertThat(result).isEqualTo(
-        GitCloneValidationResult.Invalid(GitCloneValidationError.EMPTY_URL)
-      )
+      assertThat(result)
+        .isEqualTo(GitCloneValidationResult.Invalid(GitCloneValidationError.EMPTY_URL))
     }
   }
 
   @Test
   fun `validateCloneRequest rejects malformed urls and unsafe path segments`() {
-    val invalidUrls = listOf(
-      "not a url",
-      "github.com/user/repo",
-      "https://github.com",
-      "https://github.com/",
-      "https://github.com/user/my repo",
-      "ftp://example.com/user/repo.git",
-      "file:///tmp/repo.git",
-      "https://github.com/user/.git",
-      "https://github.com/user/.git/",
-      "https://github.com/user/.",
-      "https://github.com/user/..",
-      "https://github.com/user/..git",
-      "https://github.com/user/repo?ref=main",
-      "https://github.com/user/repo#readme",
-      "git@github.com:.."
-    )
+    val invalidUrls =
+      listOf(
+        "not a url",
+        "github.com/user/repo",
+        "https://github.com",
+        "https://github.com/",
+        "https://github.com/user/my repo",
+        "ftp://example.com/user/repo.git",
+        "file:///tmp/repo.git",
+        "https://github.com/user/.git",
+        "https://github.com/user/.git/",
+        "https://github.com/user/.",
+        "https://github.com/user/..",
+        "https://github.com/user/..git",
+        "https://github.com/user/repo?ref=main",
+        "https://github.com/user/repo#readme",
+        "git@github.com:..",
+      )
 
     invalidUrls.forEach { rawUrl ->
       val result = GitCloneHelper.validateCloneRequest(rawUrl, projectsDir)
@@ -141,55 +144,57 @@ class GitCloneHelperTest {
   @Test
   fun `validateCloneRequest rejects non empty target directory but allows empty existing directory`() {
     val emptyExisting = File(projectsDir, "empty-repo").apply { mkdirs() }
-    val emptyResult = GitCloneHelper.validateCloneRequest(
-      rawUrl = "https://github.com/example/empty-repo.git",
-      projectsDir = projectsDir
-    )
+    val emptyResult =
+      GitCloneHelper.validateCloneRequest(
+        rawUrl = "https://github.com/example/empty-repo.git",
+        projectsDir = projectsDir,
+      )
     assertThat(emptyResult).isInstanceOf(GitCloneValidationResult.Valid::class.java)
     assertThat((emptyResult as GitCloneValidationResult.Valid).targetDir)
       .isEqualTo(emptyExisting.canonicalFile)
 
-    val nonEmptyExisting = File(projectsDir, "existing-repo").apply {
-      mkdirs()
-      File(this, "README.md").writeText("hello")
-    }
+    val nonEmptyExisting =
+      File(projectsDir, "existing-repo").apply {
+        mkdirs()
+        File(this, "README.md").writeText("hello")
+      }
     assertThat(nonEmptyExisting.exists()).isTrue()
 
-    val nonEmptyResult = GitCloneHelper.validateCloneRequest(
-      rawUrl = "https://github.com/example/existing-repo.git",
-      projectsDir = projectsDir
-    )
-    assertThat(nonEmptyResult).isEqualTo(
-      GitCloneValidationResult.Invalid(
-        reason = GitCloneValidationError.TARGET_DIR_NOT_EMPTY,
-        targetDirName = "existing-repo"
+    val nonEmptyResult =
+      GitCloneHelper.validateCloneRequest(
+        rawUrl = "https://github.com/example/existing-repo.git",
+        projectsDir = projectsDir,
       )
-    )
+    assertThat(nonEmptyResult)
+      .isEqualTo(
+        GitCloneValidationResult.Invalid(
+          reason = GitCloneValidationError.TARGET_DIR_NOT_EMPTY,
+          targetDirName = "existing-repo",
+        )
+      )
   }
 
   @Test
   fun `progress monitor tracks cumulative work and switches indeterminate safely`() {
-    val activity = Robolectric.buildActivity(Activity::class.java)
-      .create()
-      .start()
-      .resume()
-      .visible()
-      .get()
+    val activity =
+      Robolectric.buildActivity(Activity::class.java).create().start().resume().visible().get()
     activity.setTheme(com.google.android.material.R.style.Theme_Material3_DayNight)
 
     val progress = LinearProgressIndicator(activity)
     val message = TextView(activity)
-    val container = FrameLayout(activity).apply {
-      addView(progress)
-      addView(message)
-    }
+    val container =
+      FrameLayout(activity).apply {
+        addView(progress)
+        addView(message)
+      }
     activity.setContentView(container)
 
-    val monitor = MainFragment.GitCloneProgressMonitor(
-      progress = progress,
-      message = message,
-      uiRunner = { it() }
-    )
+    val monitor =
+      MainFragment.GitCloneProgressMonitor(
+        progress = progress,
+        message = message,
+        uiRunner = { it() },
+      )
 
     // Indeterminate before first task
     assertThat(progress.isIndeterminate).isTrue()
@@ -248,52 +253,59 @@ class GitCloneHelperTest {
 
   @Test
   fun `cleanupPartialCloneDir removes newly created child dir and guards pre existing or outside paths`() {
-    val partialDir = File(projectsDir, "partial-repo").apply {
-      mkdirs()
-      File(this, ".git").mkdirs()
-      File(this, ".git/HEAD").writeText("ref: refs/heads/main")
-    }
+    val partialDir =
+      File(projectsDir, "partial-repo").apply {
+        mkdirs()
+        File(this, ".git").mkdirs()
+        File(this, ".git/HEAD").writeText("ref: refs/heads/main")
+      }
 
-    val deleted = GitCloneHelper.cleanupPartialCloneDir(
-      targetDir = partialDir,
-      projectsDir = projectsDir,
-      existedBeforeClone = false
-    )
+    val deleted =
+      GitCloneHelper.cleanupPartialCloneDir(
+        targetDir = partialDir,
+        projectsDir = projectsDir,
+        existedBeforeClone = false,
+      )
     assertThat(deleted).isTrue()
     assertThat(partialDir.exists()).isFalse()
 
     // Pre-existing directory must never be deleted
-    val preExistingDir = File(projectsDir, "pre-existing").apply {
-      mkdirs()
-      File(this, "keep.txt").writeText("keep")
-    }
-    val deletedPreExisting = GitCloneHelper.cleanupPartialCloneDir(
-      targetDir = preExistingDir,
-      projectsDir = projectsDir,
-      existedBeforeClone = true
-    )
+    val preExistingDir =
+      File(projectsDir, "pre-existing").apply {
+        mkdirs()
+        File(this, "keep.txt").writeText("keep")
+      }
+    val deletedPreExisting =
+      GitCloneHelper.cleanupPartialCloneDir(
+        targetDir = preExistingDir,
+        projectsDir = projectsDir,
+        existedBeforeClone = true,
+      )
     assertThat(deletedPreExisting).isFalse()
     assertThat(preExistingDir.exists()).isTrue()
 
     // Projects root directory itself must never be deleted
-    val deletedRoot = GitCloneHelper.cleanupPartialCloneDir(
-      targetDir = projectsDir,
-      projectsDir = projectsDir,
-      existedBeforeClone = false
-    )
+    val deletedRoot =
+      GitCloneHelper.cleanupPartialCloneDir(
+        targetDir = projectsDir,
+        projectsDir = projectsDir,
+        existedBeforeClone = false,
+      )
     assertThat(deletedRoot).isFalse()
     assertThat(projectsDir.exists()).isTrue()
 
     // Directory outside projectsDir must never be deleted
-    val outsideDir = File(tempRoot, "outside-repo").apply {
-      mkdirs()
-      File(this, "file.txt").writeText("outside")
-    }
-    val deletedOutside = GitCloneHelper.cleanupPartialCloneDir(
-      targetDir = outsideDir,
-      projectsDir = projectsDir,
-      existedBeforeClone = false
-    )
+    val outsideDir =
+      File(tempRoot, "outside-repo").apply {
+        mkdirs()
+        File(this, "file.txt").writeText("outside")
+      }
+    val deletedOutside =
+      GitCloneHelper.cleanupPartialCloneDir(
+        targetDir = outsideDir,
+        projectsDir = projectsDir,
+        existedBeforeClone = false,
+      )
     assertThat(deletedOutside).isFalse()
     assertThat(outsideDir.exists()).isTrue()
   }
@@ -301,39 +313,42 @@ class GitCloneHelperTest {
   @Test
   fun `resolveCloneErrorMessageRes maps common jgit failures to plain language strings`() {
     assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(InvalidRemoteException("Invalid remote: origin"))
-    ).isEqualTo(R.string.git_clone_error_invalid_remote)
-
-    assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(
-        TransportException("https://github.com/org/private.git: not authorized")
+        GitCloneHelper.resolveCloneErrorMessageRes(InvalidRemoteException("Invalid remote: origin"))
       )
-    ).isEqualTo(R.string.git_clone_error_auth)
+      .isEqualTo(R.string.git_clone_error_invalid_remote)
 
     assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(
-        TransportException("https://github.com/org/missing.git: repository not found")
+        GitCloneHelper.resolveCloneErrorMessageRes(
+          TransportException("https://github.com/org/private.git: not authorized")
+        )
       )
-    ).isEqualTo(R.string.git_clone_error_not_found)
+      .isEqualTo(R.string.git_clone_error_auth)
 
     assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(
-        TransportException("connection error", UnknownHostException("github.com"))
+        GitCloneHelper.resolveCloneErrorMessageRes(
+          TransportException("https://github.com/org/missing.git: repository not found")
+        )
       )
-    ).isEqualTo(R.string.git_clone_error_network)
+      .isEqualTo(R.string.git_clone_error_not_found)
 
     assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(
-        RuntimeException("wrapped", SocketTimeoutException("Read timed out"))
+        GitCloneHelper.resolveCloneErrorMessageRes(
+          TransportException("connection error", UnknownHostException("github.com"))
+        )
       )
-    ).isEqualTo(R.string.git_clone_error_network)
+      .isEqualTo(R.string.git_clone_error_network)
 
     assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(RuntimeException("Custom error details"))
-    ).isNull()
+        GitCloneHelper.resolveCloneErrorMessageRes(
+          RuntimeException("wrapped", SocketTimeoutException("Read timed out"))
+        )
+      )
+      .isEqualTo(R.string.git_clone_error_network)
 
-    assertThat(
-      GitCloneHelper.resolveCloneErrorMessageRes(null)
-    ).isEqualTo(R.string.git_clone_error_unknown)
+    assertThat(GitCloneHelper.resolveCloneErrorMessageRes(RuntimeException("Custom error details")))
+      .isNull()
+
+    assertThat(GitCloneHelper.resolveCloneErrorMessageRes(null))
+      .isEqualTo(R.string.git_clone_error_unknown)
   }
 }
