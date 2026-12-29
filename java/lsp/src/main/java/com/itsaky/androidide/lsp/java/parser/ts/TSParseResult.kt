@@ -26,11 +26,19 @@ import java.net.URI
  *
  * @author Akash Yadav
  */
-class TSParseResult(file: JavaFileObject, val tree: TSTree) : AutoCloseable {
-  val uri: URI = file.toUri()
-  val fileModified: Long = file.lastModified
+class TSParseResult(
+  val uri: URI,
+  val fileModified: Long,
+  val contentHash: String,
+  val tree: TSTree
+) {
+  constructor(
+    file: JavaFileObject,
+    contentHash: String,
+    tree: TSTree
+  ) : this(file.toUri(), file.lastModified, contentHash, tree)
 
-  override fun close() {
+  internal fun closeInternal() {
     tree.close()
   }
 }

@@ -31,7 +31,7 @@
     <item name="switchPreferenceStyle">@style/AppTheme.SwitchPreference</item>
     <item name="shapeAppearanceLargeComponent">@style/AppTheme.ShapeOverlay.Large</item>
     <item name="textAppearanceBodySmall">@style/TextAppearance.AndroidIDE.BodySmall</item>
-    <item name="colorSuccess">@color/green_500</item>
+    <item name="colorSuccess">@color/color_success</item>
   </style>
 
   <style name="Theme.AndroidIDE" parent="Theme.AndroidIDE.Styled">
@@ -55,7 +55,7 @@
   </style>
 
   <style name="TextAppearance.AndroidIDE.BodySmall" parent="TextAppearance.Material3.BodySmall">
-    <item name="android:textColor">@color/material_on_background_disabled</item>
+    <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
   </style>
 
   <style name="AppTheme.Splash" parent="Theme.SplashScreen">

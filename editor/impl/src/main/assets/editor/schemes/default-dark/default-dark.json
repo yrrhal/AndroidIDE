@@ -16,7 +16,7 @@
     "keyword": "#ff6060",
     "operator": "#4fc3f7",
     "attribute": "#afb42b",
-    "variable": "#ba68c8",
+    "variable": "#ce93d8",
     "field" : "#f0be4b",
     "constant": "#f0be4b",
     "number": "#8bc34a",
@@ -37,10 +37,10 @@
     "xml.ref": "#90caf9",
     "ns_prefix": "#ce93d8",
 
-    "json.key": "#ba68c8",
+    "json.key": "#ce93d8",
     "json.escape": "#2196f3",
 
-    "log.err.text": "#f44336",
+    "log.err.text": "#ff6e66",
     "log.err.pr.fg" : "#000000",
     "log.err.pr.bg" : "#f44336",
 
@@ -54,7 +54,7 @@
 
     "log.debug.text": "#f5f5f5",
     "log.debug.pr.fg" : "#ffffff",
-    "log.debug.pr.bg" : "#9e9d24",
+    "log.debug.pr.bg" : "#5c5b00",
 
     "log.verbose.text": "#4fc3f7",
     "log.verbose.pr.fg" : "#000000",

@@ -41,10 +41,14 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
     super.onCreate(savedInstanceState)
 
     setSupportActionBar(binding.toolbar)
-    supportActionBar!!.setTitle(R.string.ide_preferences)
     supportActionBar!!.setDisplayHomeAsUpEnabled(true)
 
     binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+
+    supportFragmentManager.addOnBackStackChangedListener {
+      updateToolbarTitle()
+    }
+    updateToolbarTitle()
 
     if (savedInstanceState != null) {
       return
@@ -59,9 +63,19 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
       IDEPreferencesFragment.EXTRA_CHILDREN,
       ArrayList(prefs.children)
     )
+    args.putInt(IDEPreferencesFragment.EXTRA_TITLE, R.string.ide_preferences)
 
     rootFragment.arguments = args
     loadFragment(rootFragment)
+  }
+
+  private fun updateToolbarTitle() {
+    val currentFragment = supportFragmentManager.findFragmentById(binding.fragmentContainer.id)
+    val titleRes = currentFragment?.arguments
+      ?.getInt(IDEPreferencesFragment.EXTRA_TITLE, 0)
+      ?.takeIf { it != 0 }
+      ?: R.string.ide_preferences
+    supportActionBar?.setTitle(titleRes)
   }
 
   override fun onApplySystemBarInsets(insets: Insets) {

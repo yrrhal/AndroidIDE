@@ -16,76 +16,36 @@
  */
 package com.itsaky.androidide.lsp.java.actions.diagnostics
 
-import com.itsaky.androidide.actions.ActionData
-import com.itsaky.androidide.actions.hasRequiredData
-import com.itsaky.androidide.actions.markInvisible
-import com.itsaky.androidide.actions.requireFile
-import com.itsaky.androidide.actions.requirePath
-import com.itsaky.androidide.lsp.java.JavaCompilerProvider
-import com.itsaky.androidide.lsp.java.actions.BaseJavaCodeAction
+import com.itsaky.androidide.lsp.java.actions.BaseJavaDiagnosticAction
+import com.itsaky.androidide.lsp.java.compiler.CompileTask
 import com.itsaky.androidide.lsp.java.models.DiagnosticCode
 import com.itsaky.androidide.lsp.java.rewrite.AddException
+import com.itsaky.androidide.lsp.java.rewrite.Rewrite
 import com.itsaky.androidide.lsp.java.utils.CodeActionUtils
 import com.itsaky.androidide.lsp.models.DiagnosticItem
-import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.resources.R
-import org.slf4j.LoggerFactory
+import java.nio.file.Path
 
 /** @author Akash Yadav */
-class AddThrowsAction : BaseJavaCodeAction() {
+class AddThrowsAction : BaseJavaDiagnosticAction() {
 
   override val id = "ide.editor.lsp.java.diagnostics.addThrows"
-  override var label: String = ""
-  private val diagnosticCode = DiagnosticCode.NOT_THROWN.id
-
+  override val diagnosticCode = DiagnosticCode.NOT_THROWN.id
   override val titleTextRes: Int = R.string.action_add_throws
+  override val failureMessage: String = "Unable to add 'throws' expression"
 
-  companion object {
-
-    private val log = LoggerFactory.getLogger(AddThrowsAction::class.java)
-  }
-
-  override fun prepare(data: ActionData) {
-    super.prepare(data)
-
-    if (!visible || !data.hasRequiredData(DiagnosticItem::class.java)) {
-      markInvisible()
-      return
-    }
-
-    val diagnostic = data[DiagnosticItem::class.java]!!
-    if (diagnosticCode != diagnostic.code) {
-      markInvisible()
-      return
-    }
-  }
-
-  override suspend fun execAction(data: ActionData): Any {
-    val diagnostic = data[DiagnosticItem::class.java]!!
-    val compiler =
-      JavaCompilerProvider.get(
-        IProjectManager.getInstance().getWorkspace()?.findModuleForFile(data.requireFile(), false)
-          ?: return Any()
-      )
-    val file = data.requirePath()
-    return compiler.compile(file).get { task ->
-      val needsThrow = CodeActionUtils.findMethod(task, diagnostic.range)
-      val exceptionName = CodeActionUtils.extractExceptionName(diagnostic.message)
-      return@get AddException(
-        needsThrow.className,
-        needsThrow.methodName,
-        needsThrow.erasedParameterTypes,
-        exceptionName
-      )
-    }
-  }
-
-  override fun postExec(data: ActionData, result: Any) {
-    if (result !is AddException) {
-      log.warn("Unable to add 'throws' expression")
-      return
-    }
-
-    performCodeAction(data, result)
+  override fun createRewrite(
+    task: CompileTask,
+    file: Path,
+    diagnostic: DiagnosticItem
+  ): Rewrite {
+    val needsThrow = CodeActionUtils.findMethod(task, diagnostic.range)
+    val exceptionName = CodeActionUtils.extractExceptionName(diagnostic.message)
+    return AddException(
+      needsThrow.className,
+      needsThrow.methodName,
+      needsThrow.erasedParameterTypes,
+      exceptionName
+    )
   }
 }

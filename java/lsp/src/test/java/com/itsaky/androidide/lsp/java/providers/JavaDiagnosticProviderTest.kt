@@ -14,391 +14,410 @@
  *  You should have received a copy of the GNU General Public License
  *   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 package com.itsaky.androidide.lsp.java.providers
 
 import com.google.common.truth.Truth.assertThat
-import com.itsaky.androidide.lsp.java.compiler.CompileTask
-import com.itsaky.androidide.lsp.models.DiagnosticItem
+import com.itsaky.androidide.eventbus.events.editor.ChangeType
+import com.itsaky.androidide.eventbus.events.editor.DocumentChangeEvent
+import com.itsaky.androidide.eventbus.events.editor.DocumentOpenEvent
+import com.itsaky.androidide.lsp.java.JavaCompilerProvider
+import com.itsaky.androidide.lsp.java.JavaLSPTest
+import com.itsaky.androidide.lsp.java.JavaLanguageServer
+import com.itsaky.androidide.lsp.java.compiler.JavaCompilerService
+import com.itsaky.androidide.lsp.java.compiler.SynchronizedTask
+import com.itsaky.androidide.lsp.java.models.CompilationRequest
+import com.itsaky.androidide.lsp.models.CompletionParams
 import com.itsaky.androidide.lsp.models.DiagnosticResult
-import com.itsaky.androidide.lsp.models.DiagnosticSeverity
 import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
-import com.itsaky.androidide.progress.ProgressManager
-import openjdk.source.tree.CompilationUnitTree
-import openjdk.tools.javac.api.JavacTaskImpl
+import com.itsaky.androidide.progress.ICancelChecker
+import com.itsaky.androidide.progress.ProgressManager.Companion.abortIfCancelled
+import com.itsaky.androidide.projects.FileManager
+import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.projects.ModuleProject
+import com.itsaky.androidide.projects.util.findAppModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Before
 import org.junit.Test
-import org.mockito.kotlin.mock
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.nio.file.Path
-import java.nio.file.Paths
-import java.time.Instant
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
 class JavaDiagnosticProviderTest {
 
-  private val fileA: Path = Paths.get("/workspace/src/FileA.java")
-  private val fileB: Path = Paths.get("/workspace/src/FileB.java")
+  @Before
+  fun setup() {
+    JavaLSPTest.setup()
+  }
 
-  @Test
-  fun testPerFileCacheIsolationAcrossTwoFiles() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    val lastModified = mutableMapOf(
-      fileA to baseTime,
-      fileB to baseTime
+  private fun openTestFile(): Pair<Path, String> {
+    JavaLSPTest.openFile("completion/MembersCompletionTest")
+    val file = JavaLSPTest.file!!
+    val content = file.toFile().readText()
+    FileManager.onDocumentOpen(DocumentOpenEvent(file, content, 1))
+    return file to content
+  }
+
+  private fun modifyFile(file: Path, newContent: String, version: Int) {
+    Thread.sleep(5)
+    FileManager.onDocumentContentChange(
+      DocumentChangeEvent(file, newContent, newContent, version, ChangeType.INSERT, 0, Range.NONE)
     )
-    var now = baseTime.plusSeconds(10)
-    val compileCounts = mutableMapOf<Path, Int>()
-
-    val diagA = diagnosticItem("Error in A", 1)
-    val diagB = diagnosticItem("Error in B", 2)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { file ->
-        mockCompiler {
-          compileCounts[file] = (compileCounts[file] ?: 0) + 1
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { file -> lastModified.getValue(file) },
-      clock = { now },
-      diagnosticsFinder = { _, file ->
-        when (file) {
-          fileA -> listOf(diagA)
-          fileB -> listOf(diagB)
-          else -> emptyList()
-        }
-      }
-    )
-
-    val resultA1 = provider.analyze(fileA)
-    now = now.plusSeconds(5)
-    val resultB1 = provider.analyze(fileB)
-
-    assertThat(resultA1).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(resultB1).isEqualTo(DiagnosticResult(fileB, listOf(diagB)))
-    assertThat(compileCounts[fileA]).isEqualTo(1)
-    assertThat(compileCounts[fileB]).isEqualTo(1)
-
-    // Re-analyzing unmodified fileA must return fileA's cached diagnostics (not fileB's)
-    // and must not recompile.
-    val resultA2 = provider.analyze(fileA)
-    val resultB2 = provider.analyze(fileB)
-
-    assertThat(resultA2).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(resultB2).isEqualTo(DiagnosticResult(fileB, listOf(diagB)))
-    assertThat(compileCounts[fileA]).isEqualTo(1)
-    assertThat(compileCounts[fileB]).isEqualTo(1)
   }
 
-  @Test
-  fun testCancelledAnalysisDoesNotPoisonTimestamp() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    var now = baseTime.plusSeconds(10)
-    val attempts = AtomicInteger(0)
-    val diagA = diagnosticItem("Recovered diagnostic", 3)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          if (attempts.incrementAndGet() == 1) {
-            throw CancellationException("Cancelled by completion")
-          }
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
-
-    val cancelled = provider.analyze(fileA)
-    assertThat(cancelled).isEqualTo(DiagnosticResult.NO_UPDATE)
-    assertThat(attempts.get()).isEqualTo(1)
-
-    // Subsequent analysis of the unmodified file must NOT hit a poisoned timestamp.
-    now = now.plusSeconds(5)
-    val recovered = provider.analyze(fileA)
-    assertThat(recovered).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(attempts.get()).isEqualTo(2)
-  }
-
-  @Test
-  fun testCancelledAnalysisAfterEditPreservesPreviousCacheAndDoesNotUpdateTimestamp() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    var modifiedAt = baseTime
-    var now = baseTime.plusSeconds(10)
-    val attempts = AtomicInteger(0)
-    val initialDiag = diagnosticItem("Initial error", 1)
-    val updatedDiag = diagnosticItem("Updated error", 2)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          when (attempts.incrementAndGet()) {
-            1 -> createCompileTask(valid = true)
-            2 -> throw CancellationException("Cancelled during re-analysis")
-            else -> createCompileTask(valid = true)
-          }
-        }
-      },
-      lastModifiedProvider = { modifiedAt },
-      clock = { now },
-      diagnosticsFinder = { _, _ ->
-        if (attempts.get() == 1) listOf(initialDiag) else listOf(updatedDiag)
-      }
-    )
-
-    // First valid analysis caches initialDiag at t+10.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(initialDiag)))
-
-    // User edits file at t+20; analysis at t+30 is cancelled.
-    modifiedAt = baseTime.plusSeconds(20)
-    now = baseTime.plusSeconds(30)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult.NO_UPDATE)
-    assertThat(attempts.get()).isEqualTo(2)
-
-    // Next timer tick at t+40 without any further edit must still recompile
-    // because the cached timestamp remained at t+10 (< t+20).
-    now = baseTime.plusSeconds(40)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(updatedDiag)))
-    assertThat(attempts.get()).isEqualTo(3)
-  }
-
-  @Test
-  fun testCompilerFailureDoesNotPoisonTimestamp() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    var now = baseTime.plusSeconds(10)
-    val attempts = AtomicInteger(0)
-    val diagA = diagnosticItem("After failure", 4)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          if (attempts.incrementAndGet() == 1) {
-            throw RuntimeException("Compiler crash")
-          }
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
-
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult.NO_UPDATE)
-    assertThat(attempts.get()).isEqualTo(1)
-
-    now = now.plusSeconds(5)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(attempts.get()).isEqualTo(2)
-  }
-
-  @Test
-  fun testInvalidCompileTaskDoesNotCacheNoUpdateOrBumpTimestamp() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    var modifiedAt = baseTime
-    var now = baseTime.plusSeconds(10)
-    val attempts = AtomicInteger(0)
-    val validDiag = diagnosticItem("Valid diagnostic", 5)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          when (attempts.incrementAndGet()) {
-            1 -> createCompileTask(valid = false)
-            2 -> createCompileTask(valid = true)
-            3 -> createCompileTask(valid = false)
-            else -> createCompileTask(valid = true)
-          }
-        }
-      },
-      lastModifiedProvider = { modifiedAt },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(validDiag) }
-    )
-
-    // No prior cache + invalid task -> returns NO_UPDATE without caching it.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult.NO_UPDATE)
-    assertThat(attempts.get()).isEqualTo(1)
-
-    // Subsequent run without edits must recompile and succeed.
-    now = baseTime.plusSeconds(20)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(validDiag)))
-    assertThat(attempts.get()).isEqualTo(2)
-
-    // File edited -> invalid task falls back to prior cached result for fileA
-    // without advancing the cached timestamp.
-    modifiedAt = baseTime.plusSeconds(30)
-    now = baseTime.plusSeconds(40)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(validDiag)))
-    assertThat(attempts.get()).isEqualTo(3)
-
-    // Next run without further edits must still recompile because timestamp stayed at t+20.
-    now = baseTime.plusSeconds(50)
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(validDiag)))
-    assertThat(attempts.get()).isEqualTo(4)
-  }
-
-  @Test
-  fun testEditDuringCompilationTriggersFreshAnalysis() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    var modifiedAt = baseTime
-    var now = baseTime.plusSeconds(10)
-    val attempts = AtomicInteger(0)
-    val firstDiag = diagnosticItem("Stale diagnostic", 1)
-    val secondDiag = diagnosticItem("Fresh diagnostic", 2)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          val attempt = attempts.incrementAndGet()
-          if (attempt == 1) {
-            // Simulate user editing the file while compilation is in flight.
-            modifiedAt = baseTime.plusSeconds(15)
-            now = baseTime.plusSeconds(20)
-          }
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { modifiedAt },
-      clock = { now },
-      diagnosticsFinder = { _, _ ->
-        if (attempts.get() == 1) listOf(firstDiag) else listOf(secondDiag)
-      }
-    )
-
-    // First run captures pre-compile timestamp t+10, while file is edited at t+15.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(firstDiag)))
-    assertThat(attempts.get()).isEqualTo(1)
-
-    // Because cached timestamp is t+10 (< t+15), next analyze must recompile.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(secondDiag)))
-    assertThat(attempts.get()).isEqualTo(2)
-  }
-
-  @Test
-  fun testClearTimestampEvictsOnlyTargetFile() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    val now = baseTime.plusSeconds(10)
-    val compileCounts = mutableMapOf<Path, Int>()
-    val diagA = diagnosticItem("Diag A", 1)
-    val diagB = diagnosticItem("Diag B", 2)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { file ->
-        mockCompiler {
-          compileCounts[file] = (compileCounts[file] ?: 0) + 1
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, file ->
-        if (file == fileA) listOf(diagA) else listOf(diagB)
-      }
-    )
-
-    provider.analyze(fileA)
-    provider.analyze(fileB)
-    assertThat(compileCounts[fileA]).isEqualTo(1)
-    assertThat(compileCounts[fileB]).isEqualTo(1)
-
-    provider.clearTimestamp(fileA)
-
-    // fileA must be recompiled, while fileB must still be served from cache.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(provider.analyze(fileB)).isEqualTo(DiagnosticResult(fileB, listOf(diagB)))
-    assertThat(compileCounts[fileA]).isEqualTo(2)
-    assertThat(compileCounts[fileB]).isEqualTo(1)
-  }
-
-  @Test
-  fun testCrossThreadCancelStopsAnalysisAndLeavesCacheClean() {
-    val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    val now = baseTime.plusSeconds(10)
-    val compileStarted = CountDownLatch(1)
-    val allowFinish = CountDownLatch(1)
-    val attempts = AtomicInteger(0)
-    val diagA = diagnosticItem("After cancel", 1)
-
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = {
-        mockCompiler {
-          if (attempts.incrementAndGet() == 1) {
-            compileStarted.countDown()
-            allowFinish.await(5, TimeUnit.SECONDS)
-            ProgressManager.abortIfCancelled()
-          }
-          createCompileTask(valid = true)
-        }
-      },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
-
-    val resultRef = AtomicReference<DiagnosticResult>()
-    val caller = Thread {
-      resultRef.set(provider.analyze(fileA))
-    }
-    caller.start()
-
-    assertThat(compileStarted.await(5, TimeUnit.SECONDS)).isTrue()
-    assertThat(provider.isAnalyzing()).isTrue()
-
-    provider.cancel()
-    allowFinish.countDown()
-    caller.join(5000)
-
-    assertThat(resultRef.get()).isEqualTo(DiagnosticResult.NO_UPDATE)
-    assertThat(provider.isAnalyzing()).isFalse()
-
-    // Verify timestamp was not poisoned by the cancelled run.
-    assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult(fileA, listOf(diagA)))
-    assertThat(attempts.get()).isEqualTo(2)
-  }
-
-  private fun mockCompiler(onCompile: () -> CompileTask): JavaDiagnosticProvider.CompilerSession {
-    return object : JavaDiagnosticProvider.CompilerSession {
-      override fun compile(
-        file: Path,
-        action: (CompileTask) -> DiagnosticResult
-      ): DiagnosticResult {
-        return action(onCompile())
-      }
-
-      override fun destroy() {}
-    }
-  }
-
-  private fun createCompileTask(valid: Boolean): CompileTask {
-    val compileTask = mock<CompileTask>()
-    if (valid) {
-      setField(compileTask, "task", mock<JavacTaskImpl>())
-      setField(compileTask, "roots", listOf(mock<CompilationUnitTree>()))
-    } else {
-      setField(compileTask, "task", null)
-      setField(compileTask, "roots", emptyList<CompilationUnitTree>())
-    }
-    return compileTask
-  }
-
-  private fun setField(target: Any, fieldName: String, value: Any?) {
-    val field = CompileTask::class.java.getDeclaredField(fieldName)
+  private fun getField(target: Any, name: String): Any? {
+    val field = JavaCompilerService::class.java.getDeclaredField(name)
     field.isAccessible = true
-    field.set(target, value)
+    return field.get(target)
   }
 
-  private fun diagnosticItem(message: String, line: Int): DiagnosticItem {
-    return DiagnosticItem(
-      message = message,
-      code = "test.code",
-      range = Range(Position(line, 0), Position(line, 5)),
-      source = "javac",
-      severity = DiagnosticSeverity.ERROR
-    )
+  @Test
+  fun `cache hit returns cached diagnostics without creating compiler`() = runBlocking {
+    val (file, _) = openTestFile()
+    val creationCount = AtomicInteger(0)
+    val provider = JavaDiagnosticProvider { module ->
+      creationCount.incrementAndGet()
+      JavaCompilerService(module)
+    }
+
+    try {
+      val first = provider.analyze(file)
+      assertThat(creationCount.get()).isEqualTo(1)
+      assertThat(first).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+
+      val second = provider.analyze(file)
+      assertThat(creationCount.get()).isEqualTo(1)
+      assertThat(second).isSameInstanceAs(first)
+    } finally {
+      provider.shutdown()
+    }
+  }
+
+  @Test
+  fun `compiler construction and compile defer classpath and bootclasspath materialization`() {
+    val (file, _) = openTestFile()
+    val module = findAppModule()!!
+
+    val compiler = JavaCompilerService(module)
+    try {
+      // Neither classPathClasses nor bootClasspathClasses should be materialized on construction.
+      assertThat(getField(compiler, "classPathClasses")).isNull()
+      assertThat(getField(compiler, "bootClasspathClasses")).isNull()
+
+      // Compiling a file for diagnostics must not materialize class-name sets either.
+      val diagnosticsCount = compiler.compile(file).get { task ->
+        task.diagnostics.size
+      }
+      assertThat(diagnosticsCount).isAtLeast(0)
+      assertThat(getField(compiler, "classPathClasses")).isNull()
+      assertThat(getField(compiler, "bootClasspathClasses")).isNull()
+
+      // Copying a lazy compiler keeps the copy lazy as well.
+      val lazyCopy = compiler.copy()
+      try {
+        assertThat(getField(lazyCopy, "classPathClasses")).isNull()
+        assertThat(getField(lazyCopy, "bootClasspathClasses")).isNull()
+      } finally {
+        lazyCopy.destroy()
+      }
+
+      // Calling publicTopLevelTypes() materializes and returns source, classpath, and bootclasspath types.
+      val types = compiler.publicTopLevelTypes()
+      assertThat(getField(compiler, "classPathClasses")).isNotNull()
+      assertThat(getField(compiler, "bootClasspathClasses")).isNotNull()
+      assertThat(types).isNotEmpty()
+      assertThat(types).contains("com.itsaky.test.app.MainActivity")
+      assertThat(types).contains("java.lang.String")
+
+      // Copying an already-materialized compiler shares the materialized sets.
+      val warmCopy = compiler.copy()
+      try {
+        assertThat(getField(warmCopy, "classPathClasses"))
+          .isSameInstanceAs(getField(compiler, "classPathClasses"))
+        assertThat(getField(warmCopy, "bootClasspathClasses"))
+          .isSameInstanceAs(getField(compiler, "bootClasspathClasses"))
+      } finally {
+        warmCopy.destroy()
+      }
+    } finally {
+      compiler.destroy()
+    }
+  }
+
+  @Test
+  fun `consecutive diagnostic runs reuse per-module compiler isolated from completion compiler`() =
+    runBlocking {
+      val (file, content) = openTestFile()
+      val module = findAppModule()!!
+      val creationCount = AtomicInteger(0)
+      val provider = JavaDiagnosticProvider { m ->
+        creationCount.incrementAndGet()
+        JavaCompilerService(m)
+      }
+
+      try {
+        val completionCompiler = JavaCompilerProvider.get(module)
+
+        val first = provider.analyze(file)
+        val diagCompiler1 = provider.getCachedCompiler(module)
+        assertThat(first).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+        assertThat(diagCompiler1).isNotNull()
+        assertThat(diagCompiler1).isNotSameInstanceAs(completionCompiler)
+        assertThat(creationCount.get()).isEqualTo(1)
+
+        // Edit the file and analyze again: must reuse the same diagnostic compiler instance.
+        modifyFile(file, "$content\n// edit 1", 2)
+        val second = provider.analyze(file)
+        val diagCompiler2 = provider.getCachedCompiler(module)
+        assertThat(second).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+        assertThat(diagCompiler2).isSameInstanceAs(diagCompiler1)
+        assertThat(creationCount.get()).isEqualTo(1)
+
+        // Diagnostics should never materialize class-name sets on the diagnostic compiler.
+        assertThat(getField(diagCompiler1!!, "classPathClasses")).isNull()
+        assertThat(getField(diagCompiler1, "bootClasspathClasses")).isNull()
+      } finally {
+        provider.shutdown()
+      }
+    }
+
+  @Test
+  fun `unrecoverable compilation error evicts and destroys diagnostic compiler`() = runBlocking {
+    val (file, content) = openTestFile()
+    val module = findAppModule()!!
+    val creationCount = AtomicInteger(0)
+    val destroyedCount = AtomicInteger(0)
+
+    val provider = JavaDiagnosticProvider { m ->
+      val index = creationCount.incrementAndGet()
+      object : JavaCompilerService(m) {
+        override fun compile(request: CompilationRequest): SynchronizedTask {
+          if (index == 1) {
+            throw IllegalStateException("Simulated unrecoverable javac failure")
+          }
+          return super.compile(request)
+        }
+
+        override fun destroy() {
+          destroyedCount.incrementAndGet()
+          super.destroy()
+        }
+      }
+    }
+
+    try {
+      val failedResult = provider.analyze(file)
+      assertThat(failedResult).isEqualTo(DiagnosticResult.NO_UPDATE)
+      assertThat(creationCount.get()).isEqualTo(1)
+      assertThat(destroyedCount.get()).isEqualTo(1)
+      assertThat(provider.getCachedCompiler(module)).isNull()
+
+      // Next analysis pass creates a fresh compiler and succeeds.
+      modifyFile(file, "$content\n// after failure", 2)
+      val recovered = provider.analyze(file)
+      assertThat(recovered).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+      assertThat(creationCount.get()).isEqualTo(2)
+      assertThat(provider.getCachedCompiler(module)).isNotNull()
+    } finally {
+      provider.shutdown()
+    }
+  }
+
+  @Test
+  fun `setupWorkspace and shutdown destroy and evict diagnostic compilers`() = runBlocking {
+    val (file, _) = openTestFile()
+    val workspace = IProjectManager.getInstance().getWorkspace()!!
+    val module = findAppModule()!!
+
+    val server = JavaLanguageServer()
+    val diagnosticProvider = server.diagnosticProvider!!
+    try {
+      val result = server.analyze(file)
+      assertThat(result).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+
+      val compilerBeforeReload = diagnosticProvider.getCachedCompiler(module)
+      assertThat(compilerBeforeReload).isNotNull()
+
+      // Workspace reload must destroy and evict cached diagnostic compilers.
+      server.setupWorkspace(workspace)
+      assertThat(diagnosticProvider.getCachedCompiler(module)).isNull()
+
+      // Next analysis creates a new compiler instance.
+      val resultAfterReload = server.analyze(file)
+      assertThat(resultAfterReload).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+      val compilerAfterReload = diagnosticProvider.getCachedCompiler(module)
+      assertThat(compilerAfterReload).isNotNull()
+      assertThat(compilerAfterReload).isNotSameInstanceAs(compilerBeforeReload)
+    } finally {
+      server.shutdown()
+    }
+
+    assertThat(diagnosticProvider.getCachedCompiler(module)).isNull()
+    assertThat(diagnosticProvider.isExecutorShutdown()).isTrue()
+  }
+
+  @Test
+  fun `analyze suspends caller dispatcher cancels cleanly and does not block completion`() =
+    runBlocking {
+      val (file, _) = openTestFile()
+      val compileStarted = CountDownLatch(1)
+      val compileCancelled = AtomicBoolean(false)
+
+      val provider = JavaDiagnosticProvider { m ->
+        object : JavaCompilerService(m) {
+          override fun compile(request: CompilationRequest): SynchronizedTask {
+            compileStarted.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (System.nanoTime() < deadline) {
+              try {
+                abortIfCancelled()
+              } catch (err: Throwable) {
+                compileCancelled.set(true)
+                throw err
+              }
+              Thread.sleep(10)
+            }
+            return super.compile(request)
+          }
+        }
+      }
+
+      val singleCallerDispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "SingleCallerDispatcherThread").apply { isDaemon = true }
+      }.asCoroutineDispatcher()
+
+      try {
+        // Launch analyze on a 1-thread caller dispatcher; if analyze blocked the caller thread
+        // (e.g. via Thread.join), the sibling coroutine on the same 1-thread dispatcher could
+        // never run until analyze finished.
+        val analyzeDeferred = async(singleCallerDispatcher) {
+          provider.analyze(file)
+        }
+
+        assertThat(compileStarted.await(5, TimeUnit.SECONDS)).isTrue()
+
+        val callerThreadFree = CountDownLatch(1)
+        val siblingJob = launch(singleCallerDispatcher) {
+          callerThreadFree.countDown()
+        }
+        assertThat(callerThreadFree.await(2, TimeUnit.SECONDS)).isTrue()
+        siblingJob.join()
+
+        // Concurrent completion on JavaLanguageServer must not block on diagnostics.
+        val completionResult = withTimeout(5_000) {
+          async(Dispatchers.Default) {
+            JavaLSPTest.server.complete(
+              CompletionParams(Position(1, 0, 0), file, ICancelChecker.Default()).apply {
+                prefix = ""
+              }
+            )
+          }.await()
+        }
+        assertThat(completionResult).isNotNull()
+
+        // Cancelling diagnostics aborts cooperatively and returns NO_UPDATE.
+        provider.cancel()
+        val cancelledResult = withTimeout(5_000) { analyzeDeferred.await() }
+        assertThat(cancelledResult).isEqualTo(DiagnosticResult.NO_UPDATE)
+        assertThat(compileCancelled.get()).isTrue()
+        assertThat(provider.isAnalyzing()).isFalse()
+      } finally {
+        provider.shutdown()
+        singleCallerDispatcher.close()
+      }
+    }
+
+  private fun totalAllocatedBytes(): Long {
+    val mf = Class.forName("java.lang.management.ManagementFactory")
+    val bean = mf.getMethod("getThreadMXBean").invoke(null)
+    val mxBeanInterface = Class.forName("com.sun.management.ThreadMXBean")
+    val allIds = mxBeanInterface.getMethod("getAllThreadIds").invoke(bean) as LongArray
+    val getAlloc = mxBeanInterface.getMethod("getThreadAllocatedBytes", LongArray::class.java)
+    val bytes = getAlloc.invoke(bean, allIds) as LongArray
+    return bytes.filter { it > 0 }.sum()
+  }
+
+  @Test
+  fun `benchmark warm diagnostic reuse and cache hits`() = runBlocking {
+    val (file, content) = openTestFile()
+    val module = findAppModule()!!
+    val creationCount = AtomicInteger(0)
+    val provider = JavaDiagnosticProvider { m ->
+      creationCount.incrementAndGet()
+      JavaCompilerService(m)
+    }
+
+    try {
+      // Warmup
+      repeat(2) { i ->
+        modifyFile(file, "$content\n// warmup $i", i + 2)
+        provider.analyze(file)
+      }
+      assertThat(creationCount.get()).isEqualTo(1)
+
+      // Cache-hit benchmark (10 iterations on unmodified file)
+      val cacheHitLatenciesUs = mutableListOf<Long>()
+      val cacheHitAllocBytes = mutableListOf<Long>()
+      repeat(10) {
+        val allocBefore = totalAllocatedBytes()
+        val t0 = System.nanoTime()
+        val res = provider.analyze(file)
+        val elapsedUs = (System.nanoTime() - t0) / 1_000
+        val allocDelta = (totalAllocatedBytes() - allocBefore).coerceAtLeast(0)
+        assertThat(res).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+        cacheHitLatenciesUs.add(elapsedUs)
+        cacheHitAllocBytes.add(allocDelta)
+      }
+      assertThat(creationCount.get()).isEqualTo(1)
+
+      // Edited-file benchmark (10 iterations with file modified each pass)
+      val editedLatenciesMs = mutableListOf<Double>()
+      val editedAllocKb = mutableListOf<Long>()
+      repeat(10) { i ->
+        modifyFile(file, "$content\n// edit $i", i + 10)
+        val allocBefore = totalAllocatedBytes()
+        val t0 = System.nanoTime()
+        val res = provider.analyze(file)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        val allocDeltaKb = ((totalAllocatedBytes() - allocBefore).coerceAtLeast(0)) / 1024
+        assertThat(res).isNotEqualTo(DiagnosticResult.NO_UPDATE)
+        editedLatenciesMs.add(elapsedMs)
+        editedAllocKb.add(allocDeltaKb)
+      }
+
+      // Still only 1 compiler created, and zero classpath/bootclasspath sets materialized!
+      assertThat(creationCount.get()).isEqualTo(1)
+      val cached = provider.getCachedCompiler(module)!!
+      assertThat(getField(cached, "classPathClasses")).isNull()
+      assertThat(getField(cached, "bootClasspathClasses")).isNull()
+
+      fun medianLong(list: List<Long>): Long = list.sorted()[list.size / 2]
+      fun medianDouble(list: List<Double>): Double = list.sorted()[list.size / 2]
+
+      println(
+        "AFTER_BENCHMARK cache_hit_median_us=${medianLong(cacheHitLatenciesUs)} " +
+          "cache_hit_median_alloc_bytes=${medianLong(cacheHitAllocBytes)}"
+      )
+      println(
+        "AFTER_BENCHMARK edited_median_ms=${"%.2f".format(medianDouble(editedLatenciesMs))} " +
+          "edited_median_alloc_kb=${medianLong(editedAllocKb)}"
+      )
+    } finally {
+      provider.shutdown()
+    }
   }
 }

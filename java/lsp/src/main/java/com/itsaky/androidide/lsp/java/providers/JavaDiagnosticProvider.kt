@@ -26,12 +26,20 @@ import com.itsaky.androidide.progress.ProgressManager
 import com.itsaky.androidide.progress.ProgressManager.Companion.abortIfCancelled
 import com.itsaky.androidide.projects.FileManager
 import com.itsaky.androidide.projects.IProjectManager
+import com.itsaky.androidide.projects.ModuleProject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.time.Instant
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Code analyzer for java source code.
@@ -39,39 +47,22 @@ import java.util.concurrent.atomic.AtomicReference
  * @author Akash Yadav
  */
 class JavaDiagnosticProvider internal constructor(
-  private val compilerFactory: (Path) -> CompilerSession?,
-  private val lastModifiedProvider: (Path) -> Instant,
-  private val clock: () -> Instant,
-  private val diagnosticsFinder: (CompileTask, Path) -> List<DiagnosticItem>
+  private val compilerFactory: (ModuleProject) -> JavaCompilerService = { JavaCompilerService(it) },
+  private val moduleFinder: (Path) -> ModuleProject? = { file ->
+    IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
+  },
+  private val lastModifiedProvider: (Path) -> Instant = FileManager::getLastModified,
+  private val clock: () -> Instant = Instant::now,
+  private val diagnosticsFinder: (CompileTask, Path) -> List<DiagnosticItem> = ::findDiagnostics
 ) {
 
-  internal interface CompilerSession {
-    fun compile(file: Path, action: (CompileTask) -> DiagnosticResult): DiagnosticResult
-    fun destroy()
-  }
+  constructor() : this(compilerFactory = { JavaCompilerService(it) })
 
-  constructor() : this(
-    compilerFactory = { file ->
+  internal constructor(compilerFactory: (ModuleProject) -> JavaCompilerService) : this(
+    compilerFactory = compilerFactory,
+    moduleFinder = { file ->
       IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
-        ?.let { module ->
-          val compiler = JavaCompilerService(module)
-          object : CompilerSession {
-            override fun compile(
-              file: Path,
-              action: (CompileTask) -> DiagnosticResult
-            ): DiagnosticResult {
-              return compiler.compile(file).get { task -> action(task) }
-            }
-
-            override fun destroy() {
-              compiler.destroy()
-            }
-          }
-        }
-    },
-    lastModifiedProvider = FileManager::getLastModified,
-    clock = Instant::now,
-    diagnosticsFinder = ::findDiagnostics
+    }
   )
 
   private data class CachedDiagnostics(
@@ -81,15 +72,34 @@ class JavaDiagnosticProvider internal constructor(
 
   private val cachedDiagnostics = ConcurrentHashMap<Path, CachedDiagnostics>()
   private val analyzing = AtomicBoolean(false)
-  private val analyzingThread = AtomicReference<AnalyzingThread?>(null)
+  private val closed = AtomicBoolean(false)
+
+  private val compilerLock = Any()
+  private val compilers = ConcurrentHashMap<ModuleProject, JavaCompilerService>()
+
+  private val activeLock = Any()
+  private var activeJob: Job? = null
+  private var activeWorkerThread: Thread? = null
+
+  private val executor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "JavaAnalyzerThread").apply {
+      isDaemon = true
+    }
+  }
+  private val analysisDispatcher = executor.asCoroutineDispatcher()
 
   companion object {
 
     private val log = LoggerFactory.getLogger(JavaDiagnosticProvider::class.java)
   }
 
-  fun analyze(file: Path): DiagnosticResult {
+  suspend fun analyze(file: Path): DiagnosticResult {
     abortIfCancelled()
+    currentCoroutineContext().ensureActive()
+
+    if (closed.get()) {
+      return DiagnosticResult.NO_UPDATE
+    }
 
     log.debug("Analyzing: {}", file)
 
@@ -102,26 +112,74 @@ class JavaDiagnosticProvider internal constructor(
       return cached.result
     }
 
-    val compiler = compilerFactory(file) ?: return DiagnosticResult.NO_UPDATE
+    val module = moduleFinder(file) ?: return DiagnosticResult.NO_UPDATE
 
-    val previousThread = analyzingThread.getAndSet(null)
-    if (previousThread != null && analyzing.get()) {
-      log.debug("Cancelling currently analyzing thread...")
-      previousThread.cancel()
+    val job = Job(currentCoroutineContext()[Job])
+    synchronized(activeLock) {
+      if (closed.get()) {
+        job.cancel()
+        return DiagnosticResult.NO_UPDATE
+      }
+      cancelActiveLocked()
+      activeJob = job
+      analyzing.set(true)
     }
 
-    val thread = AnalyzingThread(compiler, file)
-    analyzingThread.set(thread)
-    analyzing.set(true)
+    return try {
+      withContext(analysisDispatcher + job) {
+        clearStaleCancellation()
 
-    try {
-      thread.start()
-      thread.join()
+        val shouldRun = synchronized(activeLock) {
+          if (closed.get() || activeJob !== job || !job.isActive) {
+            false
+          } else {
+            activeWorkerThread = Thread.currentThread()
+            true
+          }
+        }
+        if (!shouldRun) {
+          return@withContext DiagnosticResult.NO_UPDATE
+        }
+
+        val startedAt = clock()
+        var compiler: JavaCompilerService? = null
+        try {
+          compiler = getOrCreateCompiler(module)
+          compiler.compile(file).get { task -> doAnalyze(file, task, startedAt) }
+        } catch (err: Throwable) {
+          if (CancelChecker.isCancelled(err)) {
+            log.error("Analyze request cancelled")
+          } else {
+            log.warn("Unable to analyze file", err)
+            compiler?.let { evictCompiler(module, it) }
+          }
+          DiagnosticResult.NO_UPDATE
+        } finally {
+          synchronized(activeLock) {
+            if (activeJob === job) {
+              activeWorkerThread = null
+              activeJob = null
+              analyzing.set(false)
+            }
+          }
+          clearStaleCancellation()
+        }
+      }
+    } catch (_: CancellationException) {
+      DiagnosticResult.NO_UPDATE
+    } catch (err: RejectedExecutionException) {
+      log.debug("Diagnostic analyzer executor is shut down", err)
+      DiagnosticResult.NO_UPDATE
     } finally {
-      analyzingThread.compareAndSet(thread, null)
+      job.complete()
+      synchronized(activeLock) {
+        if (activeJob === job) {
+          activeWorkerThread = null
+          activeJob = null
+          analyzing.set(false)
+        }
+      }
     }
-
-    return thread.result
   }
 
   fun isAnalyzing(): Boolean {
@@ -129,11 +187,78 @@ class JavaDiagnosticProvider internal constructor(
   }
 
   fun cancel() {
-    this.analyzingThread.get()?.cancel()
+    synchronized(activeLock) {
+      cancelActiveLocked()
+    }
   }
 
   fun clearTimestamp(file: Path) {
     cachedDiagnostics.remove(file.normalize())
+  }
+
+  fun destroyCompilers() {
+    cancel()
+    val toDestroy: List<JavaCompilerService>
+    synchronized(compilerLock) {
+      toDestroy = compilers.values.toList()
+      compilers.clear()
+    }
+    cachedDiagnostics.clear()
+    toDestroy.forEach { it.destroy() }
+  }
+
+  fun shutdown() {
+    closed.set(true)
+    destroyCompilers()
+    analysisDispatcher.close()
+    executor.shutdownNow()
+  }
+
+  internal fun getOrCreateCompiler(module: ModuleProject): JavaCompilerService {
+    synchronized(compilerLock) {
+      val cached = compilers[module]
+      if (cached != null && cached.module != null) {
+        return cached
+      }
+      val newInstance = compilerFactory(module)
+      compilers[module] = newInstance
+      return newInstance
+    }
+  }
+
+  internal fun getCachedCompiler(module: ModuleProject): JavaCompilerService? {
+    return compilers[module]
+  }
+
+  internal fun isExecutorShutdown(): Boolean {
+    return executor.isShutdown
+  }
+
+  private fun evictCompiler(module: ModuleProject, compiler: JavaCompilerService) {
+    val removed = synchronized(compilerLock) {
+      compilers.remove(module, compiler)
+    }
+    if (removed) {
+      compiler.destroy()
+    }
+  }
+
+  private fun cancelActiveLocked() {
+    val job = activeJob
+    val workerThread = activeWorkerThread
+    if (job != null || workerThread != null) {
+      log.debug("Cancelling currently analyzing job...")
+      workerThread?.let { ProgressManager.instance.cancel(it) }
+      job?.cancel()
+    }
+  }
+
+  private fun clearStaleCancellation() {
+    try {
+      abortIfCancelled()
+    } catch (_: CancellationException) {
+      // Drained stale cancellation state from a previous cancelled job on this worker thread.
+    }
   }
 
   private fun doAnalyze(file: Path, task: CompileTask, startedAt: Instant): DiagnosticResult {
@@ -163,34 +288,5 @@ class JavaDiagnosticProvider internal constructor(
   private fun isTaskValid(task: CompileTask?): Boolean {
     abortIfCancelled()
     return task?.task != null && task.roots != null && task.roots.size > 0
-  }
-
-  internal inner class AnalyzingThread(val compiler: CompilerSession, val file: Path) :
-    Thread("JavaAnalyzerThread") {
-
-    @Volatile
-    var result: DiagnosticResult = DiagnosticResult.NO_UPDATE
-
-    fun cancel() {
-      ProgressManager.instance.cancel(this)
-    }
-
-    override fun run() {
-      val startedAt = clock()
-      result =
-        try {
-          compiler.compile(file) { task -> doAnalyze(file, task, startedAt) }
-        } catch (err: Throwable) {
-          if (CancelChecker.isCancelled(err)) {
-            log.error("Analyze request cancelled")
-          } else {
-            log.warn("Unable to analyze file", err)
-          }
-          DiagnosticResult.NO_UPDATE
-        } finally {
-          compiler.destroy()
-          analyzing.set(false)
-        }
-    }
   }
 }

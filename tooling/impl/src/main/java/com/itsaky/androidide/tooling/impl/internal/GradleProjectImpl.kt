@@ -34,17 +34,37 @@ internal open class GradleProjectImpl (
 
   private val serialVersionUID = 1L
 
+  @Transient
+  @Volatile
+  private var cachedMetadata: ProjectMetadata? = null
+
+  internal val projectPath: String
+    get() = gradleProject.path
+
+  protected open fun createMetadata(): ProjectMetadata {
+    return ProjectMetadata(
+      gradleProject.name,
+      gradleProject.path,
+      gradleProject.projectDirectory,
+      gradleProject.buildDirectory,
+      gradleProject.description,
+      gradleProject.buildScript.sourceFile,
+      ProjectType.Gradle
+    )
+  }
+
+  internal fun computeMetadata(): ProjectMetadata {
+    cachedMetadata?.let { return it }
+    return synchronized(this) {
+      cachedMetadata?.let { return@synchronized it }
+      createMetadata().also { cachedMetadata = it }
+    }
+  }
+
   override fun getMetadata(): CompletableFuture<ProjectMetadata> {
+    cachedMetadata?.let { return CompletableFuture.completedFuture(it) }
     return CompletableFuture.supplyAsync {
-      ProjectMetadata(
-        gradleProject.name,
-        gradleProject.path,
-        gradleProject.projectDirectory,
-        gradleProject.buildDirectory,
-        gradleProject.description,
-        gradleProject.buildScript.sourceFile,
-        ProjectType.Gradle
-      )
+      computeMetadata()
     }
   }
 
