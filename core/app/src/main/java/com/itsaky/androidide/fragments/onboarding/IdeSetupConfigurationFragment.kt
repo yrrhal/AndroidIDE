@@ -96,7 +96,7 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
         installOpenssh.isEnabled = isChecked
       }
 
-      val sdkVersions = SdkVersion.entries.map { "SDK ${it.version}" }.reversed()
+      val sdkVersions = SdkVersion.supportedVersions().map { it.displayName }
       sdkVersion.setText(sdkVersions[0])
       sdkVersion.setAdapter(ArrayAdapter(
         requireContext(),

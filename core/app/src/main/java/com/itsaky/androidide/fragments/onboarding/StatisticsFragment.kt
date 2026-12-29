@@ -30,7 +30,7 @@ class StatisticsFragment : OnboardingFragment() {
 
   override fun createContentView(parent: ViewGroup, attachToParent: Boolean) {
     _content = LayoutOnboardingStatisticsBinding.inflate(layoutInflater, parent, attachToParent)
-    content.statOptIn.isChecked = true
+    content.statOptIn.isChecked = com.itsaky.androidide.preferences.internal.StatPreferences.statOptIn
   }
 
   override fun onDestroy() {

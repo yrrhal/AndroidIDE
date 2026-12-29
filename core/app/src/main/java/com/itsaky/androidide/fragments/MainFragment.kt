@@ -6,8 +6,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.itsaky.androidide.activities.MainActivity
 import com.itsaky.androidide.activities.PreferencesActivity
@@ -15,6 +18,7 @@ import com.itsaky.androidide.activities.TerminalActivity
 import com.itsaky.androidide.adapters.MainActionsListAdapter
 import com.itsaky.androidide.app.BaseApplication
 import com.itsaky.androidide.app.BaseIDEActivity
+import com.itsaky.androidide.app.configuration.IJdkDistributionProvider
 import com.itsaky.androidide.common.databinding.LayoutDialogProgressBinding
 import com.itsaky.androidide.databinding.FragmentMainBinding
 import com.itsaky.androidide.models.MainScreenAction
@@ -23,6 +27,8 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.tasks.runOnUiThread
 import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.Environment
+import com.itsaky.androidide.utils.ToolchainSetupHelper
+import com.itsaky.androidide.utils.WorkspacePermissionHelper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashSuccess
 import com.itsaky.androidide.viewmodel.MainViewModel
@@ -41,6 +47,26 @@ class MainFragment : BaseFragment() {
   private val viewModel by viewModels<MainViewModel>(
     ownerProducer = { requireActivity() })
   private var binding: FragmentMainBinding? = null
+
+  private var pendingStorageAction: (() -> Unit)? = null
+
+  private val ideSetupLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) {
+    refreshToolchainBanner()
+  }
+
+  private val legacyStoragePermissionLauncher = registerForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) {
+    onStoragePermissionResult()
+  }
+
+  private val allFilesStoragePermissionLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) {
+    onStoragePermissionResult()
+  }
 
   companion object {
 
@@ -88,6 +114,25 @@ class MainFragment : BaseFragment() {
     }
 
     binding!!.actions.adapter = MainActionsListAdapter(actions)
+
+    binding!!.toolchainSetupInstall.setOnClickListener {
+      ToolchainSetupHelper.createOneTapInstallIntentOrNotifyOffline(requireContext())?.let {
+        ideSetupLauncher.launch(it)
+      }
+    }
+
+    binding!!.toolchainSetupCustomize.setOnClickListener {
+      ToolchainSetupHelper.showCustomizeSetupDialog(requireContext()) { intent ->
+        ideSetupLauncher.launch(intent)
+      }
+    }
+
+    refreshToolchainBanner()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    refreshToolchainBanner()
   }
 
   override fun onDestroyView() {
@@ -95,8 +140,50 @@ class MainFragment : BaseFragment() {
     binding = null
   }
 
+  private fun refreshToolchainBanner() {
+    val currentBinding = binding ?: return
+    if (!isAdded) {
+      return
+    }
+    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+      IJdkDistributionProvider.getInstance().loadDistributions()
+      val isInstalled = ToolchainSetupHelper.isToolchainInstalled()
+      withContext(Dispatchers.Main) {
+        if (binding === currentBinding) {
+          currentBinding.toolchainSetupBanner.isVisible = !isInstalled
+        }
+      }
+    }
+  }
+
+  private fun ensureStoragePermission(action: () -> Unit) {
+    if (WorkspacePermissionHelper.isStoragePermissionGranted(requireContext())) {
+      action()
+      return
+    }
+
+    pendingStorageAction = action
+    WorkspacePermissionHelper.requestStoragePermission(
+      requireContext(),
+      legacyStoragePermissionLauncher,
+      allFilesStoragePermissionLauncher
+    )
+  }
+
+  private fun onStoragePermissionResult() {
+    val action = pendingStorageAction
+    pendingStorageAction = null
+    if (WorkspacePermissionHelper.isStoragePermissionGranted(requireContext())) {
+      action?.invoke()
+    } else {
+      flashError(string.msg_grant_permissions)
+    }
+  }
+
   private fun pickDirectory() {
-    pickDirectory(this::openProject)
+    ensureStoragePermission {
+      pickDirectory(this::openProject)
+    }
   }
 
   private fun showCreateProject() {
@@ -108,6 +195,12 @@ class MainFragment : BaseFragment() {
   }
 
   private fun cloneGitRepo() {
+    ensureStoragePermission {
+      showCloneGitRepoDialog()
+    }
+  }
+
+  private fun showCloneGitRepoDialog() {
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     val binding = LayoutDialogTextInputBinding.inflate(layoutInflater)
     binding.name.setHint(string.git_clone_repo_url)

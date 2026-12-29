@@ -256,6 +256,10 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
         return@runOnUiThread
       }
 
+      if (!com.itsaky.androidide.utils.WorkspacePermissionHelper.ensureInstallPackagesPermission(activity)) {
+        return@runOnUiThread
+      }
+
       ApkInstaller.installApk(
         activity,
         InstallationResultHandler.createEditorActivitySender(activity),

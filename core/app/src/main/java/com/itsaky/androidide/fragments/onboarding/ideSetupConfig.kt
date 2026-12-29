@@ -18,6 +18,7 @@
 package com.itsaky.androidide.fragments.onboarding
 
 import com.itsaky.androidide.app.configuration.CpuArch
+import com.itsaky.androidide.app.configuration.IDEBuildConfigProvider
 
 private val ARM_ONLY = arrayOf(CpuArch.AARCH64, CpuArch.ARM)
 private val ALL = arrayOf(CpuArch.AARCH64, CpuArch.ARM, CpuArch.X86_64)
@@ -46,6 +47,16 @@ enum class SdkVersion(val version: String, val supportedArchs: Array<CpuArch>) {
 
     @JvmStatic
     fun fromVersion(version: CharSequence) = entries.first { it.version.contentEquals(version) }
+
+    @JvmStatic
+    fun supportedVersions(
+      cpuArch: CpuArch = IDEBuildConfigProvider.getInstance().cpuArch
+    ): List<SdkVersion> = entries.filter { cpuArch in it.supportedArchs }.reversed()
+
+    @JvmStatic
+    fun latestSupported(
+      cpuArch: CpuArch = IDEBuildConfigProvider.getInstance().cpuArch
+    ): SdkVersion = supportedVersions(cpuArch).firstOrNull() ?: entries.last()
   }
 }
 

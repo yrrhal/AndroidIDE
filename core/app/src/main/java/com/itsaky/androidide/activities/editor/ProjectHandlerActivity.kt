@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CheckBox
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
 import androidx.appcompat.app.AlertDialog
@@ -29,6 +30,7 @@ import com.blankj.utilcode.util.SizeUtils
 import com.blankj.utilcode.util.ThreadUtils
 import com.itsaky.androidide.R
 import com.itsaky.androidide.R.string
+import com.itsaky.androidide.app.configuration.IJdkDistributionProvider
 import com.itsaky.androidide.databinding.LayoutSearchProjectBinding
 import com.itsaky.androidide.flashbar.Flashbar
 import com.itsaky.androidide.fragments.sheets.ProgressSheet
@@ -59,6 +61,7 @@ import com.itsaky.androidide.tooling.api.models.mapToSelectedVariants
 import com.itsaky.androidide.utils.DURATION_INDEFINITE
 import com.itsaky.androidide.utils.DialogUtils.newMaterialDialogBuilder
 import com.itsaky.androidide.utils.RecursiveFileSearcher
+import com.itsaky.androidide.utils.ToolchainSetupHelper
 import com.itsaky.androidide.utils.flashError
 import com.itsaky.androidide.utils.flashbarBuilder
 import com.itsaky.androidide.utils.resolveAttr
@@ -67,6 +70,7 @@ import com.itsaky.androidide.utils.withIcon
 import com.itsaky.androidide.viewmodel.BuildVariantsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.regex.Pattern
@@ -81,6 +85,13 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected var mSearchingProgress: ProgressSheet? = null
   protected var mFindInProjectDialog: AlertDialog? = null
   protected var syncNotificationFlashbar: Flashbar? = null
+  protected var toolchainMissingFlashbar: Flashbar? = null
+
+  private val ideSetupLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) {
+    reloadToolchainAfterSetup()
+  }
 
   protected var isFromSavedInstance = false
   protected var shouldInitialize = false
@@ -175,6 +186,9 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     syncNotificationFlashbar?.dismiss()
     syncNotificationFlashbar = null
 
+    toolchainMissingFlashbar?.dismiss()
+    toolchainMissingFlashbar = null
+
     if (isDestroying) {
       releaseServerListener()
       this.initializingFuture?.cancel(true)
@@ -260,6 +274,20 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   fun startServices() {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info("Build tools (JDK or Android SDK) are not installed. Skipping Gradle build service startup.")
+      val manager = ProjectManagerImpl.getInstance()
+      GeneralPreferences.lastOpenedProject = manager.projectDirPath
+      try {
+        supportActionBar?.subtitle = manager.projectDir.name
+      } catch (_: Throwable) {
+        // ignored
+      }
+      initLspClient()
+      notifyToolchainMissing()
+      return
+    }
+
     val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) as GradleBuildService?
     if (editorViewModel.isBoundToBuildSerice && service != null) {
       log.info("Reusing already started Gradle build service")
@@ -286,6 +314,46 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     initLspClient()
   }
 
+  protected fun notifyToolchainMissing() {
+    if (toolchainMissingFlashbar?.isShowing() == true) {
+      return
+    }
+
+    this.toolchainMissingFlashbar = flashbarBuilder(
+      duration = DURATION_INDEFINITE,
+      backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
+      messageColor = resolveAttr(R.attr.colorOnSecondaryContainer)
+    )
+      .withIcon(R.drawable.ic_alert, colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer))
+      .message(string.msg_toolchain_missing_editor)
+      .positiveActionText(string.action_install_tools)
+      .positiveActionTapListener { bar ->
+        ToolchainSetupHelper.createOneTapInstallIntentOrNotifyOffline(this)?.let { intent ->
+          bar.dismiss()
+          ideSetupLauncher.launch(intent)
+        }
+      }
+      .negativeActionText(android.R.string.cancel)
+      .negativeActionTapListener(Flashbar::dismiss)
+      .build()
+
+    this.toolchainMissingFlashbar?.showOnUiThread()
+  }
+
+  private fun reloadToolchainAfterSetup() {
+    editorActivityScope.launch(Dispatchers.IO) {
+      IJdkDistributionProvider.getInstance().loadDistributions()
+      val isInstalled = ToolchainSetupHelper.isToolchainInstalled()
+      withContext(Dispatchers.Main) {
+        if (!isFinishing && !isDestroyed && isInstalled) {
+          toolchainMissingFlashbar?.dismiss()
+          toolchainMissingFlashbar = null
+          startServices()
+        }
+      }
+    }
+  }
+
   /**
    * Initialize (sync) the project.
    *
@@ -293,6 +361,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    *    This function is called asynchronously.
    */
   fun initializeProject(buildVariantsProvider: () -> Map<String, String>) {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info("Skipping project initialization because build tools are not installed.")
+      notifyToolchainMissing()
+      return
+    }
+
     executeWithProgress { progress ->
       executeAsyncProvideError(buildVariantsProvider::invoke) { result, error ->
         com.itsaky.androidide.tasks.runOnUiThread {
@@ -355,6 +429,12 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    * @param buildVariants A map of project paths to the selected build variants.
    */
   fun initializeProject(buildVariants: Map<String, String>) {
+    if (!ToolchainSetupHelper.isToolchainInstalled()) {
+      log.info("Skipping project initialization because build tools are not installed.")
+      notifyToolchainMissing()
+      return
+    }
+
     val manager = ProjectManagerImpl.getInstance()
     val projectDir = manager.projectDir
     if (!projectDir.exists()) {
