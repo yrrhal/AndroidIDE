@@ -27,6 +27,13 @@ import com.itsaky.androidide.models.Position
 import com.itsaky.androidide.models.Range
 import com.itsaky.androidide.progress.ProgressManager.Companion.abortIfCancelled
 import com.itsaky.androidide.projects.ModuleProject
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.time.Instant
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -37,13 +44,6 @@ import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import java.nio.file.Path
-import java.nio.file.Paths
-import java.time.Instant
-import java.util.concurrent.CancellationException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 class JavaDiagnosticProviderCacheTest {
 
@@ -53,10 +53,7 @@ class JavaDiagnosticProviderCacheTest {
   @Test
   fun testPerFileCacheIsolationAcrossTwoFiles() = runBlocking {
     val baseTime = Instant.parse("2026-01-01T00:00:00Z")
-    val lastModified = mutableMapOf(
-      fileA to baseTime,
-      fileB to baseTime
-    )
+    val lastModified = mutableMapOf(fileA to baseTime, fileB to baseTime)
     var now = baseTime.plusSeconds(10)
     val compileCounts = mutableMapOf<Path, Int>()
     val dummyModule = mock<ModuleProject>()
@@ -64,24 +61,25 @@ class JavaDiagnosticProviderCacheTest {
     val diagA = diagnosticItem("Error in A", 1)
     val diagB = diagnosticItem("Error in B", 2)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) { file ->
-          compileCounts[file] = (compileCounts[file] ?: 0) + 1
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { file -> lastModified.getValue(file) },
-      clock = { now },
-      diagnosticsFinder = { _, file ->
-        when (file) {
-          fileA -> listOf(diagA)
-          fileB -> listOf(diagB)
-          else -> emptyList()
-        }
-      }
-    )
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) { file ->
+            compileCounts[file] = (compileCounts[file] ?: 0) + 1
+            createCompileTask(valid = true)
+          }
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { file -> lastModified.getValue(file) },
+        clock = { now },
+        diagnosticsFinder = { _, file ->
+          when (file) {
+            fileA -> listOf(diagA)
+            fileB -> listOf(diagB)
+            else -> emptyList()
+          }
+        },
+      )
 
     try {
       val resultA1 = provider.analyze(fileA)
@@ -115,20 +113,21 @@ class JavaDiagnosticProviderCacheTest {
     val dummyModule = mock<ModuleProject>()
     val diagA = diagnosticItem("Recovered diagnostic", 3)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) {
-          if (attempts.incrementAndGet() == 1) {
-            throw CancellationException("Cancelled by completion")
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) {
+            if (attempts.incrementAndGet() == 1) {
+              throw CancellationException("Cancelled by completion")
+            }
+            createCompileTask(valid = true)
           }
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { baseTime },
+        clock = { now },
+        diagnosticsFinder = { _, _ -> listOf(diagA) },
+      )
 
     try {
       val cancelled = provider.analyze(fileA)
@@ -156,23 +155,24 @@ class JavaDiagnosticProviderCacheTest {
       val initialDiag = diagnosticItem("Initial error", 1)
       val updatedDiag = diagnosticItem("Updated error", 2)
 
-      val provider = JavaDiagnosticProvider(
-        compilerFactory = { m ->
-          mockCompiler(m) {
-            when (attempts.incrementAndGet()) {
-              1 -> createCompileTask(valid = true)
-              2 -> throw CancellationException("Cancelled during re-analysis")
-              else -> createCompileTask(valid = true)
+      val provider =
+        JavaDiagnosticProvider(
+          compilerFactory = { m ->
+            mockCompiler(m) {
+              when (attempts.incrementAndGet()) {
+                1 -> createCompileTask(valid = true)
+                2 -> throw CancellationException("Cancelled during re-analysis")
+                else -> createCompileTask(valid = true)
+              }
             }
-          }
-        },
-        moduleFinder = { dummyModule },
-        lastModifiedProvider = { modifiedAt },
-        clock = { now },
-        diagnosticsFinder = { _, _ ->
-          if (attempts.get() == 1) listOf(initialDiag) else listOf(updatedDiag)
-        }
-      )
+          },
+          moduleFinder = { dummyModule },
+          lastModifiedProvider = { modifiedAt },
+          clock = { now },
+          diagnosticsFinder = { _, _ ->
+            if (attempts.get() == 1) listOf(initialDiag) else listOf(updatedDiag)
+          },
+        )
 
       try {
         // First valid analysis caches initialDiag at t+10.
@@ -202,20 +202,21 @@ class JavaDiagnosticProviderCacheTest {
     val dummyModule = mock<ModuleProject>()
     val diagA = diagnosticItem("After failure", 4)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) {
-          if (attempts.incrementAndGet() == 1) {
-            throw RuntimeException("Compiler crash")
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) {
+            if (attempts.incrementAndGet() == 1) {
+              throw RuntimeException("Compiler crash")
+            }
+            createCompileTask(valid = true)
           }
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { baseTime },
+        clock = { now },
+        diagnosticsFinder = { _, _ -> listOf(diagA) },
+      )
 
     try {
       assertThat(provider.analyze(fileA)).isEqualTo(DiagnosticResult.NO_UPDATE)
@@ -238,22 +239,23 @@ class JavaDiagnosticProviderCacheTest {
     val dummyModule = mock<ModuleProject>()
     val validDiag = diagnosticItem("Valid diagnostic", 5)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) {
-          when (attempts.incrementAndGet()) {
-            1 -> createCompileTask(valid = false)
-            2 -> createCompileTask(valid = true)
-            3 -> createCompileTask(valid = false)
-            else -> createCompileTask(valid = true)
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) {
+            when (attempts.incrementAndGet()) {
+              1 -> createCompileTask(valid = false)
+              2 -> createCompileTask(valid = true)
+              3 -> createCompileTask(valid = false)
+              else -> createCompileTask(valid = true)
+            }
           }
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { modifiedAt },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(validDiag) }
-    )
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { modifiedAt },
+        clock = { now },
+        diagnosticsFinder = { _, _ -> listOf(validDiag) },
+      )
 
     try {
       // No prior cache + invalid task -> returns NO_UPDATE without caching it.
@@ -291,25 +293,26 @@ class JavaDiagnosticProviderCacheTest {
     val firstDiag = diagnosticItem("Stale diagnostic", 1)
     val secondDiag = diagnosticItem("Fresh diagnostic", 2)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) {
-          val attempt = attempts.incrementAndGet()
-          if (attempt == 1) {
-            // Simulate user editing the file while compilation is in flight.
-            modifiedAt = baseTime.plusSeconds(15)
-            now = baseTime.plusSeconds(20)
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) {
+            val attempt = attempts.incrementAndGet()
+            if (attempt == 1) {
+              // Simulate user editing the file while compilation is in flight.
+              modifiedAt = baseTime.plusSeconds(15)
+              now = baseTime.plusSeconds(20)
+            }
+            createCompileTask(valid = true)
           }
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { modifiedAt },
-      clock = { now },
-      diagnosticsFinder = { _, _ ->
-        if (attempts.get() == 1) listOf(firstDiag) else listOf(secondDiag)
-      }
-    )
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { modifiedAt },
+        clock = { now },
+        diagnosticsFinder = { _, _ ->
+          if (attempts.get() == 1) listOf(firstDiag) else listOf(secondDiag)
+        },
+      )
 
     try {
       // First run captures pre-compile timestamp t+10, while file is edited at t+15.
@@ -333,20 +336,19 @@ class JavaDiagnosticProviderCacheTest {
     val diagA = diagnosticItem("Diag A", 1)
     val diagB = diagnosticItem("Diag B", 2)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) { file ->
-          compileCounts[file] = (compileCounts[file] ?: 0) + 1
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, file ->
-        if (file == fileA) listOf(diagA) else listOf(diagB)
-      }
-    )
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) { file ->
+            compileCounts[file] = (compileCounts[file] ?: 0) + 1
+            createCompileTask(valid = true)
+          }
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { baseTime },
+        clock = { now },
+        diagnosticsFinder = { _, file -> if (file == fileA) listOf(diagA) else listOf(diagB) },
+      )
 
     try {
       provider.analyze(fileA)
@@ -376,27 +378,26 @@ class JavaDiagnosticProviderCacheTest {
     val dummyModule = mock<ModuleProject>()
     val diagA = diagnosticItem("After cancel", 1)
 
-    val provider = JavaDiagnosticProvider(
-      compilerFactory = { m ->
-        mockCompiler(m) {
-          if (attempts.incrementAndGet() == 1) {
-            compileStarted.countDown()
-            allowFinish.await(5, TimeUnit.SECONDS)
-            abortIfCancelled()
+    val provider =
+      JavaDiagnosticProvider(
+        compilerFactory = { m ->
+          mockCompiler(m) {
+            if (attempts.incrementAndGet() == 1) {
+              compileStarted.countDown()
+              allowFinish.await(5, TimeUnit.SECONDS)
+              abortIfCancelled()
+            }
+            createCompileTask(valid = true)
           }
-          createCompileTask(valid = true)
-        }
-      },
-      moduleFinder = { dummyModule },
-      lastModifiedProvider = { baseTime },
-      clock = { now },
-      diagnosticsFinder = { _, _ -> listOf(diagA) }
-    )
+        },
+        moduleFinder = { dummyModule },
+        lastModifiedProvider = { baseTime },
+        clock = { now },
+        diagnosticsFinder = { _, _ -> listOf(diagA) },
+      )
 
     try {
-      val analyzeDeferred = async(Dispatchers.Default) {
-        provider.analyze(fileA)
-      }
+      val analyzeDeferred = async(Dispatchers.Default) { provider.analyze(fileA) }
 
       assertThat(compileStarted.await(5, TimeUnit.SECONDS)).isTrue()
       assertThat(provider.isAnalyzing()).isTrue()
@@ -418,7 +419,7 @@ class JavaDiagnosticProviderCacheTest {
 
   private fun mockCompiler(
     module: ModuleProject,
-    onCompile: (Path) -> CompileTask
+    onCompile: (Path) -> CompileTask,
   ): JavaCompilerService {
     val compiler = mock<JavaCompilerService>()
     whenever(compiler.module).thenReturn(module)
@@ -453,7 +454,7 @@ class JavaDiagnosticProviderCacheTest {
       code = "test.code",
       range = Range(Position(line, 0), Position(line, 5)),
       source = "javac",
-      severity = DiagnosticSeverity.ERROR
+      severity = DiagnosticSeverity.ERROR,
     )
   }
 }

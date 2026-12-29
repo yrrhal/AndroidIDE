@@ -27,12 +27,6 @@ import com.itsaky.androidide.progress.ProgressManager.Companion.abortIfCancelled
 import com.itsaky.androidide.projects.FileManager
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.ModuleProject
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.CancellationException
@@ -40,35 +34,41 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 
 /**
  * Code analyzer for java source code.
  *
  * @author Akash Yadav
  */
-class JavaDiagnosticProvider internal constructor(
+class JavaDiagnosticProvider
+internal constructor(
   private val compilerFactory: (ModuleProject) -> JavaCompilerService = { JavaCompilerService(it) },
   private val moduleFinder: (Path) -> ModuleProject? = { file ->
     IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
   },
   private val lastModifiedProvider: (Path) -> Instant = FileManager::getLastModified,
   private val clock: () -> Instant = Instant::now,
-  private val diagnosticsFinder: (CompileTask, Path) -> List<DiagnosticItem> = ::findDiagnostics
+  private val diagnosticsFinder: (CompileTask, Path) -> List<DiagnosticItem> = ::findDiagnostics,
 ) {
 
   constructor() : this(compilerFactory = { JavaCompilerService(it) })
 
-  internal constructor(compilerFactory: (ModuleProject) -> JavaCompilerService) : this(
+  internal constructor(
+    compilerFactory: (ModuleProject) -> JavaCompilerService
+  ) : this(
     compilerFactory = compilerFactory,
     moduleFinder = { file ->
       IProjectManager.getInstance().getWorkspace()?.findModuleForFile(file, false)
-    }
+    },
   )
 
-  private data class CachedDiagnostics(
-    val result: DiagnosticResult,
-    val analyzedAt: Instant
-  )
+  private data class CachedDiagnostics(val result: DiagnosticResult, val analyzedAt: Instant)
 
   private val cachedDiagnostics = ConcurrentHashMap<Path, CachedDiagnostics>()
   private val analyzing = AtomicBoolean(false)
@@ -81,11 +81,10 @@ class JavaDiagnosticProvider internal constructor(
   private var activeJob: Job? = null
   private var activeWorkerThread: Thread? = null
 
-  private val executor = Executors.newSingleThreadExecutor { runnable ->
-    Thread(runnable, "JavaAnalyzerThread").apply {
-      isDaemon = true
+  private val executor =
+    Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "JavaAnalyzerThread").apply { isDaemon = true }
     }
-  }
   private val analysisDispatcher = executor.asCoroutineDispatcher()
 
   companion object {
@@ -129,14 +128,15 @@ class JavaDiagnosticProvider internal constructor(
       withContext(analysisDispatcher + job) {
         clearStaleCancellation()
 
-        val shouldRun = synchronized(activeLock) {
-          if (closed.get() || activeJob !== job || !job.isActive) {
-            false
-          } else {
-            activeWorkerThread = Thread.currentThread()
-            true
+        val shouldRun =
+          synchronized(activeLock) {
+            if (closed.get() || activeJob !== job || !job.isActive) {
+              false
+            } else {
+              activeWorkerThread = Thread.currentThread()
+              true
+            }
           }
-        }
         if (!shouldRun) {
           return@withContext DiagnosticResult.NO_UPDATE
         }
@@ -187,9 +187,7 @@ class JavaDiagnosticProvider internal constructor(
   }
 
   fun cancel() {
-    synchronized(activeLock) {
-      cancelActiveLocked()
-    }
+    synchronized(activeLock) { cancelActiveLocked() }
   }
 
   fun clearTimestamp(file: Path) {
@@ -235,9 +233,7 @@ class JavaDiagnosticProvider internal constructor(
   }
 
   private fun evictCompiler(module: ModuleProject, compiler: JavaCompilerService) {
-    val removed = synchronized(compilerLock) {
-      compilers.remove(module, compiler)
-    }
+    val removed = synchronized(compilerLock) { compilers.remove(module, compiler) }
     if (removed) {
       compiler.destroy()
     }
@@ -271,12 +267,8 @@ class JavaDiagnosticProvider internal constructor(
         log.info("Using cached diagnostics")
         cachedDiagnostics[key]?.result ?: DiagnosticResult.NO_UPDATE
       } else {
-        DiagnosticResult(
-          file,
-          diagnosticsFinder(task, file).sortedBy {
-            it.range
-          }
-        ).also { validResult ->
+        DiagnosticResult(file, diagnosticsFinder(task, file).sortedBy { it.range }).also {
+          validResult ->
           cachedDiagnostics[key] = CachedDiagnostics(validResult, startedAt)
         }
       }
