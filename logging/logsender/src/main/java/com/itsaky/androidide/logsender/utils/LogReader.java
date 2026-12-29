@@ -25,6 +25,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -37,18 +38,28 @@ public class LogReader extends Thread {
   private final String senderId;
   private final String packageName;
   private final int port;
+  private final String token;
   private final ProcessBuilder processBuilder;
   private final AtomicBoolean isInterrupted = new AtomicBoolean(false);
 
   public LogReader(String senderId, String packageName, int port) {
-    this(senderId, packageName, port, defaultCmd());
+    this(senderId, packageName, port, "", defaultCmd());
+  }
+
+  public LogReader(String senderId, String packageName, int port, String token) {
+    this(senderId, packageName, port, token, defaultCmd());
   }
 
   public LogReader(String senderId, String packageName, int port, String[] cmd) {
+    this(senderId, packageName, port, "", cmd);
+  }
+
+  public LogReader(String senderId, String packageName, int port, String token, String[] cmd) {
     super("AndroidIDE-LogReader");
     this.senderId = senderId;
     this.packageName = packageName;
     this.port = port;
+    this.token = token == null ? "" : token;
 
     this.processBuilder = new ProcessBuilder(cmd);
     this.processBuilder.redirectErrorStream(true);
@@ -61,7 +72,7 @@ public class LogReader extends Thread {
   @Override
   public void run() {
     Logger.info("Starting to read logs...");
-    try (final Socket socket = new Socket(InetAddress.getLocalHost(), port)) {
+    try (final Socket socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
       final Process process = processBuilder.start();
 
       try (final BufferedReader reader = new BufferedReader(
@@ -70,12 +81,12 @@ public class LogReader extends Thread {
         final OutputStream outputStream = socket.getOutputStream();
 
         // Send the sender info
-        writeCommand(new SenderInfoCommand(this.senderId, this.packageName), outputStream);
+        writeCommand(new SenderInfoCommand(this.senderId, this.packageName, this.token), outputStream);
 
         String line;
         while (!isInterrupted.get() && (line = reader.readLine()) != null) {
           line += "\n";
-          outputStream.write(line.getBytes());
+          outputStream.write(line.getBytes(StandardCharsets.UTF_8));
         }
 
       } catch (IOException ioError) {
@@ -89,7 +100,8 @@ public class LogReader extends Thread {
   }
 
   private void writeCommand(ISocketCommand command, OutputStream outputStream) throws IOException {
-    outputStream.write(command.toString().getBytes());
+    outputStream.write((command.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+    outputStream.flush();
   }
 
   public void cancel() {

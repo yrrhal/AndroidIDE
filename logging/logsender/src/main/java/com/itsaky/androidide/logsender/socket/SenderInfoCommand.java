@@ -26,11 +26,16 @@ public class SenderInfoCommand extends AbstractSocketCommand {
 
   public static final String NAME = "sender";
 
-  public final String senderId, packageName;
+  public final String senderId, packageName, token;
 
   public SenderInfoCommand(String senderId, String packageName) {
+    this(senderId, packageName, "");
+  }
+
+  public SenderInfoCommand(String senderId, String packageName, String token) {
     this.senderId = senderId;
     this.packageName = packageName;
+    this.token = token == null ? "" : token;
   }
 
   @Override
@@ -40,6 +45,9 @@ public class SenderInfoCommand extends AbstractSocketCommand {
 
   @Override
   protected String[] getParams() {
-    return new String[]{this.senderId, this.packageName};
+    if (this.token.isEmpty()) {
+      return new String[]{this.senderId, this.packageName};
+    }
+    return new String[]{this.senderId, this.packageName, this.token};
   }
 }
