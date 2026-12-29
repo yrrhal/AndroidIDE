@@ -75,11 +75,10 @@ buildscript {
   repositories { mavenCentral() }
   dependencies {
     classpath("com.mooltiverse.oss.nyx:gradle:2.5.2")
-    // Align BouncyCastle with AGP 8.5.0 (1.77) so Nyx's older bcprov-jdk18on in the
-    // settings classloader does not shadow 1.77 classes during debug keystore creation.
+    // Nyx 2.5.2 pulls in bcprov-jdk18on:1.75 on the settings classloader, which shadows
+    // AGP 8.5.0's bcprov-jdk18on:1.77 and causes NoSuchFieldError (xmss_SHAKE128_512ph)
+    // during APK signing/keystore validation.
     classpath("org.bouncycastle:bcprov-jdk18on:1.77")
-    classpath("org.bouncycastle:bcpkix-jdk18on:1.77")
-    classpath("org.bouncycastle:bcutil-jdk18on:1.77")
   }
 }
 

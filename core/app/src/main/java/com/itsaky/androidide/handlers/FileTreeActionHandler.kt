@@ -32,14 +32,15 @@ import com.itsaky.androidide.events.FileContextMenuItemClickEvent
 import com.itsaky.androidide.events.ListProjectFilesRequestEvent
 import com.itsaky.androidide.fragments.sheets.OptionsListFragment
 import com.itsaky.androidide.models.SheetOption
+import com.itsaky.androidide.resources.R
 import com.itsaky.androidide.utils.ApkInstaller
 import com.itsaky.androidide.utils.InstallationResultHandler
 import com.itsaky.androidide.utils.flashError
 import com.unnamed.b.atv.model.TreeNode
+import java.io.File
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode.MAIN
-import java.io.File
 
 /**
  * Handles events related to files in filetree.
@@ -75,15 +76,18 @@ class FileTreeActionHandler : BaseEventHandler() {
         context,
         InstallationResultHandler.createEditorActivitySender(context),
         event.file,
-        context.installationSessionCallback()
+        context.installationSessionCallback(),
       )
       return
     }
 
     if (MB_10 < event.file.length()) {
-      flashError("File is too big!")
+      flashError(R.string.msg_file_too_big)
       log.warn(
-        "Cannot open {} as it is too big. File size: {} bytes", event.file, event.file.length())
+        "Cannot open {} as it is too big. File size: {} bytes",
+        event.file,
+        event.file.length(),
+      )
       return
     }
 
@@ -105,7 +109,7 @@ class FileTreeActionHandler : BaseEventHandler() {
 
   private fun createFileOptionsFragment(
     context: EditorHandlerActivity,
-    file: File
+    file: File,
   ): OptionsListFragment {
     val fragment = OptionsListFragment()
     val registry = ActionsRegistry.getInstance()

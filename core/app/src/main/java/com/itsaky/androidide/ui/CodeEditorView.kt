@@ -26,6 +26,7 @@ import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.core.view.isVisible
 import com.blankj.utilcode.util.SizeUtils
 import com.itsaky.androidide.activities.editor.BaseEditorActivity
+import com.itsaky.androidide.activities.editor.EditorHandlerActivity
 import com.itsaky.androidide.app.BaseApplication
 import com.itsaky.androidide.editor.api.IEditor
 import com.itsaky.androidide.editor.databinding.LayoutCodeEditorBinding
@@ -47,6 +48,10 @@ import com.itsaky.androidide.resources.R.string
 import com.itsaky.androidide.syntax.colorschemes.SchemeAndroidIDE
 import com.itsaky.androidide.tasks.cancelIfActive
 import com.itsaky.androidide.tasks.runOnUiThread
+import com.itsaky.androidide.utils.DirtyBufferSnapshot
+import com.itsaky.androidide.utils.DraftLoadResult
+import com.itsaky.androidide.utils.EditorDraftStore
+import com.itsaky.androidide.utils.EditorPersistenceManager
 import com.itsaky.androidide.utils.customOrJBMono
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.text.LineSeparator
@@ -132,6 +137,49 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
    */
   val isModified: Boolean
     get() = editor?.isModified ?: false
+
+  /**
+   * The on-disk `lastModified` timestamp corresponding to the baseline content loaded in this
+   * editor. Used to detect stale drafts if the file was modified externally on disk.
+   */
+  @Volatile internal var baseDiskLastModified: Long = 0L
+
+  /** Monotonically increasing revision incremented on each document change event. */
+  @Volatile
+  internal var editRevision: Long = 0L
+    private set
+
+  internal fun incrementEditRevision(): Long {
+    editRevision += 1L
+    return editRevision
+  }
+
+  /**
+   * Captures an immutable snapshot of this editor's current buffer for background persistence
+   * before teardown or on pause. Returns `null` if the editor has no file or text buffer.
+   */
+  internal fun snapshotForPersistence(): DirtyBufferSnapshot? {
+    val targetFile = this.file ?: return null
+    val content = _binding?.editor?.text?.toString() ?: return null
+    val diskLastModified =
+      if (baseDiskLastModified > 0L) {
+        baseDiskLastModified
+      } else {
+        targetFile.lastModified()
+      }
+    return DirtyBufferSnapshot(
+      file = targetFile,
+      content = content,
+      diskLastModified = diskLastModified,
+      sequence = EditorPersistenceManager.instance.nextSequence(targetFile),
+      editRevision = editRevision,
+    )
+  }
+
+  private fun getDraftStoreOrNull(): EditorDraftStore? {
+    return runCatching { (context as? BaseEditorActivity)?.editorViewModel?.getDraftStore() }
+      .getOrNull()
+  }
 
   companion object {
 
@@ -233,36 +281,42 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
           return SaveFileResult.Failed(file, error)
         }
 
+    val draftStore = getDraftStoreOrNull()
     val writeError: Throwable? =
-      withContext(Dispatchers.Main.immediate) {
-        try {
-          withEditingDisabled {
-            withContext(readWriteContext) {
-              // Do not call suspend functions in this scope
-              // the writeTo function acquires lock to the Content object before writing and
-              // releases
-              // the lock after writing
-              // if there are any suspend function calls in between, the lock and unlock calls might
-              // not
-              // be called on the same thread
-              text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+      try {
+        EditorPersistenceManager.instance.withFileWriteLock(file, draftStore) {
+          withContext(Dispatchers.Main.immediate) {
+            try {
+              withEditingDisabled {
+                withContext(readWriteContext) {
+                  // Do not call suspend functions in this scope
+                  // the writeTo function acquires lock to the Content object before writing and
+                  // releases
+                  // the lock after writing
+                  // if there are any suspend function calls in between, the lock and unlock calls
+                  // might not
+                  // be called on the same thread
+                  text.writeTo(file, this@CodeEditorView::updateReadWriteProgress)
+                }
+              }
+            } finally {
+              _binding?.rwProgress?.isVisible = false
             }
           }
-          null
-        } catch (err: CancellationException) {
-          throw err
-        } catch (err: Throwable) {
-          log.error("Failed to save file: {}", file.absolutePath, err)
-          err
-        } finally {
-          _binding?.rwProgress?.isVisible = false
         }
+        null
+      } catch (err: CancellationException) {
+        throw err
+      } catch (err: Throwable) {
+        log.error("Failed to save file: {}", file.absolutePath, err)
+        err
       }
 
     if (writeError != null) {
       return SaveFileResult.Failed(file, writeError)
     }
 
+    baseDiskLastModified = file.lastModified()
     markUnmodified()
     notifySaved()
 
@@ -330,14 +384,37 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
 
       try {
         withEditingDisabled {
-          val content =
+          val draftStore = getDraftStoreOrNull()
+          val (content, restoredFromDraft) =
             withContext(readWriteContext) {
               selection.validate()
-              file.readContent(this@CodeEditorView::updateReadWriteProgress)
+              when (val draftResult = draftStore?.readDraft(file)) {
+                is DraftLoadResult.Valid -> {
+                  log.info("Restoring unsaved draft for file {}", file.absolutePath)
+                  baseDiskLastModified = draftResult.draft.diskLastModified
+                  val restored = Content(draftResult.draft.content).apply { isUndoEnabled = true }
+                  restored to true
+                }
+                is DraftLoadResult.Stale -> {
+                  log.warn(
+                    "Skipping stale draft for {} (draftDiskLastModified={}, currentDiskLastModified={})",
+                    file.absolutePath,
+                    draftResult.draft.diskLastModified,
+                    draftResult.currentDiskLastModified,
+                  )
+                  runCatching { draftStore.deleteDraft(file) }
+                  baseDiskLastModified = file.lastModified()
+                  file.readContent(this@CodeEditorView::updateReadWriteProgress) to false
+                }
+                else -> {
+                  baseDiskLastModified = file.lastModified()
+                  file.readContent(this@CodeEditorView::updateReadWriteProgress) to false
+                }
+              }
             }
 
           hasReadError = false
-          initializeContent(content, file, selection)
+          initializeContent(content, file, selection, restoredFromDraft)
         }
       } catch (err: CancellationException) {
         throw err
@@ -367,19 +444,32 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
     binding.editor.isVisible = true
   }
 
-  private fun initializeContent(content: Content, file: File, selection: Range) {
+  private fun initializeContent(
+    content: Content,
+    file: File,
+    selection: Range,
+    restoredFromDraft: Boolean = false,
+  ) {
     val ideEditor = binding.editor
     ideEditor.postInLifecycle {
       val args = Bundle().apply { putString(IEditor.KEY_FILE, file.absolutePath) }
 
       ideEditor.setText(content, args)
 
-      // editor.setText(...) sets the modified flag to true
-      // but in this case, file is read from disk and hence the contents are not modified at all
-      // so the flag must be changed to unmodified
-      // TODO: Find a better way to check content modification status
-      markUnmodified()
+      if (restoredFromDraft) {
+        markModified()
+      } else {
+        // editor.setText(...) sets the modified flag to true
+        // but in this case, file is read from disk and hence the contents are not modified at all
+        // so the flag must be changed to unmodified
+        // TODO: Find a better way to check content modification status
+        markUnmodified()
+      }
       postRead(file)
+
+      if (restoredFromDraft) {
+        (context as? EditorHandlerActivity)?.onDraftRestored(file)
+      }
 
       ideEditor.validateRange(selection)
       ideEditor.setSelection(selection)

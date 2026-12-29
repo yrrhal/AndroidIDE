@@ -27,7 +27,10 @@ import com.itsaky.androidide.actions.markInvisible
 import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.uidesigner.ShowXmlActivity
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
+import com.itsaky.androidide.utils.ErrorContext
+import com.itsaky.androidide.utils.UserFacingErrorMapper
 import com.itsaky.androidide.utils.flashError
+import org.slf4j.LoggerFactory
 
 /**
  * Navigates the user to [ShowXmlActivity].
@@ -37,6 +40,10 @@ import com.itsaky.androidide.utils.flashError
 class ShowXmlAction(context: Context) : UiDesignerAction() {
 
   override val id: String = "ide.uidesigner.showXml"
+
+  companion object {
+    private val log = LoggerFactory.getLogger(ShowXmlAction::class.java)
+  }
 
   init {
     label = context.getString(R.string.xml)
@@ -59,16 +66,19 @@ class ShowXmlAction(context: Context) : UiDesignerAction() {
   override suspend fun execAction(data: ActionData): Any {
     data.requireActivity().apply {
       val workspace = data.requireWorkspace().workspaceView
-      ViewToXml.generateXml(this, workspace, { result ->
-        val intent = Intent(this, ShowXmlActivity::class.java)
-        intent.putExtra(ShowXmlActivity.KEY_XML, result)
-        startActivity(intent)
-      }) { result, error ->
+      ViewToXml.generateXml(
+        this,
+        workspace,
+        { result ->
+          val intent = Intent(this, ShowXmlActivity::class.java)
+          intent.putExtra(ShowXmlActivity.KEY_XML, result)
+          startActivity(intent)
+        },
+      ) { result, error ->
         if (result == null || error != null) {
-          val message = "${
-            getString(R.string.msg_generate_xml_failed)
-          }: ${error?.cause?.message ?: error?.message ?: "Unknown error"}"
-          flashError(message)
+          log.error("Failed to generate XML code", error)
+          val mapped = UserFacingErrorMapper.map(this, error, ErrorContext.XML_GENERATION)
+          flashError(mapped.formatCompactMessage())
         }
       }
     }

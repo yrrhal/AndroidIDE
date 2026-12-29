@@ -42,13 +42,69 @@
       android:backgroundTintMode="src_atop"
       android:orientation="vertical" />
 
-    <com.google.android.material.textview.MaterialTextView
-      android:id="@+id/err_text"
+    <LinearLayout
+      android:id="@+id/err_container"
       android:layout_width="match_parent"
       android:layout_height="match_parent"
       android:gravity="center"
-      android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-      tools:text="This is an error." />
+      android:orientation="vertical"
+      android:padding="16dp">
+
+      <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/err_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+        tools:text="This XML layout could not be rendered." />
+
+      <LinearLayout
+        android:id="@+id/err_details_actions"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/btn_toggle_err_details"
+          style="@style/Widget.Material3.Button.TextButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="@string/action_show_technical_details" />
+
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/btn_copy_err_details"
+          style="@style/Widget.Material3.Button.TextButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="@string/action_copy_details" />
+
+      </LinearLayout>
+
+      <ScrollView
+        android:id="@+id/err_details_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <com.google.android.material.textview.MaterialTextView
+          android:id="@+id/err_details_text"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:fontFamily="monospace"
+          android:padding="8dp"
+          android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+          android:textIsSelectable="true"
+          tools:text="InflateException: Binary XML file line #12" />
+
+      </ScrollView>
+
+    </LinearLayout>
 
   </ViewFlipper>
 
