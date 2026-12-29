@@ -84,6 +84,7 @@ public class JavaCompilerService implements CompilerProvider {
   protected final SynchronizedTask synchronizedTask = new SynchronizedTask();
   protected final SourceFileManager fileManager;
   protected final ModuleProject module;
+  private final TypeIndex typeIndex;
   public ReusableCompiler compiler = new JCReusableCompiler();
   protected Set<String> bootClasspathClasses =
       BootClasspathProvider.getTopLevelClasses(
@@ -107,6 +108,11 @@ public class JavaCompilerService implements CompilerProvider {
           Collections.unmodifiableSet(module.compileClasspathClasses.allClassNames());
       this.bootClasspathClasses = Collections.unmodifiableSet(getBootclasspathClasses());
     }
+    this.typeIndex =
+        new TypeIndex(
+            this.classPathClasses,
+            this.bootClasspathClasses,
+            module != null ? module.compileJavaSourceClasses : null);
   }
 
   private Set<String> getBootclasspathClasses() {
@@ -125,11 +131,17 @@ public class JavaCompilerService implements CompilerProvider {
       @Nullable ModuleProject module,
       SourceFileManager fileManager,
       Set<String> bootClasspathClasses,
-      Set<String> classPathClasses) {
+      Set<String> classPathClasses,
+      TypeIndex typeIndex) {
     this.module = module;
     this.fileManager = fileManager;
     this.bootClasspathClasses = bootClasspathClasses;
     this.classPathClasses = classPathClasses;
+    this.typeIndex = typeIndex;
+  }
+
+  TypeIndex getTypeIndex() {
+    return typeIndex;
   }
 
   public ModuleProject getModule() {
@@ -138,15 +150,7 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public TreeSet<String> publicTopLevelTypes() {
-    TreeSet<String> all = new TreeSet<>();
-    List<SourceClassTrie.SourceNode> sourceClasses =
-        module != null ? module.compileJavaSourceClasses.allSources() : Collections.emptyList();
-    for (SourceClassTrie.SourceNode node : sourceClasses) {
-      all.add(node.getQualifiedName());
-    }
-    all.addAll(classPathClasses);
-    all.addAll(bootClasspathClasses);
-    return all;
+    return typeIndex.publicTopLevelTypes();
   }
 
   @Override
@@ -220,21 +224,21 @@ public class JavaCompilerService implements CompilerProvider {
 
   @Override
   public List<String> findQualifiedNames(String simpleName, boolean onlyOne) {
-    final var names = new ArrayList<String>();
-    for (var name : publicTopLevelTypes()) {
-      // This will be true in a test environment
-      if (name.contains("/")) {
-        name = name.replace('/', '.');
-      }
+    return typeIndex.findQualifiedNames(simpleName, onlyOne);
+  }
 
-      if (name.endsWith("." + simpleName)) {
-        names.add(name);
-        if (onlyOne) {
-          break;
-        }
-      }
-    }
-    return names;
+  @Override
+  public boolean hasCachedQualifiedName(String simpleName) {
+    return typeIndex.hasQualifiedNameNonBlocking(simpleName);
+  }
+
+  @Override
+  public List<TypeCandidate> findTopCompletionTypes(
+      @NonNull String partial,
+      int maxItems,
+      @Nullable Set<String> excludedFqns,
+      @Nullable Runnable cancelCheck) {
+    return typeIndex.findTopCompletionTypes(partial, maxItems, excludedFqns, cancelCheck);
   }
 
   @Override
@@ -531,7 +535,11 @@ public class JavaCompilerService implements CompilerProvider {
   public JavaCompilerService copy() {
     final JavaCompilerService compiler =
         new JavaCompilerService(
-            this.module, this.fileManager, this.bootClasspathClasses, this.classPathClasses);
+            this.module,
+            this.fileManager,
+            this.bootClasspathClasses,
+            this.classPathClasses,
+            this.typeIndex);
     compiler.cachedCompile = null;
     compiler.newCursorPosition = Position.NONE;
     compiler.lastReparsePosition = Position.NONE;

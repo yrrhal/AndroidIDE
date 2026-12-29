@@ -37,7 +37,7 @@ import java.util.Objects
  *
  * @author Akash Yadav
  */
-class ClassNamesCompletionProvider(
+open class ClassNamesCompletionProvider(
   completingFile: Path,
   cursor: Long,
   compiler: JavaCompilerService,
@@ -74,19 +74,22 @@ class ClassNamesCompletionProvider(
     abortIfCancelled()
     abortCompletionIfCancelled()
 
-    val topLevelTypes = compiler.publicTopLevelTypes()
-    for (className in topLevelTypes) {
-      val matchLevel = matchLevel(simpleName(className), partial)
-      if (matchLevel == NO_MATCH) {
+    val topLevelCandidates =
+      compiler.findTopCompletionTypes(
+        partial,
+        CompletionProvider.MAX_COMPLETION_ITEMS,
+        uniques
+      ) {
+        abortIfCancelled()
+        abortCompletionIfCancelled()
+      }
+    for (candidate in topLevelCandidates) {
+      val className = candidate.qualifiedName
+      if (!uniques.add(className)) {
         continue
       }
 
-      if (uniques.contains(className)) {
-        continue
-      }
-
-      list.add(classItem(imports, file, className, matchLevel))
-      uniques.add(className)
+      list.add(classItem(imports, file, className, candidate.matchLevel))
     }
     abortIfCancelled()
     abortCompletionIfCancelled()

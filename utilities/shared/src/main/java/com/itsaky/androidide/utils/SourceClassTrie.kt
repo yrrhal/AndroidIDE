@@ -78,6 +78,7 @@ open class SourceClassTrie(root: SourcePackageNode = SourcePackageNode()) : Clas
       )
     klass.isClass = true
     node.children[name] = klass
+    incrementVersion()
     return klass
   }
 

@@ -18,6 +18,7 @@
 package com.itsaky.androidide.utils
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import java.util.function.Predicate
 
 /**
@@ -26,6 +27,20 @@ import java.util.function.Predicate
  * @author Akash Yadav
  */
 open class ClassTrie(val root: Node = Node()) {
+
+  private val modificationVersion = AtomicLong(0L)
+
+  /** Monotonically increasing version counter incremented on every structural mutation. */
+  val version: Long
+    get() = modificationVersion.get()
+
+  init {
+    root.versionCounter = modificationVersion
+  }
+
+  protected fun incrementVersion(): Long {
+    return modificationVersion.incrementAndGet()
+  }
 
   /**
    * Appends the class name entry to this trie.
@@ -44,6 +59,7 @@ open class ClassTrie(val root: Node = Node()) {
       node = createNode(node, segment, segments, index)
     }
     node.isClass = true
+    incrementVersion()
     return node
   }
 
@@ -67,6 +83,7 @@ open class ClassTrie(val root: Node = Node()) {
     val segments = segments(name)
     val condition = predicate ?: Predicate { it.isClass }
     var node: Node? = root
+    var modified = false
     for (segment in segments) {
       if (node == null || node.children.isEmpty()) {
         break
@@ -74,15 +91,21 @@ open class ClassTrie(val root: Node = Node()) {
 
       val next = node.children[segment]
       if (next != null && condition.test(next)) {
-        node.children.remove(next.name)
+        if (node.children.remove(next.name) != null) {
+          modified = true
+        }
       }
       node = next
+    }
+    if (modified) {
+      incrementVersion()
     }
   }
 
   /** Removes all entries from this trie. */
   fun clear() {
     this.root.children.clear()
+    incrementVersion()
   }
 
   /**
@@ -216,13 +239,28 @@ open class ClassTrie(val root: Node = Node()) {
 
     val children: MutableMap<String, Node> = ConcurrentHashMap()
     var isClass = false
+    internal var versionCounter: AtomicLong? = null
+
+    internal fun notifyModified() {
+      var current: Node? = this
+      while (current != null) {
+        val counter = current.versionCounter
+        if (counter != null) {
+          counter.incrementAndGet()
+          return
+        }
+        current = current.parent
+      }
+    }
 
     open fun createChild(name: String, qualifiedName: String): Node {
       return children.computeIfAbsent(name) { Node(it, qualifiedName, this) }
     }
 
     open fun removeChild(child: Node) {
-      this.children.remove(child.name)
+      if (this.children.remove(child.name) != null) {
+        notifyModified()
+      }
     }
 
     open fun allClassNames(): Set<String> {
