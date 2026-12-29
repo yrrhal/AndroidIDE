@@ -21,7 +21,6 @@ import androidx.transition.ChangeBounds
 import androidx.transition.TransitionManager
 import com.itsaky.androidide.inflater.IViewGroup
 import com.itsaky.androidide.inflater.viewGroup
-import com.itsaky.androidide.uidesigner.R
 import com.itsaky.androidide.uidesigner.models.PlaceholderView
 import com.itsaky.androidide.uidesigner.undo.ViewAddedAction
 import com.itsaky.androidide.uidesigner.undo.ViewMovedAction
@@ -33,8 +32,7 @@ import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
  *
  * @author Akash Yadav
  */
-internal class WorkspaceViewHierarchyHandler :
-  IViewGroup.SingleOnHierarchyChangeListener() {
+internal class WorkspaceViewHierarchyHandler : IViewGroup.SingleOnHierarchyChangeListener() {
 
   private var fragment: DesignerWorkspaceFragment? = null
 
@@ -48,13 +46,17 @@ internal class WorkspaceViewHierarchyHandler :
 
   private fun animateLayoutChange() {
     val frag = this.fragment ?: return
-    TransitionManager.beginDelayedTransition(frag.workspaceView.view,
-      ChangeBounds().setDuration(
-        DesignerWorkspaceFragment.HIERARCHY_CHANGE_TRANSITION_DURATION))
+    TransitionManager.beginDelayedTransition(
+      frag.workspaceView.view,
+      ChangeBounds().setDuration(DesignerWorkspaceFragment.HIERARCHY_CHANGE_TRANSITION_DURATION),
+    )
   }
 
-  private fun pushAction(view: com.itsaky.androidide.inflater.IView,
-                         parent: IViewGroup, index: Int, added: Boolean
+  private fun pushAction(
+    view: com.itsaky.androidide.inflater.IView,
+    parent: IViewGroup,
+    index: Int,
+    added: Boolean,
   ) {
     val frag = this.fragment ?: return
     if (view is PlaceholderView) {
@@ -66,8 +68,7 @@ internal class WorkspaceViewHierarchyHandler :
     val action =
       if (added && lastAction is ViewRemovedAction && lastAction.child == view) {
         frag.undoManager.popUndo()
-        ViewMovedAction(view, lastAction.parent, parent, lastAction.index,
-          index)
+        ViewMovedAction(view, lastAction.parent, parent, lastAction.index, index)
       } else if (added) {
         ViewAddedAction(view, parent, index)
       } else {
@@ -79,23 +80,26 @@ internal class WorkspaceViewHierarchyHandler :
     frag.requireActivity().invalidateOptionsMenu()
   }
 
-  override fun beforeViewAdded(group: IViewGroup,
-                               view: com.itsaky.androidide.inflater.IView,
-                               index: Int
+  override fun beforeViewAdded(
+    group: IViewGroup,
+    view: com.itsaky.androidide.inflater.IView,
+    index: Int,
   ) {
     animateLayoutChange()
   }
 
-  override fun beforeViewRemoved(group: IViewGroup,
-                                 view: com.itsaky.androidide.inflater.IView,
-                                 index: Int
+  override fun beforeViewRemoved(
+    group: IViewGroup,
+    view: com.itsaky.androidide.inflater.IView,
+    index: Int,
   ) {
     animateLayoutChange()
   }
 
-  override fun onViewAdded(group: IViewGroup,
-                           view: com.itsaky.androidide.inflater.IView,
-                           index: Int
+  override fun onViewAdded(
+    group: IViewGroup,
+    view: com.itsaky.androidide.inflater.IView,
+    index: Int,
   ) {
     val frag = this.fragment ?: return
     if (!frag.isInflating && view !is PlaceholderView) {
@@ -104,20 +108,24 @@ internal class WorkspaceViewHierarchyHandler :
       frag.setupView(view)
     }
 
-    if (frag.workspaceView.viewGroup.childCount > 0 && frag.viewModel.workspaceScreen == WorkspaceViewModel.SCREEN_ERROR) {
+    if (
+      frag.workspaceView.viewGroup.childCount > 0 &&
+        frag.viewModel.workspaceScreen == WorkspaceViewModel.SCREEN_ERROR
+    ) {
       frag.viewModel.workspaceScreen = WorkspaceViewModel.SCREEN_WORKSPACE
     }
 
     pushAction(view, group, index, true)
   }
 
-  override fun onViewRemoved(group: IViewGroup,
-                             view: com.itsaky.androidide.inflater.IView,
-                             index: Int
+  override fun onViewRemoved(
+    group: IViewGroup,
+    view: com.itsaky.androidide.inflater.IView,
+    index: Int,
   ) {
     val frag = this.fragment ?: return
     if (frag.workspaceView.viewGroup.childCount == 0) {
-      frag.viewModel.errText = frag.getString(R.string.msg_empty_ui_layout)
+      frag.showEmptyWorkspaceState()
     }
 
     pushAction(view, group, index, false)

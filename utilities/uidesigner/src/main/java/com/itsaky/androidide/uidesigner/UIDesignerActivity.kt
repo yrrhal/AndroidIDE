@@ -34,15 +34,17 @@ import com.itsaky.androidide.actions.ActionItem.Location.UI_DESIGNER_TOOLBAR
 import com.itsaky.androidide.actions.ActionsRegistry
 import com.itsaky.androidide.actions.FillMenuParams
 import com.itsaky.androidide.app.BaseIDEActivity
+import com.itsaky.androidide.inflater.internal.ViewGroupImpl
 import com.itsaky.androidide.uidesigner.actions.clearUiDesignerActions
 import com.itsaky.androidide.uidesigner.actions.registerUiDesignerActions
 import com.itsaky.androidide.uidesigner.databinding.ActivityUiDesignerBinding
 import com.itsaky.androidide.uidesigner.fragments.DesignerWorkspaceFragment
 import com.itsaky.androidide.uidesigner.utils.ViewToXml
 import com.itsaky.androidide.uidesigner.viewmodel.WorkspaceViewModel
+import com.itsaky.androidide.utils.DialogUtils
 import com.itsaky.androidide.utils.flashError
-import org.slf4j.LoggerFactory
 import java.io.File
+import org.slf4j.LoggerFactory
 
 /**
  * The UI Designer activity allows the user to design XML layouts with a drag-n-drop interface.
@@ -51,8 +53,21 @@ import java.io.File
  */
 class UIDesignerActivity : BaseIDEActivity() {
 
-  private var binding: ActivityUiDesignerBinding? = null
-  private val viewModel by viewModels<WorkspaceViewModel>()
+  internal var binding: ActivityUiDesignerBinding? = null
+  internal val viewModel by viewModels<WorkspaceViewModel>()
+
+  private var isExportingXml = false
+
+  internal var xmlExporter:
+    (
+      context: Context,
+      workspace: ViewGroupImpl,
+      onGenerated: (String) -> Unit,
+      onFailure: (String?, Throwable?) -> Unit,
+    ) -> Unit =
+    { context, workspace, onGenerated, onFailure ->
+      ViewToXml.generateXml(context, workspace, onGenerated, onFailure)
+    }
 
   private val workspace: DesignerWorkspaceFragment?
     get() = this.binding?.workspace?.getFragment<DesignerWorkspaceFragment>()
@@ -60,6 +75,22 @@ class UIDesignerActivity : BaseIDEActivity() {
   private val backPressHandler =
     object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
+        val drawer = binding?.root
+        if (drawer != null) {
+          val startOpen = drawer.isDrawerOpen(GravityCompat.START)
+          val endOpen = drawer.isDrawerOpen(GravityCompat.END)
+          if (startOpen || endOpen) {
+            if (startOpen) {
+              drawer.closeDrawer(GravityCompat.START)
+              viewModel.drawerOpened = false
+            }
+            if (endOpen) {
+              drawer.closeDrawer(GravityCompat.END)
+            }
+            return
+          }
+        }
+
         val frag =
           workspace()
             ?: run {
@@ -68,30 +99,16 @@ class UIDesignerActivity : BaseIDEActivity() {
             }
 
         if (viewModel.layoutHasError) {
-          onFailedToReturnXml("Inflation failed, layout has errors.")
+          exitToEditXml()
           return
         }
 
         if (frag.workspaceView.childCount <= 0) {
-          onFailedToReturnXml("No views have been added")
+          showEmptyWorkspaceDialog()
           return
         }
 
-        ViewToXml.generateXml(
-          frag.requireContext(),
-          frag.workspaceView,
-          ::onXmlGenerated
-        ) { result, error ->
-          if (result != null && error == null) {
-            return@generateXml
-          }
-
-          // XML generation failed, notify user and exit activity
-          runOnUiThread {
-            flashError(R.string.msg_generate_xml_failed)
-            onFailedToReturnXml(error?.cause?.message ?: error?.message ?: "Unknown error")
-          }
-        }
+        exportWorkspaceAndExit(frag)
       }
     }
 
@@ -101,17 +118,142 @@ class UIDesignerActivity : BaseIDEActivity() {
 
     const val EXTRA_FILE = "layout_file"
     const val RESULT_GENERATED_XML = "ide.uidesigner.generatedXml"
+    const val RESULT_ALLOW_EMPTY_XML = "ide.uidesigner.allowEmptyXml"
+  }
+
+  private fun exportWorkspaceAndExit(frag: DesignerWorkspaceFragment) {
+    if (isExportingXml) {
+      return
+    }
+    isExportingXml = true
+
+    xmlExporter(
+      frag.requireContext(),
+      frag.workspaceView,
+      { xml ->
+        isExportingXml = false
+        onXmlGenerated(xml)
+      },
+    ) { result, error ->
+      if (result != null && error == null) {
+        isExportingXml = false
+        return@xmlExporter
+      }
+
+      runOnUiThread {
+        isExportingXml = false
+        if (isFinishing || isDestroyed) {
+          return@runOnUiThread
+        }
+        val reason = error?.cause?.message ?: error?.message
+        log.error("Failed to generate XML code: {}", reason ?: "Unknown error", error)
+        flashError(R.string.msg_generate_xml_failed)
+        showXmlExportFailureDialog(frag, reason)
+      }
+    }
+  }
+
+  private fun showEmptyWorkspaceDialog() {
+    if (isFinishing || isDestroyed) {
+      return
+    }
+    DialogUtils.newMaterialDialogBuilder(this)
+      .setTitle(R.string.uidesigner_empty_layout_title)
+      .setMessage(R.string.uidesigner_empty_layout_message)
+      .setCancelable(true)
+      .setPositiveButton(R.string.uidesigner_action_clear_layout) { dialog, _ ->
+        dialog.dismiss()
+        onEmptyLayoutConfirmed()
+      }
+      .setNeutralButton(R.string.uidesigner_action_keep_editing) { dialog, _ -> dialog.dismiss() }
+      .setNegativeButton(R.string.uidesigner_action_discard_exit) { dialog, _ ->
+        dialog.dismiss()
+        onDiscardAndExit()
+      }
+      .show()
+  }
+
+  private fun showXmlExportFailureDialog(frag: DesignerWorkspaceFragment, reason: String?) {
+    if (isFinishing || isDestroyed) {
+      return
+    }
+    val baseMessage = getString(R.string.uidesigner_export_failed_message)
+    val fullMessage = if (!reason.isNullOrBlank()) "$baseMessage\n\n$reason" else baseMessage
+
+    DialogUtils.newMaterialDialogBuilder(this)
+      .setTitle(R.string.msg_generate_xml_failed)
+      .setMessage(fullMessage)
+      .setCancelable(true)
+      .setPositiveButton(R.string.uidesigner_action_retry) { dialog, _ ->
+        dialog.dismiss()
+        exportWorkspaceAndExit(frag)
+      }
+      .setNeutralButton(R.string.uidesigner_action_edit_xml) { dialog, _ ->
+        dialog.dismiss()
+        exitToEditXml()
+      }
+      .setNegativeButton(R.string.uidesigner_action_discard_exit) { dialog, _ ->
+        dialog.dismiss()
+        onDiscardAndExit()
+      }
+      .show()
   }
 
   private fun onXmlGenerated(xml: String) {
-    setResult(RESULT_OK, Intent().apply { putExtra(RESULT_GENERATED_XML, xml) })
-    finish()
+    finishCleanly(RESULT_OK, Intent().apply { putExtra(RESULT_GENERATED_XML, xml) })
+  }
+
+  private fun onEmptyLayoutConfirmed() {
+    finishCleanly(
+      RESULT_OK,
+      Intent().apply {
+        putExtra(RESULT_GENERATED_XML, "")
+        putExtra(RESULT_ALLOW_EMPTY_XML, true)
+      },
+    )
+  }
+
+  internal fun exitToEditXml() {
+    finishCleanly(RESULT_CANCELED)
+  }
+
+  private fun onDiscardAndExit() {
+    finishCleanly(RESULT_CANCELED)
   }
 
   private fun onFailedToReturnXml(reason: String) {
     log.error("Failed to generate XML code because '{}'", reason)
-    setResult(RESULT_CANCELED)
+    finishCleanly(RESULT_CANCELED)
+  }
+
+  private fun finishCleanly(resultCode: Int, data: Intent? = null) {
+    viewModel.isExitingCleanly = true
+    viewModel.clearDraft()
+    if (data != null) {
+      setResult(resultCode, data)
+    } else {
+      setResult(resultCode)
+    }
     finish()
+  }
+
+  private fun resolveLayoutFile(): File? {
+    val path = intent?.getStringExtra(EXTRA_FILE) ?: viewModel.fileOrNull?.absolutePath
+    if (path.isNullOrBlank()) {
+      return null
+    }
+    val file = File(path)
+    if (!file.exists() || !file.isFile) {
+      return null
+    }
+    return file
+  }
+
+  override fun preSetContentLayout() {
+    val file = resolveLayoutFile()
+    if (file != null) {
+      viewModel.file = file
+    }
   }
 
   override fun bindLayout(): View {
@@ -122,25 +264,26 @@ class UIDesignerActivity : BaseIDEActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    intent?.extras?.let {
-      val path = it.getString(EXTRA_FILE) ?: return
-      val file = File(path)
-      if (!file.exists()) {
-        throw IllegalArgumentException("File does not exist: $file")
-      }
-      viewModel.file = file
+
+    val file = resolveLayoutFile()
+    if (file == null) {
+      log.error("Cannot open UI Designer: missing or invalid layout file extra")
+      flashError(R.string.uidesigner_err_invalid_layout_file)
+      finishCleanly(RESULT_CANCELED)
+      return
     }
+    viewModel.file = file
 
     setSupportActionBar(this.binding!!.toolbar)
     supportActionBar?.title = viewModel.file.nameWithoutExtension
 
     ActionBarDrawerToggle(
-      this,
-      binding!!.root,
-      binding!!.toolbar,
-      R.string.app_name,
-      R.string.app_name
-    )
+        this,
+        binding!!.root,
+        binding!!.toolbar,
+        R.string.app_name,
+        R.string.app_name,
+      )
       .apply {
         binding!!.root.addDrawerListener(this)
         syncState()

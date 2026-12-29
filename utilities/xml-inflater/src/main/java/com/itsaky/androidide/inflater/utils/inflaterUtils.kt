@@ -34,6 +34,7 @@ import com.itsaky.androidide.lookup.Lookup
 import com.itsaky.androidide.projects.IProjectManager
 import com.itsaky.androidide.projects.android.AndroidModule
 import java.io.File
+import java.io.InputStream
 
 /** Get the [ILayoutInflater] registered with [Lookup]. */
 fun lookupLayoutInflater(): ILayoutInflater? {
@@ -51,13 +52,13 @@ fun newAttribute(
   attribute: IAttribute,
   namespace: INamespace? = null,
   name: String? = null,
-  value: String? = null
+  value: String? = null,
 ): IAttribute {
   return newAttribute(
     view = view,
     namespace = namespace ?: attribute.namespace,
     name = name ?: attribute.name,
-    value = value ?: attribute.value
+    value = value ?: attribute.value,
   )
 }
 
@@ -66,7 +67,7 @@ fun newAttribute(
   view: IView? = null,
   namespace: INamespace? = INamespace.ANDROID,
   name: String,
-  value: String
+  value: String,
 ): IAttribute {
   val componentFactory = lookupComponentFactory()
   if (componentFactory != null && view != null) {
@@ -83,7 +84,43 @@ fun newAttribute(
  * @return The pair of [XmlProcessor] (processed) instance and the [AndroidModule] instance for the
  *   given file.
  */
-fun processXmlFile(file: File, expectedType: com.android.aaptcompiler.AaptResourceType): Pair<XmlProcessor, AndroidModule> {
+fun processXmlFile(file: File, expectedType: AaptResourceType): Pair<XmlProcessor, AndroidModule> {
+  return processXmlFile(file, file.inputStream(), expectedType)
+}
+
+/**
+ * Processes XML content using [XmlProcessor], resolving [AndroidModule] and resource path metadata
+ * from [file].
+ *
+ * @param file The layout file used to resolve module and resource metadata.
+ * @param xml The XML content to parse.
+ * @param expectedType The expected [type][AaptResourceType] for the XML file.
+ * @return The pair of [XmlProcessor] (processed) instance and the [AndroidModule] instance for the
+ *   given file.
+ */
+fun processXmlFile(
+  file: File,
+  xml: String,
+  expectedType: AaptResourceType,
+): Pair<XmlProcessor, AndroidModule> {
+  return processXmlFile(file, xml.byteInputStream(Charsets.UTF_8), expectedType)
+}
+
+/**
+ * Processes XML content from [inputStream] using [XmlProcessor], resolving [AndroidModule] and
+ * resource path metadata from [file].
+ *
+ * @param file The layout file used to resolve module and resource metadata.
+ * @param inputStream The XML content stream to parse.
+ * @param expectedType The expected [type][AaptResourceType] for the XML file.
+ * @return The pair of [XmlProcessor] (processed) instance and the [AndroidModule] instance for the
+ *   given file.
+ */
+fun processXmlFile(
+  file: File,
+  inputStream: InputStream,
+  expectedType: AaptResourceType,
+): Pair<XmlProcessor, AndroidModule> {
   val pathData = extractPathData(file)
   if (pathData.type != expectedType) {
     throw InflateException("File is not a layout file.")
@@ -101,10 +138,10 @@ fun processXmlFile(file: File, expectedType: com.android.aaptcompiler.AaptResour
       com.android.aaptcompiler.ResourceName(module.namespace, pathData.type!!, pathData.name),
       pathData.config,
       pathData.source,
-      ProtoXml
+      ProtoXml,
     )
 
   val processor = XmlProcessor(pathData.source, com.android.aaptcompiler.BlameLogger(IDELogger))
-  processor.process(resFile, file.inputStream())
+  inputStream.use { stream -> processor.process(resFile, stream) }
   return processor to module
 }

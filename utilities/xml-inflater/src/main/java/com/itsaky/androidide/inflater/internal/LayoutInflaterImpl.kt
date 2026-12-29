@@ -55,6 +55,7 @@ import com.itsaky.androidide.xml.widgets.Widget
 import com.itsaky.androidide.xml.widgets.WidgetTable
 import com.itsaky.androidide.xml.widgets.WidgetType
 import java.io.File
+import java.io.InputStream
 
 /**
  * Default implementation of [ILayoutInflater].
@@ -91,6 +92,24 @@ open class LayoutInflaterImpl : ILayoutInflater {
     return doInflate(file, parent).apply { finishInflation() }
   }
 
+  override fun inflate(file: File, xml: String, parent: ViewGroup): List<IView> {
+    return inflate(file, xml.byteInputStream(Charsets.UTF_8), parent)
+  }
+
+  override fun inflate(file: File, xml: String, parent: IViewGroup): List<IView> {
+    return inflate(file, xml.byteInputStream(Charsets.UTF_8), parent)
+  }
+
+  override fun inflate(file: File, inputStream: InputStream, parent: ViewGroup): List<IView> {
+    startInflation(file)
+    return doInflate(file, inputStream, parent).apply { finishInflation() }
+  }
+
+  override fun inflate(file: File, inputStream: InputStream, parent: IViewGroup): List<IView> {
+    startInflation(file)
+    return doInflate(file, inputStream, parent).apply { finishInflation() }
+  }
+
   override fun close() {
     this.module = null
     this.inflationEventListener = null
@@ -110,6 +129,24 @@ open class LayoutInflaterImpl : ILayoutInflater {
 
   protected open fun doInflate(file: File, parent: IViewGroup): List<IView> {
     val (processor, module) = processXmlFile(file)
+    return doInflate(processor, parent, module)
+  }
+
+  protected open fun doInflate(
+    file: File,
+    inputStream: InputStream,
+    parent: ViewGroup,
+  ): List<IView> {
+    val (processor, module) = processXmlFile(file, inputStream)
+    return doInflate(processor, parent, module)
+  }
+
+  protected open fun doInflate(
+    file: File,
+    inputStream: InputStream,
+    parent: IViewGroup,
+  ): List<IView> {
+    val (processor, module) = processXmlFile(file, inputStream)
     return doInflate(processor, parent, module)
   }
 
@@ -187,12 +224,12 @@ open class LayoutInflaterImpl : ILayoutInflater {
           element.name,
           element.childCount > 0,
           "View with name '${element.name}' not found",
-          parentView
+          parentView,
         )
       } else {
         onCreatePlatformView(widget, parentView, module, widgets)
       })
-          as ViewImpl
+        as ViewImpl
 
     addNamespaceDecls(element, view)
     applyAttributes(element, view, parent)
@@ -217,7 +254,7 @@ open class LayoutInflaterImpl : ILayoutInflater {
     view: ViewImpl,
     parent: IViewGroup,
     attachToParent: Boolean = true,
-    shouldApplyAttr: (XmlAttribute) -> Boolean = { true }
+    shouldApplyAttr: (XmlAttribute) -> Boolean = { true },
   ) {
     val parentView = parent.view as ViewGroup
     val adapter =
@@ -320,7 +357,7 @@ open class LayoutInflaterImpl : ILayoutInflater {
         widget.qualifiedName,
         widget.type == WidgetType.LAYOUT,
         "Unable to create view for widget ${widget.qualifiedName}",
-        parent
+        parent,
       )
     }
   }
@@ -329,13 +366,13 @@ open class LayoutInflaterImpl : ILayoutInflater {
     view: ViewImpl,
     namespace: INamespace?,
     name: String,
-    value: String
+    value: String,
   ): IAttribute {
     return componentFactory.createAttr(
       view = view,
       namespace = namespace,
       name = name,
-      value = value
+      value = value,
     )
   }
 
@@ -351,11 +388,18 @@ open class LayoutInflaterImpl : ILayoutInflater {
     return com.itsaky.androidide.inflater.utils.processXmlFile(file, LAYOUT)
   }
 
+  protected open fun processXmlFile(
+    file: File,
+    inputStream: InputStream,
+  ): Pair<XmlProcessor, AndroidModule> {
+    return com.itsaky.androidide.inflater.utils.processXmlFile(file, inputStream, LAYOUT)
+  }
+
   private fun onCreateUnsupportedView(
     name: String,
     isLayout: Boolean,
     message: String,
-    parent: ViewGroup
+    parent: ViewGroup,
   ): IView {
     return if (isLayout) {
       ErrorLayout(file = currentLayoutFile, name = name, context = parent.context)
@@ -388,7 +432,7 @@ open class LayoutInflaterImpl : ILayoutInflater {
 
   private fun wrap(parent: ViewGroup): IViewGroup {
     return componentFactory.createView(currentLayoutFile, parent.javaClass.name, parent)
-        as IViewGroup
+      as IViewGroup
   }
 
   private fun SourcePosition.lineCol(): String {

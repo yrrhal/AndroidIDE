@@ -31,11 +31,11 @@ import com.itsaky.androidide.inflater.internal.utils.IDTable
 import com.itsaky.androidide.inflater.utils.newAttribute
 import com.itsaky.androidide.projects.android.AndroidModule
 import com.itsaky.androidide.projects.util.findAppModule
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 /** @author Akash Yadav */
 @RunWith(RobolectricTestRunner::class)
@@ -201,7 +201,7 @@ class LayoutInflaterTest {
       }
     }
   }
-  
+
   @Test
   fun `test order of included view with sibling views`() {
     inflaterTest {
@@ -210,9 +210,9 @@ class LayoutInflaterTest {
         val inflater = ILayoutInflater.newInflater(it)
         val inflated = inflater.inflate(layoutFile("include_order"), parent)
         assertThat(inflated).hasSize(1)
-      
+
         val view = inflated[0] as ViewGroupImpl
-        
+
         // verify the hierarchy
         assertThat(view.printHierarchy())
           .isEqualTo(
@@ -223,6 +223,72 @@ class LayoutInflaterTest {
               "        android.widget.TextView\n" +
               "    android.view.View\n"
           )
+      }
+    }
+  }
+
+  @Test
+  fun `test inflate from xml string resolves module from file without overwriting disk`() {
+    inflaterTest {
+      requiresActivity {
+        val file = layoutFile("singleView")
+        val originalOnDisk = file.readText()
+        val draftXml =
+          """
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <TextView
+                  android:id="@+id/draft_label"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Draft Preview" />
+          </LinearLayout>
+          """
+            .trimIndent()
+
+        val parent = LinearLayout(this)
+        val inflater = ILayoutInflater.newInflater()
+        val inflated = inflater.inflate(file, draftXml, parent)
+
+        assertThat(inflated).hasSize(1)
+        val root = inflated[0] as ViewGroupImpl
+        assertThat(root.childCount).isEqualTo(1)
+        assertThat(root[0].view).isInstanceOf(TextView::class.java)
+        assertThat((root[0].view as TextView).text.toString()).isEqualTo("Draft Preview")
+        assertThat(file.readText()).isEqualTo(originalOnDisk)
+      }
+    }
+  }
+
+  @Test
+  fun `test inflate from input stream resolves module from file`() {
+    inflaterTest {
+      requiresActivity {
+        val file = layoutFile("singleView")
+        val draftXml =
+          """
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <ImageView
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content" />
+          </FrameLayout>
+          """
+            .trimIndent()
+
+        val parent = LinearLayout(this)
+        val inflater = ILayoutInflater.newInflater()
+        val inflated = inflater.inflate(file, draftXml.byteInputStream(Charsets.UTF_8), parent)
+
+        assertThat(inflated).hasSize(1)
+        val root = inflated[0] as ViewGroupImpl
+        assertThat(root.view).isInstanceOf(FrameLayout::class.java)
+        assertThat(root.childCount).isEqualTo(1)
+        assertThat(root[0].view).isInstanceOf(ImageView::class.java)
       }
     }
   }

@@ -42,69 +42,102 @@
       android:backgroundTintMode="src_atop"
       android:orientation="vertical" />
 
-    <LinearLayout
-      android:id="@+id/err_container"
+    <androidx.core.widget.NestedScrollView
+      android:id="@+id/error_panel"
       android:layout_width="match_parent"
       android:layout_height="match_parent"
-      android:gravity="center"
-      android:orientation="vertical"
-      android:padding="16dp">
+      android:fillViewport="true">
 
-      <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/err_text"
+      <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-        tools:text="This XML layout could not be rendered." />
+        android:orientation="vertical"
+        android:padding="24dp">
 
-      <LinearLayout
-        android:id="@+id/err_details_actions"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:visibility="gone"
-        tools:visibility="visible">
+        <com.google.android.material.textview.MaterialTextView
+          android:id="@+id/err_title"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center"
+          android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+          tools:text="@string/uidesigner_err_inflation_title" />
 
-        <com.google.android.material.button.MaterialButton
-          android:id="@+id/btn_toggle_err_details"
-          style="@style/Widget.Material3.Button.TextButton"
+        <com.google.android.material.textview.MaterialTextView
+          android:id="@+id/err_text"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:gravity="center"
+          android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+          tools:text="@string/uidesigner_err_inflation_message" />
+
+        <LinearLayout
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
-          android:text="@string/action_show_technical_details" />
+          android:layout_marginTop="16dp"
+          android:gravity="center"
+          android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-          android:id="@+id/btn_copy_err_details"
-          style="@style/Widget.Material3.Button.TextButton"
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_retry"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/uidesigner_action_retry" />
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_edit_xml"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/uidesigner_action_edit_xml" />
+
+        </LinearLayout>
+
+        <LinearLayout
+          android:id="@+id/err_details_actions"
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
-          android:text="@string/action_copy_details" />
+          android:layout_marginTop="12dp"
+          android:gravity="center"
+          android:orientation="horizontal"
+          android:visibility="gone"
+          tools:visibility="visible">
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_toggle_details"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/uidesigner_action_show_details" />
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_copy_err_details"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/action_copy_details" />
+
+        </LinearLayout>
+
+        <com.google.android.material.textview.MaterialTextView
+          android:id="@+id/err_details"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:fontFamily="monospace"
+          android:padding="12dp"
+          android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+          android:textIsSelectable="true"
+          android:visibility="gone"
+          tools:text="InflateException: Unexpected token"
+          tools:visibility="visible" />
 
       </LinearLayout>
 
-      <ScrollView
-        android:id="@+id/err_details_container"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <com.google.android.material.textview.MaterialTextView
-          android:id="@+id/err_details_text"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:fontFamily="monospace"
-          android:padding="8dp"
-          android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-          android:textIsSelectable="true"
-          tools:text="InflateException: Binary XML file line #12" />
-
-      </ScrollView>
-
-    </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
   </ViewFlipper>
 
