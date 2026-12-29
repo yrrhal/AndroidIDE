@@ -17,13 +17,16 @@
 
 package io.github.rosemoe.sora.editor.ts
 
+import androidx.annotation.VisibleForTesting
 import com.itsaky.androidide.treesitter.TSInputEdit
+import com.itsaky.androidide.treesitter.TSPoint
 import com.itsaky.androidide.treesitter.TSQueryCursor
 import com.itsaky.androidide.treesitter.TSTree
 import com.itsaky.androidide.treesitter.api.TreeSitterInputEdit
 import com.itsaky.androidide.treesitter.api.TreeSitterQueryCapture
 import com.itsaky.androidide.treesitter.api.safeExecQueryCursor
 import com.itsaky.androidide.treesitter.string.UTF16String
+import com.itsaky.androidide.treesitter.string.UTF16StringFactory
 import io.github.rosemoe.sora.data.ObjectAllocator
 import io.github.rosemoe.sora.editor.ts.spans.TsSpanFactory
 import io.github.rosemoe.sora.lang.analysis.StyleReceiver
@@ -57,6 +60,7 @@ class TsAnalyzeWorker(
   companion object {
 
     private val log = LoggerFactory.getLogger(TsAnalyzeWorker::class.java)
+    private const val MAX_RETAINED_APPLIED_MODS = 128
   }
 
   var stylesReceiver: StyleReceiver? = null
@@ -69,7 +73,12 @@ class TsAnalyzeWorker(
   private var analyzerJob: Job? = null
 
   private var isInitialized = false
+  @Volatile
   private var isDestroyed = false
+
+  private val documentLock = Any()
+  private val pendingMods = ArrayDeque<PendingTextMod>()
+  private var prunedUpToVersion = 0L
 
   val document = TsTextDocument(languageSpec.language)
 
@@ -78,6 +87,112 @@ class TsAnalyzeWorker(
 
   internal val text: UTF16String
     get() = document.text
+
+  /**
+   * Capture a thread-safe snapshot of the current syntax tree (and, when [targetVersion] differs
+   * from the tree's version, pending text modifications plus an optional native copy of the source
+   * text when [cachedTextVersion] cannot be bridged incrementally).
+   *
+   * The caller owns the returned [IndentTreeSnapshot] and must close it after use.
+   */
+  fun snapshotForIndent(
+    targetVersion: Long,
+    cachedTextVersion: Long = -1L
+  ): IndentTreeSnapshot? {
+    synchronized(documentLock) {
+      if (isDestroyed) {
+        return null
+      }
+
+      val currentTree = document.tree
+      if (currentTree == null || !currentTree.canAccess()) {
+        return null
+      }
+
+      val treeCopy = currentTree.copy() ?: return null
+      val currentTreeVersion = document.version
+      if (currentTreeVersion == targetVersion) {
+        return IndentTreeSnapshot(
+          tree = treeCopy,
+          treeVersion = currentTreeVersion,
+          text = null,
+          textVersion = currentTreeVersion,
+          pendingTreeMods = emptyList(),
+          pendingTextMods = emptyList()
+        )
+      }
+
+      val canBridgeCachedText = cachedTextVersion >= 0L
+        && cachedTextVersion >= prunedUpToVersion
+        && cachedTextVersion <= targetVersion
+
+      val baseTextVersion: Long
+      val textCopy: UTF16String?
+      if (canBridgeCachedText) {
+        baseTextVersion = cachedTextVersion
+        textCopy = null
+      } else {
+        baseTextVersion = document.textVersion
+        textCopy = if (document.text.canAccess()) {
+          if (document.text.length == 0) {
+            UTF16StringFactory.newString()
+          } else {
+            document.text.subseqChars(0, document.text.length)
+          }
+        } else {
+          null
+        }
+      }
+
+      val treeMods = mutableListOf<PendingTextMod>()
+      val textMods = mutableListOf<PendingTextMod>()
+      for (mod in pendingMods) {
+        if (mod.contentVersion > targetVersion) {
+          break
+        }
+        if (mod.contentVersion > currentTreeVersion) {
+          treeMods.add(mod)
+        }
+        if (mod.contentVersion > baseTextVersion) {
+          textMods.add(mod)
+        }
+      }
+
+      return IndentTreeSnapshot(
+        tree = treeCopy,
+        treeVersion = currentTreeVersion,
+        text = textCopy,
+        textVersion = baseTextVersion,
+        pendingTreeMods = treeMods,
+        pendingTextMods = textMods
+      )
+    }
+  }
+
+  @VisibleForTesting
+  fun initSynchronouslyForTest(text: String, contentVersion: Long) {
+    synchronized(documentLock) {
+      document.doInit(TextInit(text, contentVersion))
+      val parsed = document.parser.parseString(null, document.text)
+      document.tree?.close()
+      document.tree = parsed
+      document.setTreeVersion(contentVersion)
+      pendingMods.clear()
+      prunedUpToVersion = contentVersion
+    }
+    isInitialized = true
+  }
+
+  @VisibleForTesting
+  fun recordPendingModForTest(
+    start: Int,
+    end: Int,
+    edit: TSInputEdit,
+    changedText: String?,
+    contentVersion: Long
+  ) {
+    onMod(Mod(TextMod(start, end, edit, changedText, contentVersion)))
+  }
 
   internal fun init(init: Init) {
     if (isDestroyed) {
@@ -94,6 +209,30 @@ class TsAnalyzeWorker(
       return
     }
 
+    val textMod = mod.data
+    val edit = textMod.edit
+    val pending = PendingTextMod(
+      start = textMod.start,
+      end = textMod.end,
+      startByte = edit.startByte,
+      oldEndByte = edit.oldEndByte,
+      newEndByte = edit.newEndByte,
+      startRow = edit.startPoint.row,
+      startColumn = edit.startPoint.column,
+      oldEndRow = edit.oldEndPoint.row,
+      oldEndColumn = edit.oldEndPoint.column,
+      newEndRow = edit.newEndPoint.row,
+      newEndColumn = edit.newEndPoint.column,
+      changedText = textMod.changedText,
+      contentVersion = textMod.contentVersion
+    )
+
+    synchronized(documentLock) {
+      if (!isDestroyed) {
+        pendingMods.addLast(pending)
+      }
+    }
+
     messageChannel.offer(mod)
   }
 
@@ -107,7 +246,10 @@ class TsAnalyzeWorker(
     messageChannel.clear()
     analyzerJob?.cancel(CancellationException("Requested to be stopped"))
     analyzerScope.cancel(CancellationException("Requested to be stopped"))
-    document.close()
+    synchronized(documentLock) {
+      pendingMods.clear()
+      document.close()
+    }
   }
 
   fun start() {
@@ -163,8 +305,28 @@ class TsAnalyzeWorker(
       "'Init' must be the first message to TsAnalyzeWorker"
     }
 
-    document.doInit(init.data)
-    document.reparse()
+    synchronized(documentLock) {
+      if (isDestroyed) {
+        return
+      }
+      document.doInit(init.data)
+      pendingMods.clear()
+      prunedUpToVersion = init.data.contentVersion
+    }
+
+    val newTree = document.parser.parseString(null, document.text)
+
+    synchronized(documentLock) {
+      if (isDestroyed) {
+        newTree?.close()
+        return
+      }
+      val previousTree = document.tree
+      document.tree = newTree
+      document.setTreeVersion(init.data.contentVersion)
+      previousTree?.close()
+    }
+
     updateStyles()
 
     isInitialized = true
@@ -179,23 +341,60 @@ class TsAnalyzeWorker(
     val textMod = mod.data
     val edit = textMod.edit
 
-    val oldTree = tree!!
-    oldTree.edit(edit)
-
-    document.doMod(textMod)
-
-    (edit as? TreeSitterInputEdit?)?.recycle()
-
-    document.requestCancellationAndWaitIfParsing()
-
-    if (isDestroyed) {
-      return
+    val oldTreeCopy = synchronized(documentLock) {
+      if (isDestroyed) {
+        null
+      } else {
+        document.tree?.takeIf { it.canAccess() }?.copy()
+      }
     }
 
-    document.reparse(oldTree)
+    try {
+      oldTreeCopy?.edit(edit)
 
-    oldTree.close()
+      synchronized(documentLock) {
+        if (isDestroyed) {
+          return
+        }
+        document.doMod(textMod)
+      }
+    } finally {
+      (edit as? TreeSitterInputEdit?)?.recycle()
+    }
+
+    try {
+      document.requestCancellationAndWaitIfParsing()
+
+      if (isDestroyed) {
+        return
+      }
+
+      val newTree = document.parser.parseString(oldTreeCopy, document.text)
+
+      synchronized(documentLock) {
+        if (isDestroyed) {
+          newTree?.close()
+          return
+        }
+        val previousTree = document.tree
+        document.tree = newTree
+        document.setTreeVersion(textMod.contentVersion)
+        prunePendingModsLocked(textMod.contentVersion)
+        previousTree?.close()
+      }
+    } finally {
+      oldTreeCopy?.close()
+    }
+
     updateStyles()
+  }
+
+  private fun prunePendingModsLocked(appliedVersion: Long) {
+    while (pendingMods.size > MAX_RETAINED_APPLIED_MODS
+      && pendingMods.first().contentVersion <= appliedVersion
+    ) {
+      prunedUpToVersion = pendingMods.removeFirst().contentVersion
+    }
   }
 
   private fun updateStyles() {
@@ -316,3 +515,64 @@ internal data class TextMod(
   val changedText: String?,
   val contentVersion: Long
 )
+
+/**
+ * Thread-safe, non-pooled representation of a pending text modification recorded on the UI thread
+ * before [TsAnalyzeWorker] finishes applying it asynchronously.
+ */
+data class PendingTextMod(
+  val start: Int,
+  val end: Int,
+  val startByte: Int,
+  val oldEndByte: Int,
+  val newEndByte: Int,
+  val startRow: Int,
+  val startColumn: Int,
+  val oldEndRow: Int,
+  val oldEndColumn: Int,
+  val newEndRow: Int,
+  val newEndColumn: Int,
+  val changedText: String?,
+  val contentVersion: Long
+) {
+
+  fun toTSInputEdit(): TSInputEdit = TSInputEdit.create(
+    startByte,
+    oldEndByte,
+    newEndByte,
+    TSPoint.create(startRow, startColumn),
+    TSPoint.create(oldEndRow, oldEndColumn),
+    TSPoint.create(newEndRow, newEndColumn)
+  )!!
+}
+
+/**
+ * Snapshot of [TsTextDocument] state owned by the caller for UI-thread indentation computation.
+ */
+class IndentTreeSnapshot(
+  val tree: TSTree,
+  val treeVersion: Long,
+  text: UTF16String?,
+  val textVersion: Long,
+  val pendingTreeMods: List<PendingTextMod>,
+  val pendingTextMods: List<PendingTextMod>
+) : AutoCloseable {
+
+  var text: UTF16String? = text
+    private set
+
+  /**
+   * Detach ownership of [text] so the caller can retain and close it independently.
+   */
+  fun detachText(): UTF16String? {
+    val current = text
+    text = null
+    return current
+  }
+
+  override fun close() {
+    text?.close()
+    text = null
+    tree.close()
+  }
+}

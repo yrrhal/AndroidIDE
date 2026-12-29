@@ -16,6 +16,10 @@
   -->
 
 <resources>
+  <color name="color_success">#66bb6a</color>
+  <color name="color_warning">#ffb74d</color>
+  <color name="color_error">#ef5350</color>
+
   <color name="splash_bg">@color/primaryColor</color>
   <color name="splash_icon_tint">@color/primaryIconColor</color>
 </resources>
