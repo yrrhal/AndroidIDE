@@ -18,8 +18,12 @@
 package com.itsaky.androidide.gradle
 
 import com.itsaky.androidide.buildinfo.BuildInfo
+import com.itsaky.androidide.tooling.api.LogSenderConfig.PROPERTY_MAVEN_LOCAL_REPOSITORY
 import com.itsaky.androidide.tooling.api.LogSenderConfig._PROPERTY_IS_TEST_ENV
 import com.itsaky.androidide.tooling.api.LogSenderConfig._PROPERTY_MAVEN_LOCAL_REPOSITORY
+import java.io.File
+import java.io.FileNotFoundException
+import java.net.URI
 import org.gradle.StartParameter
 import org.gradle.api.Plugin
 import org.gradle.api.artifacts.ExternalModuleDependency
@@ -27,9 +31,6 @@ import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.initialization.Settings
 import org.gradle.api.invocation.Gradle
 import org.gradle.api.logging.Logging
-import java.io.File
-import java.io.FileNotFoundException
-import java.net.URI
 
 /**
  * Plugin for the AndroidIDE's Gradle Init Script.
@@ -41,12 +42,18 @@ class AndroidIDEInitScriptPlugin : Plugin<Gradle> {
   companion object {
 
     private val logger = Logging.getLogger(AndroidIDEInitScriptPlugin::class.java)
+    private const val IDE_GROUP_REGEX = "com\\.itsaky\\.androidide(\\..*)?"
   }
 
+  private data class RepositoryConfig(
+    val isTestEnv: Boolean,
+    val testMavenLocalRepos: String,
+    val prodMavenLocalRepos: String,
+    val isOffline: Boolean,
+  )
+
   override fun apply(target: Gradle) {
-    target.settingsEvaluated { settings ->
-      settings.addDependencyRepositories()
-    }
+    target.settingsEvaluated { settings -> settings.addDependencyRepositories() }
 
     target.rootProject { rootProject ->
       rootProject.buildscript.apply {
@@ -82,56 +89,90 @@ class AndroidIDEInitScriptPlugin : Plugin<Gradle> {
   }
 
   private fun Settings.addDependencyRepositories() {
-    val (isTestEnv, mavenLocalRepos) = getTestEnvProps(startParameter)
-    addDependencyRepositories(isTestEnv, mavenLocalRepos)
+    val config = getRepositoryConfig(startParameter)
+    addDependencyRepositories(config)
   }
 
   @Suppress("UnstableApiUsage")
-  private fun Settings.addDependencyRepositories(
-    isMavenLocalEnabled: Boolean,
-    mavenLocalRepo: String
-  ) {
-    dependencyResolutionManagement.run {
-      repositories.configureRepositories(isMavenLocalEnabled, mavenLocalRepo)
-    }
+  private fun Settings.addDependencyRepositories(config: RepositoryConfig) {
+    dependencyResolutionManagement.run { repositories.configureRepositories(config) }
 
-    pluginManagement.apply {
-      repositories.configureRepositories(isMavenLocalEnabled, mavenLocalRepo)
-    }
+    pluginManagement.apply { repositories.configureRepositories(config) }
   }
 
   private fun RepositoryHandler.addDependencyRepositories(startParams: StartParameter) {
-    val (isTestEnv, mavenLocalRepos) = getTestEnvProps(startParams)
-    configureRepositories(isTestEnv, mavenLocalRepos)
+    val config = getRepositoryConfig(startParams)
+    configureRepositories(config)
   }
 
-  private fun getTestEnvProps(startParameter: StartParameter): Pair<Boolean, String> {
+  private fun getRepositoryConfig(startParameter: StartParameter): RepositoryConfig {
     return startParameter.run {
-      val isTestEnv = projectProperties.containsKey(_PROPERTY_IS_TEST_ENV)
-        && projectProperties[_PROPERTY_IS_TEST_ENV].toString().toBoolean()
-      val mavenLocalRepos = projectProperties.getOrDefault(_PROPERTY_MAVEN_LOCAL_REPOSITORY, "")
+      val isTestEnv =
+        projectProperties.containsKey(_PROPERTY_IS_TEST_ENV) &&
+          projectProperties[_PROPERTY_IS_TEST_ENV].toString().toBoolean()
+      val testMavenLocalRepos = projectProperties.getOrDefault(_PROPERTY_MAVEN_LOCAL_REPOSITORY, "")
+      val prodMavenLocalRepos = projectProperties.getOrDefault(PROPERTY_MAVEN_LOCAL_REPOSITORY, "")
 
-      isTestEnv to mavenLocalRepos
+      RepositoryConfig(
+        isTestEnv = isTestEnv,
+        testMavenLocalRepos = testMavenLocalRepos,
+        prodMavenLocalRepos = prodMavenLocalRepos,
+        isOffline = isOffline,
+      )
     }
   }
 
-  private fun RepositoryHandler.configureRepositories(
-    isMavenLocalEnabled: Boolean,
-    mavenLocalRepos: String
-  ) {
+  private fun hasAllBundledArtifacts(repoDirs: List<File>, version: String): Boolean {
+    if (repoDirs.isEmpty()) {
+      return false
+    }
 
-    if (!isMavenLocalEnabled) {
+    val groupPath = BuildInfo.MVN_GROUP_ID.replace('.', '/')
+    val requiredPoms =
+      listOf(
+        "$groupPath/tooling/plugin/$version/plugin-$version.pom",
+        "$groupPath/tooling/plugin-config/$version/plugin-config-$version.pom",
+        "$groupPath/utilities/build-info/$version/build-info-$version.pom",
+        "$groupPath/logging/logsender/$version/logsender-$version.pom",
+      )
 
-      // For AndroidIDE CI builds
-      maven { repository ->
-        repository.url = URI.create(BuildInfo.SNAPSHOTS_REPOSITORY)
+    return requiredPoms.all { relPath -> repoDirs.any { dir -> File(dir, relPath).isFile } }
+  }
+
+  private fun RepositoryHandler.configureRepositories(config: RepositoryConfig) {
+    val localRepoDirs = mutableListOf<File>()
+    val prependedRepos = mutableListOf<org.gradle.api.artifacts.repositories.ArtifactRepository>()
+
+    if (config.prodMavenLocalRepos.isNotBlank()) {
+      logger.info("Using bundled local maven repository for IDE dependency resolution...")
+
+      for (mavenLocalRepo in config.prodMavenLocalRepos.split(File.pathSeparator)) {
+        if (mavenLocalRepo.isBlank()) {
+          continue
+        }
+
+        val repo = File(mavenLocalRepo)
+        if (!repo.exists() || !repo.isDirectory) {
+          logger.warn("Bundled Maven local repository '{}' not found", mavenLocalRepo)
+          continue
+        }
+
+        logger.info("Bundled local repository path: {}", mavenLocalRepo)
+        localRepoDirs.add(repo)
+        val addedRepo = maven { repository ->
+          repository.url = repo.toURI()
+          repository.content { descriptor -> descriptor.includeGroupByRegex(IDE_GROUP_REGEX) }
+        }
+        prependedRepos.add(addedRepo)
       }
-    } else {
+    }
+
+    if (config.isTestEnv) {
       logger.info("Using local maven repository for classpath resolution...")
 
-      for (mavenLocalRepo in mavenLocalRepos.split(':')) {
+      for (mavenLocalRepo in config.testMavenLocalRepos.split(':')) {
         if (mavenLocalRepo.isBlank()) {
-          mavenLocal()
+          prependedRepos.add(mavenLocal())
         } else {
           logger.info("Local repository path: $mavenLocalRepo")
 
@@ -140,19 +181,32 @@ class AndroidIDEInitScriptPlugin : Plugin<Gradle> {
             throw FileNotFoundException("Maven local repository '$mavenLocalRepo' not found")
           }
 
-          maven { repository ->
-            repository.url = repo.toURI()
-          }
+          localRepoDirs.add(repo)
+          val addedRepo = maven { repository -> repository.url = repo.toURI() }
+          prependedRepos.add(addedRepo)
         }
       }
     }
 
+    // Move local repositories to the front so they are always consulted before remote repositories.
+    for (repo in prependedRepos.asReversed()) {
+      remove(repo)
+      addFirst(repo)
+    }
+
+    val allBundledPresent = hasAllBundledArtifacts(localRepoDirs, depVersion(config.isTestEnv))
+
+    if (!config.isOffline && !allBundledPresent) {
+      if (!config.isTestEnv) {
+        // For AndroidIDE CI builds
+        maven { repository -> repository.url = URI.create(BuildInfo.SNAPSHOTS_REPOSITORY) }
+      }
+
+      maven { repository -> repository.setUrl(BuildInfo.PUBLIC_REPOSITORY) }
+    }
+
     // for AGP API dependency
     google()
-
-    maven { repository ->
-      repository.setUrl(BuildInfo.PUBLIC_REPOSITORY)
-    }
 
     mavenCentral()
     gradlePluginPortal()

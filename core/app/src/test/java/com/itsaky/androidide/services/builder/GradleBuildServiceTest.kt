@@ -29,6 +29,7 @@ import com.itsaky.androidide.services.ToolingServerNotStartedException
 import com.itsaky.androidide.tooling.api.ForwardingToolingApiClient
 import com.itsaky.androidide.tooling.api.IProject
 import com.itsaky.androidide.tooling.api.IToolingApiServer
+import com.itsaky.androidide.tooling.api.LogSenderConfig.PROPERTY_MAVEN_LOCAL_REPOSITORY
 import com.itsaky.androidide.tooling.api.messages.InitializeProjectParams
 import com.itsaky.androidide.tooling.api.messages.LogMessageParams
 import com.itsaky.androidide.tooling.api.messages.result.BuildCancellationRequestResult
@@ -43,6 +44,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verify
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -55,21 +64,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [Build.VERSION_CODES.S])
 class GradleBuildServiceTest {
 
-  @get:Rule
-  val tempFolder = TemporaryFolder()
+  @get:Rule val tempFolder = TemporaryFolder()
 
   private lateinit var controller: ServiceController<GradleBuildService>
   private lateinit var service: GradleBuildService
@@ -129,20 +129,18 @@ class GradleBuildServiceTest {
 
   @Test
   fun `build operations fail with ToolingServerNotStartedException before server starts`() {
-    assertThrows(ToolingServerNotStartedException::class.java) {
-      service.metadata()
-    }
-    assertThrows(ToolingServerNotStartedException::class.java) {
-      service.cancelCurrentBuild()
-    }
+    assertThrows(ToolingServerNotStartedException::class.java) { service.metadata() }
+    assertThrows(ToolingServerNotStartedException::class.java) { service.cancelCurrentBuild() }
 
     val executeFuture = service.executeTasks(":app:assembleDebug")
     assertThat(executeFuture.isCompletedExceptionally).isTrue()
     val executeError = runCatching { executeFuture.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
     assertThat(executeError).isInstanceOf(ExecutionException::class.java)
-    assertThat(unwrapCause(executeError!!)).isInstanceOf(ToolingServerNotStartedException::class.java)
+    assertThat(unwrapCause(executeError!!))
+      .isInstanceOf(ToolingServerNotStartedException::class.java)
 
-    val initFuture = service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
+    val initFuture =
+      service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
     assertThat(initFuture.isCompletedExceptionally).isTrue()
     val initError = runCatching { initFuture.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
     assertThat(initError).isInstanceOf(ExecutionException::class.java)
@@ -159,7 +157,8 @@ class GradleBuildServiceTest {
     val taskFuture = CompletableFuture<TaskExecutionResult>()
 
     every { mockServer.metadata() } returns CompletableFuture.completedFuture(metadata)
-    every { mockServer.cancelCurrentBuild() } returns CompletableFuture.completedFuture(cancelResult)
+    every { mockServer.cancelCurrentBuild() } returns
+      CompletableFuture.completedFuture(cancelResult)
     every { mockServer.initialize(any()) } returns CompletableFuture.completedFuture(initResult)
     every { mockServer.executeTasks(any()) } returns taskFuture
     every { mockServer.shutdown() } returns CompletableFuture.completedFuture(null)
@@ -169,9 +168,11 @@ class GradleBuildServiceTest {
     assertThat(service.metadata().get(5, TimeUnit.SECONDS)).isEqualTo(metadata)
     assertThat(service.cancelCurrentBuild().get(5, TimeUnit.SECONDS)).isEqualTo(cancelResult)
     assertThat(
-      service.initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
-        .get(5, TimeUnit.SECONDS)
-    ).isEqualTo(initResult)
+        service
+          .initializeProject(InitializeProjectParams(tempFolder.root.absolutePath))
+          .get(5, TimeUnit.SECONDS)
+      )
+      .isEqualTo(initResult)
     assertThat(service.isBuildInProgress).isFalse()
 
     // Execute tasks and complete future cleanly
@@ -270,12 +271,14 @@ class GradleBuildServiceTest {
     val server = mockk<IToolingApiServer>(relaxed = true)
     val projectProxy = mockk<IProject>(relaxed = true)
 
-    val failedTaskFuture = CompletableFuture<TaskExecutionResult>().apply {
-      completeExceptionally(IllegalStateException("remote task failure"))
-    }
-    val failedInitFuture = CompletableFuture<InitializeResult>().apply {
-      completeExceptionally(IllegalStateException("remote init failure"))
-    }
+    val failedTaskFuture =
+      CompletableFuture<TaskExecutionResult>().apply {
+        completeExceptionally(IllegalStateException("remote task failure"))
+      }
+    val failedInitFuture =
+      CompletableFuture<InitializeResult>().apply {
+        completeExceptionally(IllegalStateException("remote init failure"))
+      }
     every { server.executeTasks(any()) } returns failedTaskFuture
     every { server.initialize(any()) } returns failedInitFuture
 
@@ -303,19 +306,21 @@ class GradleBuildServiceTest {
 
     service.envProvider = { emptyMap() }
     service.toolingServerRunnerFactory = { listener, observer ->
-      val wrappedObserver = object : ToolingServerRunner.Observer by observer {
-        override fun onServerExited(exitCode: Int) {
-          observer.onServerExited(exitCode)
-          exitCount.incrementAndGet()
-          exitedLatch.countDown()
+      val wrappedObserver =
+        object : ToolingServerRunner.Observer by observer {
+          override fun onServerExited(exitCode: Int) {
+            observer.onServerExited(exitCode)
+            exitCount.incrementAndGet()
+            exitedLatch.countDown()
+          }
         }
-      }
       val runnerIndex = spawnedProcesses.size
       ToolingServerRunner(listener, wrappedObserver) { _ ->
-        val proc = ProcessBuilder("sleep", "60").start()
-        spawnedProcesses.add(proc)
-        proc
-      }.also { runnerRef[runnerIndex] = it }
+          val proc = ProcessBuilder("sleep", "60").start()
+          spawnedProcesses.add(proc)
+          proc
+        }
+        .also { runnerRef[runnerIndex] = it }
     }
 
     try {
@@ -339,7 +344,7 @@ class GradleBuildServiceTest {
       service.onListenerStarted(
         mockServer,
         mockk(relaxed = true),
-        ByteArrayInputStream(ByteArray(0))
+        ByteArrayInputStream(ByteArray(0)),
       )
       val inFlightBuild = service.executeTasks(":app:assembleDebug")
       assertThat(service.isBuildInProgress).isTrue()
@@ -357,7 +362,8 @@ class GradleBuildServiceTest {
 
       val inFlightError = runCatching { inFlightBuild.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
       assertThat(inFlightError).isInstanceOf(ExecutionException::class.java)
-      assertThat(unwrapCause(inFlightError!!)).isInstanceOf(ToolingServerNotStartedException::class.java)
+      assertThat(unwrapCause(inFlightError!!))
+        .isInstanceOf(ToolingServerNotStartedException::class.java)
 
       // Restarting launches a fresh process with a new PID
       val secondStartedLatch = CountDownLatch(1)
@@ -378,10 +384,37 @@ class GradleBuildServiceTest {
     }
   }
 
+  @Test
+  fun `getBuildArguments passes local maven repo property only when directory exists`() {
+    val previousInitScript = Environment.INIT_SCRIPT
+    val previousAapt2 = Environment.AAPT2
+    val previousLocalRepo = Environment.LOCAL_MAVEN_REPO
+    try {
+      Environment.INIT_SCRIPT = File(tempFolder.root, "init.gradle")
+      Environment.AAPT2 = File(tempFolder.root, "aapt2")
+
+      val missingRepo = File(tempFolder.root, "missing-maven-repo")
+      Environment.LOCAL_MAVEN_REPO = missingRepo
+      val argsWithoutRepo = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+      assertThat(argsWithoutRepo.none { it.startsWith("-P$PROPERTY_MAVEN_LOCAL_REPOSITORY=") })
+        .isTrue()
+
+      val existingRepo = tempFolder.newFolder("maven-repo")
+      Environment.LOCAL_MAVEN_REPO = existingRepo
+      val argsWithRepo = service.getBuildArguments().get(5, TimeUnit.SECONDS)
+      assertThat(argsWithRepo)
+        .contains("-P$PROPERTY_MAVEN_LOCAL_REPOSITORY=${existingRepo.absolutePath}")
+    } finally {
+      Environment.INIT_SCRIPT = previousInitScript
+      Environment.AAPT2 = previousAapt2
+      Environment.LOCAL_MAVEN_REPO = previousLocalRepo
+    }
+  }
+
   private fun unwrapCause(error: Throwable): Throwable {
     var current = error
-    while (current.cause != null &&
-      (current is ExecutionException || current is CompletionException)
+    while (
+      current.cause != null && (current is ExecutionException || current is CompletionException)
     ) {
       current = current.cause!!
     }

@@ -19,11 +19,15 @@ package com.itsaky.androidide.plugins
 
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.itsaky.androidide.build.config.BuildConfig
-import com.itsaky.androidide.build.config.downloadVersion
+import com.itsaky.androidide.build.config.publishingVersion
+import com.itsaky.androidide.plugins.conf.BUILD_MAVEN_LOCAL_DIR
+import com.itsaky.androidide.plugins.conf.BUNDLED_MAVEN_REPO_PROJECTS
+import com.itsaky.androidide.plugins.conf.PUBLISH_TO_BUILD_MAVEN_LOCAL_TASK
 import com.itsaky.androidide.plugins.tasks.AddAndroidJarToAssetsTask
 import com.itsaky.androidide.plugins.tasks.AddFileToAssetsTask
 import com.itsaky.androidide.plugins.tasks.GenerateInitScriptTask
 import com.itsaky.androidide.plugins.tasks.GradleWrapperGeneratorTask
+import com.itsaky.androidide.plugins.tasks.PackageMavenRepositoryTask
 import com.itsaky.androidide.plugins.tasks.SetupAapt2Task
 import com.itsaky.androidide.plugins.util.SdkUtils.getAndroidJar
 import org.gradle.api.Plugin
@@ -39,61 +43,96 @@ class AndroidIDEAssetsPlugin : Plugin<Project> {
 
   override fun apply(target: Project) {
     target.run {
-      val wrapperGeneratorTaskProvider = tasks.register("generateGradleWrapper",
-        GradleWrapperGeneratorTask::class.java)
+      val wrapperGeneratorTaskProvider =
+        tasks.register("generateGradleWrapper", GradleWrapperGeneratorTask::class.java)
 
-      val androidComponentsExtension = extensions.getByType(
-        ApplicationAndroidComponentsExtension::class.java)
+      val androidComponentsExtension =
+        extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
 
       val setupAapt2TaskTaskProvider = tasks.register("setupAapt2", SetupAapt2Task::class.java)
 
-      val addAndroidJarTaskProvider = tasks.register("addAndroidJarToAssets",
-        AddAndroidJarToAssetsTask::class.java) {
-        androidJar = androidComponentsExtension.getAndroidJar(assertExists = true)
-      }
+      val addAndroidJarTaskProvider =
+        tasks.register("addAndroidJarToAssets", AddAndroidJarToAssetsTask::class.java) {
+          androidJar = androidComponentsExtension.getAndroidJar(assertExists = true)
+        }
+
+      val packageMavenRepoTaskProvider =
+        tasks.register("packageLocalMavenRepository", PackageMavenRepositoryTask::class.java) {
+          baseAssetsPath.set("data/common")
+          archiveName.set("maven-repo.zip")
+
+          for (projectPath in BUNDLED_MAVEN_REPO_PROJECTS) {
+            val bundledProject =
+              checkNotNull(rootProject.findProject(projectPath)) {
+                "Cannot find bundled Maven project with path: '$projectPath'"
+              }
+            dependsOn("$projectPath:$PUBLISH_TO_BUILD_MAVEN_LOCAL_TASK")
+            repositoryDirs.from(bundledProject.layout.buildDirectory.dir(BUILD_MAVEN_LOCAL_DIR))
+          }
+        }
 
       androidComponentsExtension.onVariants { variant ->
-
         val variantNameCapitalized = variant.name.capitalized()
 
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(setupAapt2TaskTaskProvider,
-          SetupAapt2Task::outputDirectory)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(
+          setupAapt2TaskTaskProvider,
+          SetupAapt2Task::outputDirectory,
+        )
 
-        variant.sources.assets?.addGeneratedSourceDirectory(wrapperGeneratorTaskProvider,
-          GradleWrapperGeneratorTask::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          wrapperGeneratorTaskProvider,
+          GradleWrapperGeneratorTask::outputDirectory,
+        )
 
-        variant.sources.assets?.addGeneratedSourceDirectory(addAndroidJarTaskProvider,
-          AddAndroidJarToAssetsTask::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          addAndroidJarTaskProvider,
+          AddAndroidJarToAssetsTask::outputDirectory,
+        )
+
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          packageMavenRepoTaskProvider,
+          PackageMavenRepositoryTask::outputDirectory,
+        )
 
         // Init script generator
-        val generateInitScript = tasks.register("generate${variantNameCapitalized}InitScript",
-          GenerateInitScriptTask::class.java) {
-          mavenGroupId.set(BuildConfig.packageName)
-          downloadVersion.set(this@run.downloadVersion)
-        }
+        val generateInitScript =
+          tasks.register(
+            "generate${variantNameCapitalized}InitScript",
+            GenerateInitScriptTask::class.java,
+          ) {
+            mavenGroupId.set(BuildConfig.packageName)
+            publishingVersion.set(this@run.publishingVersion)
+          }
 
-        variant.sources.assets?.addGeneratedSourceDirectory(generateInitScript,
-          GenerateInitScriptTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          generateInitScript,
+          GenerateInitScriptTask::outputDir,
+        )
 
         // Tooling API JAR copier
-        val copyToolingApiJar = tasks.register("copy${variantNameCapitalized}ToolingApiJar",
-          AddFileToAssetsTask::class.java) {
-          val implPath = ":tooling:impl"
-          val toolingApi = checkNotNull(rootProject.findProject(implPath)) {
-            "Cannot find the Tooling Impl module with project path: '$implPath'"
+        val copyToolingApiJar =
+          tasks.register(
+            "copy${variantNameCapitalized}ToolingApiJar",
+            AddFileToAssetsTask::class.java,
+          ) {
+            val implPath = ":tooling:impl"
+            val toolingApi =
+              checkNotNull(rootProject.findProject(implPath)) {
+                "Cannot find the Tooling Impl module with project path: '$implPath'"
+              }
+            dependsOn(toolingApi.tasks.getByName("copyJar"))
+
+            val toolingApiJar = toolingApi.layout.buildDirectory.file("libs/tooling-api-all.jar")
+
+            inputFile.set(toolingApiJar)
+            baseAssetsPath.set("data/common")
           }
-          dependsOn(toolingApi.tasks.getByName("copyJar"))
 
-          val toolingApiJar = toolingApi.layout.buildDirectory.file("libs/tooling-api-all.jar")
-
-          inputFile.set(toolingApiJar)
-          baseAssetsPath.set("data/common")
-        }
-
-        variant.sources.assets?.addGeneratedSourceDirectory(copyToolingApiJar,
-          AddFileToAssetsTask::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          copyToolingApiJar,
+          AddFileToAssetsTask::outputDirectory,
+        )
       }
     }
   }
 }
-
